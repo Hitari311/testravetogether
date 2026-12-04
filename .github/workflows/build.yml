@@ -1,19 +1,26 @@
 name: Build DriveWatch apps
 
+# Runs only when the app shells change. Changes to web/index.html go live through
+# "Publish DriveWatch web app" instead, with no reinstall needed.
 on:
   push:
+    paths:
+      - 'android/**'
+      - 'pc/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Fix folder layout if uploaded inside a DriveWatch folder
-        run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
+      - uses: actions/checkout@v5
       - name: Copy the shared app into the Android project
         run: mkdir -p android/app/src/main/assets && cp web/index.html android/app/src/main/assets/index.html
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -22,7 +29,7 @@ jobs:
           gradle-version: '8.7'
       - name: Build APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }}
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk DriveWatch.apk
       - uses: actions/upload-artifact@v4
@@ -33,23 +40,48 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Fix folder layout if uploaded inside a DriveWatch folder
-        shell: bash
-        run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
+      - uses: actions/checkout@v5
       - name: Copy the shared app into the PC project
         shell: bash
         run: mkdir -p pc/app && cp web/index.html pc/app/index.html
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
+      - name: Set version
+        working-directory: pc
+        run: npm version 1.0.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - name: Install
         working-directory: pc
         run: npm install
-      - name: Build portable .exe
+      - name: Build installer
         working-directory: pc
         run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
           name: DriveWatch-Windows
-          path: pc/dist/DriveWatch.exe
+          path: |
+            pc/dist/DriveWatch-Setup.exe
+            pc/dist/DriveWatch-Setup.exe.blockmap
+            pc/dist/latest.yml
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+          merge-multiple: true
+      - name: Write version file
+        run: echo '{"version": ${{ github.run_number }}}' > out/version.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: DriveWatch 1.0.${{ github.run_number }}
+          make_latest: true
+          files: |
+            out/DriveWatch.apk
+            out/DriveWatch-Setup.exe
+            out/DriveWatch-Setup.exe.blockmap
+            out/latest.yml
+            out/version.json
