@@ -53,7 +53,7 @@ function createWindow() {
 
   // Always fetch the newest version.
   win.webContents.session.clearCache()
-    .finally(() => win.loadURL(REMOTE_URL).catch(() => {}));
+    .finally(() => win.loadURL(`${REMOTE_URL}?app=pc&v=${app.getVersion()}`).catch(() => {}));
 }
 
 app.whenReady().then(() => {

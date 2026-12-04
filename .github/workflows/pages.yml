@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Fix folder layout if uploaded inside a DriveWatch folder
         run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
+      - name: Stamp the web build number
+        run: sed -i "s/__WEB_BUILD__/${{ github.run_number }}/" web/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

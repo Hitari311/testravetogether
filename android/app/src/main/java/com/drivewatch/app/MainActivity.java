@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
                     signingIn = false;
                     CookieManager.getInstance().flush();
                     Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
-                    view.loadUrl(REMOTE_URL + "?ytsignedin=1");
+                    view.loadUrl(REMOTE_URL + "?app=android&v=" + appVersion() + "&ytsignedin=1");
                 }
             }
 
@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else {
             web.clearCache(true); // always fetch the newest version
-            web.loadUrl(REMOTE_URL);
+            web.loadUrl(REMOTE_URL + "?app=android&v=" + appVersion());
             checkForUpdate();
         }
     }
@@ -206,6 +206,12 @@ public class MainActivity extends Activity {
                 web.post(() -> web.evaluateJavascript(js, null));
             }).start();
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private String appVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Exception e) { return "?"; }
     }
 
     // Open a link in Brave if it's installed, otherwise in the default browser.
