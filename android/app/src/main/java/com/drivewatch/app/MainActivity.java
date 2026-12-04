@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if ("file".equals(uri.getScheme())) return false;
+                if ("1".equals(uri.getQueryParameter("browser"))) { openInBrowser(uri); return true; }
                 String host = uri.getHost() == null ? "" : uri.getHost();
                 if (host.equals(Uri.parse(REMOTE_URL).getHost())) return false;
                 // YouTube sign-in happens inside the app; when it lands on YouTube, go back to DriveWatch.
@@ -163,6 +164,13 @@ public class MainActivity extends Activity {
             web.loadUrl(REMOTE_URL);
             checkForUpdate();
         }
+    }
+
+    // Open a link in Brave if it's installed, otherwise in the default browser.
+    private void openInBrowser(Uri uri) {
+        Intent brave = new Intent(Intent.ACTION_VIEW, uri).setPackage("com.brave.browser");
+        try { startActivity(brave); return; } catch (Exception ignored) { }
+        try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
     }
 
     // Ask GitHub whether a newer version of this app exists, and offer it.
