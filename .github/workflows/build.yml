@@ -68,4 +68,21 @@ jobs:
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses:
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+          merge-multiple: true
+      - name: Write version file
+        run: |
+          echo '{"version": ${{ github.run_number }}}' > out/version.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: DriveWatch 1.0.${{ github.run_number }}
+          make_latest: true
+          files: |
+            out/DriveWatch.apk
+            out/DriveWatch-Setup.exe
+            out/DriveWatch-Setup.exe.blockmap
+            out/latest.yml
+            out/version.json
