@@ -100,11 +100,42 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 .empty{padding:24px;text-align:center;color:var(--muted)}
 
 /* chat */
-#msgs{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;
-  background:radial-gradient(1px 1px at 20% 30%,rgba(255,255,255,.18) 50%,transparent 51%) 0 0/120px 120px,
-             radial-gradient(1px 1px at 70% 80%,rgba(255,214,231,.14) 50%,transparent 51%) 0 0/150px 150px,
-             radial-gradient(ellipse at 100% 0%,rgba(139,108,255,.10),transparent 55%),
-             radial-gradient(ellipse at 0% 100%,rgba(255,93,143,.08),transparent 55%)}
+#pane-chat{position:relative}
+#msgs{flex:1;overflow:auto;padding:46px 12px 14px;display:flex;flex-direction:column;gap:8px;position:relative;z-index:1}
+#chatFx{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;transition:opacity 1s}
+body.watching #chatFx{opacity:.45}
+#chatFx i{position:absolute;font-style:normal;will-change:transform,opacity}
+/* hearts */
+.fx-hearts i{bottom:-30px;color:#ff7aa8;animation:fxRise var(--d) linear var(--dl) infinite;font-size:var(--s);opacity:0}
+@keyframes fxRise{0%{transform:translate(0,0) rotate(-10deg);opacity:0}10%{opacity:var(--o)}50%{transform:translate(var(--sw),-55vh) rotate(10deg)}90%{opacity:var(--o)}100%{transform:translate(0,-110vh) rotate(-10deg);opacity:0}}
+/* sparkles */
+.fx-sparkles{background:radial-gradient(1.2px 1.2px at 20% 30%,rgba(255,255,255,.35) 50%,transparent 51%) 0 0/120px 120px,radial-gradient(1px 1px at 70% 80%,rgba(255,214,231,.3) 50%,transparent 51%) 0 0/150px 150px,radial-gradient(1.4px 1.4px at 40% 60%,rgba(214,228,255,.3) 50%,transparent 51%) 0 0/190px 190px;animation:fxDrift 60s linear infinite}
+.fx-sparkles i{width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px 2px rgba(255,180,220,.6);animation:fxTwinkle var(--d) ease-in-out var(--dl) infinite;opacity:0}
+@keyframes fxDrift{from{background-position:0 0,0 0,0 0}to{background-position:120px 240px,-150px 300px,190px 380px}}
+@keyframes fxTwinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.8;transform:scale(1)}}
+/* aurora */
+.fx-aurora::before,.fx-aurora::after{content:"";position:absolute;width:140%;height:70%;left:-20%;border-radius:50%;filter:blur(30px);opacity:.28}
+.fx-aurora::before{top:-10%;background:radial-gradient(ellipse,#ff5d8f,transparent 65%);animation:fxAu1 22s ease-in-out infinite alternate}
+.fx-aurora::after{bottom:-15%;background:radial-gradient(ellipse,#8b6cff,transparent 65%);animation:fxAu2 28s ease-in-out infinite alternate}
+@keyframes fxAu1{from{transform:translate(-12%,0) scale(1)}to{transform:translate(14%,25%) scale(1.2)}}
+@keyframes fxAu2{from{transform:translate(12%,0) scale(1.15)}to{transform:translate(-14%,-30%) scale(.95)}}
+/* bokeh */
+.fx-bokeh i{border-radius:50%;width:var(--s);height:var(--s);background:radial-gradient(circle,var(--c),transparent 70%);opacity:var(--o);filter:blur(2px);animation:fxFloat var(--d) ease-in-out var(--dl) infinite alternate}
+@keyframes fxFloat{from{transform:translate(0,0) scale(1)}to{transform:translate(var(--sw),-60px) scale(1.25)}}
+/* stars */
+.fx-stars{background:radial-gradient(ellipse at 50% 120%,rgba(60,40,120,.35),transparent 60%)}
+.fx-stars i{width:var(--s);height:var(--s);border-radius:50%;background:#fff;animation:fxTwinkle var(--d) ease-in-out var(--dl) infinite;opacity:0}
+/* waves */
+.fx-waves::before,.fx-waves::after{content:"";position:absolute;left:-50%;width:200%;height:60%;bottom:-20%;border-radius:45%;opacity:.16}
+.fx-waves::before{background:linear-gradient(90deg,#ff5d8f,#8b6cff,#3fb8ff,#ff5d8f);animation:fxWave 18s linear infinite}
+.fx-waves::after{bottom:-28%;background:linear-gradient(90deg,#8b6cff,#ff5d8f,#8b6cff);animation:fxWave 26s linear infinite reverse;opacity:.12}
+@keyframes fxWave{from{transform:translateX(0) rotate(0deg)}to{transform:translateX(25%) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#chatFx,#chatFx *,#chatFx::before,#chatFx::after{animation:none!important}}
+#fxBtn{position:absolute;top:8px;right:10px;z-index:3;background:rgba(20,18,28,.7);border:1px solid var(--line);border-radius:999px;font-size:14px;padding:4px 10px}
+#fxPop{position:absolute;top:42px;right:10px;z-index:4;background:rgba(30,27,42,.97);border:1px solid var(--line);border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+#fxPop button{background:transparent;text-align:left;padding:7px 12px;font-size:13.5px;border-radius:10px;white-space:nowrap}
+#fxPop button:hover{background:rgba(255,255,255,.06)}
+#fxPop button.on{background:linear-gradient(135deg,rgba(255,93,143,.35),rgba(139,108,255,.35))}
 #msgs::-webkit-scrollbar{width:6px}#msgs::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
 .mrow{display:flex;gap:9px;align-items:flex-end;align-self:flex-start;max-width:90%;animation:msgIn .28s ease-out}
 .mrow.cont{margin-top:-5px}
@@ -157,6 +188,33 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 #emojiGrid button{background:transparent;font-size:22px;padding:4px 0;border-radius:8px}
 #emojiGrid button:hover{background:rgba(255,255,255,.08);transform:scale(1.15)}
 #emojiGrid .lbl{grid-column:1/-1;font-size:11px;color:var(--muted);padding:4px 2px 2px}
+/* custom subtitle layer */
+#subLayer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#subBox{position:absolute;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  left:var(--sub-x,50%);bottom:var(--sub-y,8%);transform:translateX(calc(var(--sub-x,50%) * -1));
+  max-width:var(--sub-w,80%);width:max-content;text-align:var(--sub-align,center);
+  font-family:var(--sub-font,system-ui);font-size:calc(var(--sub-base,28px) * var(--sub-scale,1));
+  font-weight:var(--sub-weight,700);font-style:var(--sub-italic,normal);line-height:var(--sub-lh,1.25);letter-spacing:var(--sub-ls,0);
+  color:var(--sub-color,#fff);text-shadow:var(--sub-shadow,none)}
+#subBox:empty{display:none}
+#subBox.drag{cursor:grabbing;outline:1px dashed rgba(255,255,255,.5);outline-offset:6px}
+#subBox .cue{white-space:pre-line;background:var(--sub-bg,transparent);padding:.06em .32em;border-radius:var(--sub-radius,6px);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.modal.dock{background:transparent;justify-content:flex-end;align-items:stretch;padding:0;pointer-events:none}
+.modal.dock .card{pointer-events:auto;max-width:370px;max-height:100vh;height:100%;border-radius:0;border-width:0 0 0 1px}
+@media (max-width:820px){.modal.dock{align-items:flex-end}.modal.dock .card{max-width:none;height:auto;max-height:56vh;border-radius:16px 16px 0 0}}
+.stylegrid{display:grid;grid-template-columns:110px 1fr 44px;gap:8px 8px;align-items:center;font-size:13px;margin-top:8px}
+.stylegrid .k{color:var(--muted)}
+.stylegrid .v{font-size:11.5px;color:var(--muted);text-align:right}
+.stylegrid input[type=range]{width:100%;padding:0;accent-color:#ff5d8f;background:transparent;border:0}
+.stylegrid input[type=color]{width:100%;height:30px;padding:2px;border-radius:8px}
+.stylegrid select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#0a0910;color:var(--text);width:100%}
+.stylegrid .span2{grid-column:2/4}
+.stylegrid .tg{display:flex;gap:6px}
+.stylegrid .tg button{flex:1;padding:6px;font-size:13px}
+.stylegrid .tg button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.stylegrid h4{grid-column:1/-1;margin:8px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#ff9dbb}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.presets button{padding:6px 10px;font-size:12.5px;border-radius:999px}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -322,6 +380,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <div id="stage">
       <video id="video" controls playsinline preload="auto" controlsList="nofullscreen nodownload"></video>
       <div id="ytWrap" hidden><div id="yt"></div></div>
+      <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
       <div id="bubbles"></div>
@@ -364,6 +423,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
       </div>
       <div class="pane" id="pane-chat">
+        <div id="chatFx"></div>
+        <button id="fxBtn" title="Chat background">✨</button>
+        <div id="fxPop" hidden></div>
         <div id="msgs"></div>
         <div class="typing" id="typing"></div>
         <div class="reacts" id="reactBar">
@@ -383,7 +445,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   <div class="card">
     <div class="row"><b style="flex:1;font-size:17px">Subtitles</b><button class="icon" id="subClose">✕</button></div>
     <div class="seg" id="subScope"><span>Apply to:</span><button data-s="both" class="on">👫 Both of us</button><button data-s="me">🙋 Just me</button></div>
-    <div class="subtabs"><button class="on" data-st="drive">From Drive</button><button data-st="online">Search online</button></div>
+    <div class="subtabs"><button class="on" data-st="drive">From Drive</button><button data-st="online">Search online</button><button data-st="style">🎨 Style</button></div>
     <div id="subDrivePane">
       <div class="crumbs" id="subCrumbs"></div>
       <div class="lib-list" id="subList"></div>
@@ -397,6 +459,34 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <button class="primary" id="soGo">Search</button>
       </div>
       <div class="lib-list" id="soList"><div class="empty">Search SubDL for subtitles. For a movie, leave season and episode empty.</div></div>
+    </div>
+    <div id="subStylePane" hidden>
+      <p class="hint" style="margin:6px 0 0">Your style is just for you. Changes show live on the video, and you can also <b>drag the subtitles</b> to move them.</p>
+      <div class="presets" id="subPresets"></div>
+      <div class="stylegrid">
+        <h4>Text</h4>
+        <span class="k">Size</span><input type="range" data-k="size" min="40" max="260" step="5"><span class="v"></span>
+        <span class="k">Font</span><select data-k="font" class="span2"></select>
+        <span class="k">Weight / style</span><div class="tg span2"><button data-t="bold">B Bold</button><button data-t="italic"><i>I Italic</i></button></div>
+        <span class="k">Colour</span><input type="color" data-k="color"><span class="v"></span>
+        <span class="k">Opacity</span><input type="range" data-k="colorA" min="10" max="100" step="5"><span class="v"></span>
+        <h4>Background box</h4>
+        <span class="k">Colour</span><input type="color" data-k="bg"><span class="v"></span>
+        <span class="k">Opacity</span><input type="range" data-k="bgA" min="0" max="100" step="5"><span class="v"></span>
+        <span class="k">Roundness</span><input type="range" data-k="radius" min="0" max="24" step="1"><span class="v"></span>
+        <h4>Outline &amp; shadow</h4>
+        <span class="k">Outline</span><input type="range" data-k="stroke" min="0" max="6" step="0.5"><span class="v"></span>
+        <span class="k">Outline colour</span><input type="color" data-k="strokeC"><span class="v"></span>
+        <span class="k">Shadow</span><input type="range" data-k="shadow" min="0" max="24" step="1"><span class="v"></span>
+        <h4>Position &amp; layout</h4>
+        <span class="k">Up / down</span><input type="range" data-k="y" min="0" max="92" step="1"><span class="v"></span>
+        <span class="k">Left / right</span><input type="range" data-k="x" min="0" max="100" step="1"><span class="v"></span>
+        <span class="k">Align text</span><div class="tg span2"><button data-a="left">Left</button><button data-a="center">Center</button><button data-a="right">Right</button></div>
+        <span class="k">Max width</span><input type="range" data-k="w" min="30" max="100" step="5"><span class="v"></span>
+        <span class="k">Line spacing</span><input type="range" data-k="lh" min="0.9" max="2.2" step="0.05"><span class="v"></span>
+        <span class="k">Letter spacing</span><input type="range" data-k="ls" min="-2" max="8" step="0.5"><span class="v"></span>
+      </div>
+      <button class="ghost full" id="subStyleReset" style="margin-top:12px">Reset style</button>
     </div>
     <div class="timing">
       <span class="lbl">Timing</span>
@@ -962,7 +1052,7 @@ async function loadFile(file, broadcast) {
   updateCc();
 }
 function showErr(t) { const n = $('#errNote'); n.textContent = t; n.classList.add('show'); }
-function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); }
+function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); const b = document.getElementById('subBox'); if (b) { b.innerHTML = ''; if (S.subPreview) drawSubs(); } }
 /* ---------- subtitles core ---------- */
 function decodeSub(buf) {
   let text;
@@ -991,7 +1081,29 @@ function renderTrack() {
   tr.kind = 'subtitles'; tr.label = S.subName || 'Subtitles'; tr.default = true;
   tr.src = URL.createObjectURL(new Blob([shiftVtt(S.subText, S.subOffset)], { type: 'text/vtt' }));
   video.append(tr);
-  setTimeout(() => { if (tr.track) tr.track.mode = 'showing'; }, 50);
+  setTimeout(() => {
+    if (!tr.track) return;
+    tr.track.mode = 'hidden'; // we draw subtitles ourselves so they can be styled and moved
+    tr.track.oncuechange = drawSubs;
+  }, 50);
+}
+function drawSubs() {
+  const box = $('#subBox'); box.innerHTML = '';
+  const tr = video.querySelector('track');
+  const cues = tr && tr.track && tr.track.activeCues ? [...tr.track.activeCues] : [];
+  if (!cues.length && S.subPreview) {
+    ['This is how your subtitles will look', 'هكذا ستظهر الترجمة'].forEach((t, i) => {
+      if (i) box.append(document.createElement('br'));
+      const s = document.createElement('span'); s.className = 'cue'; s.dir = 'auto'; s.textContent = t; box.append(s);
+    });
+    return;
+  }
+  cues.forEach((c, i) => {
+    if (i) box.append(document.createElement('br'));
+    const s = document.createElement('span'); s.className = 'cue'; s.dir = 'auto';
+    try { s.append(c.getCueAsHTML()); } catch (e) { s.textContent = c.text; }
+    box.append(s);
+  });
 }
 function applySubText(vtt, name) { S.subText = vtt; S.subName = name; S.subOffset = 0; showOff(); renderTrack(); }
 function clearSubs() { S.subText = null; S.subName = null; S.subOffset = 0; S.subShared = false; showOff(); clearTracks(); }
@@ -1301,8 +1413,9 @@ $('#ccBtn').onclick = async () => {
     $('#soTitle').dataset.for = S.current.id;
   }
 };
-$('#subClose').onclick = () => { $('#subModal').hidden = true; };
-$('#subModal').addEventListener('click', e => { if (e.target.id === 'subModal') $('#subModal').hidden = true; });
+function closeSubModal() { $('#subModal').hidden = true; $('#subModal').classList.remove('dock'); S.subPreview = false; drawSubs(); $$('.subtabs button')[0].click(); }
+$('#subClose').onclick = closeSubModal;
+$('#subModal').addEventListener('click', e => { if (e.target.id === 'subModal' && !$('#subModal').classList.contains('dock')) closeSubModal(); });
 $('#subOff').onclick = () => { $('#subModal').hidden = true; chooseSub(null, null, true); };
 $$('#subScope button').forEach(b => b.onclick = () => {
   S.subScope = b.dataset.s;
@@ -1312,6 +1425,10 @@ $$('.subtabs button').forEach(b => b.onclick = () => {
   $$('.subtabs button').forEach(x => x.classList.toggle('on', x === b));
   $('#subDrivePane').hidden = b.dataset.st !== 'drive';
   $('#subOnlinePane').hidden = b.dataset.st !== 'online';
+  const style = b.dataset.st === 'style';
+  $('#subStylePane').hidden = !style; $('#subScope').hidden = style;
+  $('#subModal').classList.toggle('dock', style);
+  S.subPreview = style; drawSubs();
 });
 $$('.timing button').forEach(b => b.onclick = () => {
   if (!S.subText) return toast('Turn on subtitles first');
@@ -1361,6 +1478,109 @@ async function chooseSub(id, name, broadcast) {
   catch (e) { toast('Subtitles failed to load'); }
   updateCc();
 }
+
+/* ---------- subtitle style ---------- */
+const SUB_FONTS = [
+  ['System', 'system-ui, sans-serif'], ['Arial', 'Arial, sans-serif'], ['Verdana', 'Verdana, sans-serif'], ['Tahoma', 'Tahoma, sans-serif'],
+  ['Trebuchet', '"Trebuchet MS", sans-serif'], ['Georgia', 'Georgia, serif'], ['Times', '"Times New Roman", serif'], ['Courier', '"Courier New", monospace'],
+  ['Impact', 'Impact, sans-serif'], ['Comic Sans', '"Comic Sans MS", cursive'],
+  ['Roboto', 'Roboto, sans-serif', 1], ['Open Sans', '"Open Sans", sans-serif', 1], ['Montserrat', 'Montserrat, sans-serif', 1], ['Poppins', 'Poppins, sans-serif', 1],
+  ['Cairo (Arabic)', 'Cairo, sans-serif', 1], ['Tajawal (Arabic)', 'Tajawal, sans-serif', 1], ['Changa (Arabic)', 'Changa, sans-serif', 1],
+  ['Amiri (Arabic)', 'Amiri, serif', 1], ['Noto Naskh Arabic', '"Noto Naskh Arabic", serif', 1]
+];
+const SUB_DEFAULT = { size: 100, font: 'System', bold: true, italic: false, color: '#ffffff', colorA: 100, bg: '#000000', bgA: 0, radius: 6,
+  stroke: 2, strokeC: '#000000', shadow: 6, y: 12, x: 50, align: 'center', w: 80, lh: 1.25, ls: 0 };
+const SUB_PRESETS = {
+  'Classic': {},
+  'Boxed': { stroke: 0, shadow: 0, bg: '#000000', bgA: 72, radius: 4, bold: false },
+  'Cinema yellow': { color: '#ffe14d', stroke: 2, shadow: 4 },
+  'Soft shadow': { stroke: 0, shadow: 16, bold: false },
+  'Big & bold': { size: 145, stroke: 3, shadow: 8, font: 'Montserrat' },
+  'Pink': { color: '#ffb3d1', strokeC: '#3a0d22', stroke: 2.5, font: 'Poppins' }
+};
+S.subStyle = Object.assign({}, SUB_DEFAULT, store.get('subStyle', {}));
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a / 100})`; }
+function ensureFont(name) {
+  const f = SUB_FONTS.find(x => x[0] === name); if (!f || !f[2]) return;
+  const fam = f[1].split(',')[0].replace(/"/g, '');
+  if (document.querySelector(`link[data-font="${fam}"]`)) return;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.font = fam;
+  l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam)}:ital,wght@0,400;0,700;1,400&display=swap`;
+  document.head.append(l);
+}
+function applySubStyle() {
+  const st = S.subStyle, L = $('#subLayer').style;
+  const font = (SUB_FONTS.find(x => x[0] === st.font) || SUB_FONTS[0]);
+  ensureFont(st.font);
+  L.setProperty('--sub-font', font[1]);
+  L.setProperty('--sub-scale', st.size / 100);
+  L.setProperty('--sub-weight', st.bold ? 700 : 400);
+  L.setProperty('--sub-italic', st.italic ? 'italic' : 'normal');
+  L.setProperty('--sub-color', hexA(st.color, st.colorA));
+  L.setProperty('--sub-bg', hexA(st.bg, st.bgA));
+  L.setProperty('--sub-radius', st.radius + 'px');
+  const w = +st.stroke, c = st.strokeC, sh = [];
+  if (w > 0) for (let a = 0; a < 16; a++) sh.push(`${(Math.cos(a * Math.PI / 8) * w).toFixed(2)}px ${(Math.sin(a * Math.PI / 8) * w).toFixed(2)}px 0 ${c}`);
+  if (+st.shadow > 0) sh.push(`0 ${(st.shadow / 6).toFixed(1)}px ${st.shadow}px rgba(0,0,0,.9)`);
+  L.setProperty('--sub-shadow', sh.length ? sh.join(',') : 'none');
+  L.setProperty('--sub-y', st.y + '%');
+  L.setProperty('--sub-x', st.x + '%');
+  L.setProperty('--sub-align', st.align);
+  L.setProperty('--sub-w', st.w + '%');
+  L.setProperty('--sub-lh', st.lh);
+  L.setProperty('--sub-ls', st.ls + 'px');
+  syncStyleControls();
+}
+function saveSubStyle() { store.set('subStyle', S.subStyle); applySubStyle(); }
+function syncStyleControls() {
+  const st = S.subStyle;
+  $$('#subStylePane [data-k]').forEach(el => {
+    if (document.activeElement !== el) el.value = st[el.dataset.k];
+    const v = el.nextElementSibling;
+    if (v && v.classList.contains('v')) {
+      const k = el.dataset.k, val = st[k];
+      v.textContent = el.type === 'color' ? '' : ({ size: val + '%', colorA: val + '%', bgA: val + '%', radius: val + 'px', stroke: val + 'px', shadow: val + 'px', y: val + '%', x: val + '%', w: val + '%', lh: (+val).toFixed(2), ls: val + 'px' })[k] ?? val;
+    }
+  });
+  $$('#subStylePane [data-t]').forEach(b => b.classList.toggle('on', !!st[b.dataset.t]));
+  $$('#subStylePane [data-a]').forEach(b => b.classList.toggle('on', st.align === b.dataset.a));
+}
+(function buildStyleUi() {
+  const sel = $('#subStylePane select[data-k=font]');
+  SUB_FONTS.forEach(f => { const o = document.createElement('option'); o.value = f[0]; o.textContent = f[0]; sel.append(o); });
+  $$('#subStylePane [data-k]').forEach(el => el.addEventListener('input', () => {
+    const k = el.dataset.k; S.subStyle[k] = el.type === 'range' ? Number(el.value) : el.value; saveSubStyle();
+  }));
+  $$('#subStylePane [data-t]').forEach(b => b.onclick = () => { S.subStyle[b.dataset.t] = !S.subStyle[b.dataset.t]; saveSubStyle(); });
+  $$('#subStylePane [data-a]').forEach(b => b.onclick = () => { S.subStyle.align = b.dataset.a; saveSubStyle(); });
+  Object.keys(SUB_PRESETS).forEach(n => {
+    const b = document.createElement('button'); b.textContent = n;
+    b.onclick = () => { const keep = { y: S.subStyle.y, x: S.subStyle.x, w: S.subStyle.w }; S.subStyle = Object.assign({}, SUB_DEFAULT, SUB_PRESETS[n], keep); saveSubStyle(); };
+    $('#subPresets').append(b);
+  });
+  $('#subStyleReset').onclick = () => { S.subStyle = Object.assign({}, SUB_DEFAULT); saveSubStyle(); };
+})();
+// subtitle size follows the video's size
+function sizeSubs() { const st = $('#stage'); $('#subLayer').style.setProperty('--sub-base', Math.max(14, st.clientHeight * 0.052) + 'px'); }
+if (window.ResizeObserver) new ResizeObserver(sizeSubs).observe($('#stage')); else window.addEventListener('resize', sizeSubs);
+sizeSubs(); applySubStyle();
+// drag the subtitles to move them
+(function dragSubs() {
+  const box = $('#subBox'); let drag = null;
+  box.addEventListener('pointerdown', e => {
+    const r = $('#stage').getBoundingClientRect();
+    drag = { x0: e.clientX, y0: e.clientY, sx: S.subStyle.x, sy: S.subStyle.y, w: r.width, h: r.height };
+    box.setPointerCapture(e.pointerId); box.classList.add('drag'); e.preventDefault();
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return;
+    S.subStyle.x = Math.round(Math.max(0, Math.min(100, drag.sx + (e.clientX - drag.x0) / drag.w * 100)));
+    S.subStyle.y = Math.round(Math.max(0, Math.min(92, drag.sy - (e.clientY - drag.y0) / drag.h * 100)));
+    applySubStyle();
+  });
+  const end = () => { if (!drag) return; drag = null; box.classList.remove('drag'); saveSubStyle(); };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+})();
 
 /* ---------- online subtitles (SubDL) ---------- */
 $('#soLang').value = store.get('soLang', 'AR');
@@ -1665,6 +1885,35 @@ $('#emojiBtn').onclick = ev => { ev.stopPropagation(); const p = $('#emojiPop');
 document.addEventListener('mousedown', e => { if (!$('#emojiPop').hidden && !$('#emojiPop').contains(e.target) && e.target.id !== 'emojiBtn') closeEmojiPop(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#emojiPop').hidden) closeEmojiPop(); });
 renderReactBars();
+
+/* ---------- chat background effects ---------- */
+const CHAT_FX = [['hearts', '💕 Floating hearts'], ['sparkles', '✨ Sparkles'], ['aurora', '🌌 Aurora'], ['bokeh', '🫧 Bokeh lights'], ['stars', '⭐ Starry night'], ['waves', '🌊 Waves'], ['off', '⬛ Off']];
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function setChatFx(kind) {
+  store.set('chatFx', kind);
+  const fx = $('#chatFx'); fx.className = 'fx-' + kind; fx.innerHTML = '';
+  const add = (n, f) => { for (let i = 0; i < n; i++) { const el = document.createElement('i'); f(el, i); fx.append(el); } };
+  if (kind === 'hearts') add(14, el => {
+    el.textContent = Math.random() < .75 ? '♥' : '♡';
+    el.style.left = rnd(2, 95) + '%';
+    el.style.cssText += `;--s:${rnd(11, 22)}px;--d:${rnd(12, 22)}s;--dl:${-rnd(0, 22)}s;--o:${rnd(.12, .28)};--sw:${rnd(-30, 30)}px;color:${Math.random() < .3 ? '#b49cff' : '#ff7aa8'}`;
+  });
+  if (kind === 'sparkles') add(12, el => { el.style.cssText = `left:${rnd(3, 96)}%;top:${rnd(3, 96)}%;--d:${rnd(3, 7)}s;--dl:${-rnd(0, 7)}s`; });
+  if (kind === 'bokeh') add(10, el => {
+    const c = ['rgba(255,93,143,.9)', 'rgba(139,108,255,.9)', 'rgba(63,184,255,.8)', 'rgba(255,184,107,.7)'][Math.floor(Math.random() * 4)];
+    el.style.cssText = `left:${rnd(-5, 90)}%;top:${rnd(0, 90)}%;--s:${rnd(40, 110)}px;--c:${c};--o:${rnd(.10, .22)};--d:${rnd(9, 18)}s;--dl:${-rnd(0, 18)}s;--sw:${rnd(-40, 40)}px`;
+  });
+  if (kind === 'stars') add(36, el => { el.style.cssText = `left:${rnd(1, 99)}%;top:${rnd(1, 99)}%;--s:${rnd(1, 2.6)}px;--d:${rnd(2.5, 7)}s;--dl:${-rnd(0, 7)}s`; });
+  $$('#fxPop button').forEach(b => b.classList.toggle('on', b.dataset.fx === kind));
+}
+CHAT_FX.forEach(([k, label]) => {
+  const b = document.createElement('button'); b.dataset.fx = k; b.textContent = label;
+  b.onclick = () => { setChatFx(k); $('#fxPop').hidden = true; };
+  $('#fxPop').append(b);
+});
+$('#fxBtn').onclick = e => { e.stopPropagation(); $('#fxPop').hidden = !$('#fxPop').hidden; };
+document.addEventListener('mousedown', e => { if (!$('#fxPop').hidden && !$('#fxPop').contains(e.target) && e.target.id !== 'fxBtn') $('#fxPop').hidden = true; });
+setChatFx(store.get('chatFx', 'hearts'));
 $$('.tabs button').forEach(b => b.onclick = () => {
   $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
