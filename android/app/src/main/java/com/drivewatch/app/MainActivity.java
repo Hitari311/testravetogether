@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -20,6 +21,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     // The app screen is loaded from here, so updates arrive without reinstalling.
@@ -27,6 +29,7 @@ public class MainActivity extends Activity {
     private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
     private static final String LOCAL_URL = "file:///android_asset/index.html";
     private boolean usingFallback = false;
+    private boolean signingIn = false;
 
     private WebView web;
     private FrameLayout root;
@@ -57,25 +60,48 @@ public class MainActivity extends Activity {
         // The app is a local page that talks to Google Drive's API and the sync server.
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
+        // Look like the regular browser so Google's sign-in page accepts it.
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+        // Let the YouTube player use your YouTube sign-in (needed for Premium = no ads).
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if ("file".equals(uri.getScheme())) return false;
-                if (uri.getHost() != null && uri.getHost().equals(Uri.parse(REMOTE_URL).getHost())) return false;
+                String host = uri.getHost() == null ? "" : uri.getHost();
+                if (host.equals(Uri.parse(REMOTE_URL).getHost())) return false;
+                // YouTube sign-in happens inside the app; when it lands on YouTube, go back to DriveWatch.
+                if (host.contains("google.") || host.endsWith("youtube.com") || host.endsWith("gstatic.com")) {
+                    if (host.startsWith("accounts.google.")) signingIn = true;
+                    return false;
+                }
                 try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
                 return true;
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                String host = url == null ? "" : String.valueOf(Uri.parse(url).getHost());
+                // Signed in once YouTube itself has loaded (it saves the login), then return to DriveWatch.
+                if (signingIn && host.endsWith("youtube.com")) {
+                    signingIn = false;
+                    CookieManager.getInstance().flush();
+                    Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
+                    view.loadUrl(REMOTE_URL + "?ytsignedin=1");
+                }
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) useFallback();
+                if (request.isForMainFrame() && !signingIn) useFallback();
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (request.isForMainFrame() && response.getStatusCode() >= 400) useFallback();
+                if (request.isForMainFrame() && !signingIn && response.getStatusCode() >= 400) useFallback();
             }
         });
 
@@ -172,6 +198,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (customView != null) { chrome.onHideCustomView(); return; }
+        if (web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
     }
 

@@ -265,6 +265,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <input id="ytQ" placeholder="Search YouTube or paste a link">
           <button class="primary" id="ytGo">Search</button>
         </div>
+        <div class="hint" style="padding:6px 12px;margin:0;border-bottom:1px solid var(--line)">
+          Have YouTube Premium? <a href="#" id="ytSignIn" style="color:var(--accent)">Sign in to YouTube</a> to watch without ads. Do it before starting a room.
+        </div>
         <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
       </div>
       <div class="pane" id="pane-chat">
@@ -991,6 +994,14 @@ async function ytSearch() {
   }
 }
 $('#ytGo').onclick = ytSearch;
+const YT_LOGIN = 'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=' + encodeURIComponent('https://www.youtube.com/');
+$('#ytSignIn').onclick = e => {
+  e.preventDefault();
+  if (/Android/i.test(navigator.userAgent)) location.href = YT_LOGIN; // the Android app brings you back afterwards
+  else window.open(YT_LOGIN, '_blank');
+};
+window.ytSignedIn = () => toast('Signed in to YouTube ✔ With Premium, new videos will play without ads.', 5000);
+if (/[?&]ytsignedin=1/.test(location.search)) setTimeout(window.ytSignedIn, 600);
 $('#ytQ').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
 
 /* ---------- subtitles picker ---------- */

@@ -6,6 +6,10 @@ const path = require('path');
 const REMOTE_URL = 'https://hitari311.github.io/testravetogether/';
 const LOCAL_FILE = path.join(__dirname, 'app', 'index.html');
 
+// Look like regular Chrome so Google's sign-in page accepts this app.
+app.userAgentFallback = app.userAgentFallback.replace(/\s?Electron\/\S+/, '').replace(/\s?drivewatch\/\S+/i, '');
+const isGoogleLogin = url => /^https:\/\/([\w-]+\.)*(google\.[a-z.]+|youtube\.com)\//i.test(url);
+
 // Let the partner's "play" start the video without a click on this side.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -32,7 +36,19 @@ function createWindow() {
   win.webContents.on('did-fail-load', (e, code, desc, url, isMainFrame) => { if (isMainFrame) fallback(); });
   win.webContents.on('did-navigate', (e, url, httpResponseCode) => { if (httpResponseCode >= 400) fallback(); });
 
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // YouTube sign-in opens inside the app so the login applies to the player.
+    if (isGoogleLogin(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, title: 'Sign in to YouTube', parent: win } };
+    shell.openExternal(url); return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', child => {
+    child.webContents.on('did-navigate', (e, url) => {
+      if (/^https:\/\/(www|m)\.youtube\.com\//.test(url)) {
+        child.close();
+        win.webContents.executeJavaScript('window.ytSignedIn && window.ytSignedIn()').catch(() => {});
+      }
+    });
+  });
 
   // Always fetch the newest version.
   win.webContents.session.clearCache()
