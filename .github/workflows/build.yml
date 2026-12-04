@@ -1,0 +1,55 @@
+name: Build DriveWatch apps
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix folder layout if uploaded inside a DriveWatch folder
+        run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
+      - name: Copy the shared app into the Android project
+        run: mkdir -p android/app/src/main/assets && cp web/index.html android/app/src/main/assets/index.html
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk DriveWatch.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveWatch-Android
+          path: DriveWatch.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix folder layout if uploaded inside a DriveWatch folder
+        shell: bash
+        run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
+      - name: Copy the shared app into the PC project
+        shell: bash
+        run: mkdir -p pc/app && cp web/index.html pc/app/index.html
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install
+        working-directory: pc
+        run: npm install
+      - name: Build portable .exe
+        working-directory: pc
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveWatch-Windows
+          path: pc/dist/DriveWatch.exe
