@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+// The build number comes from GitHub Actions, so every new build is a higher version.
+def buildNumber = (project.findProperty('buildNumber') ?: '1').toString().toInteger()
+
 android {
     namespace 'com.drivewatch.app'
     compileSdk 34
@@ -10,8 +13,24 @@ android {
         applicationId 'com.drivewatch.app'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    // A fixed signing key, so each new version installs over the previous one.
+    signingConfigs {
+        shared {
+            storeFile file('drivewatch.keystore')
+            storePassword 'drivewatch'
+            keyAlias 'drivewatch'
+            keyPassword 'drivewatch'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.shared
+        }
     }
 
     compileOptions {

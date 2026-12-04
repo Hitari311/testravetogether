@@ -1,4 +1,5 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
 // The app screen is loaded from here, so updates arrive without reinstalling.
@@ -55,5 +56,19 @@ function createWindow() {
     .finally(() => win.loadURL(REMOTE_URL).catch(() => {}));
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  // New versions are published to GitHub Releases; download them in the background.
+  if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {});
+});
+autoUpdater.on('update-downloaded', info => {
+  dialog.showMessageBox({
+    type: 'info',
+    buttons: ['Restart now', 'Later'],
+    defaultId: 0,
+    title: 'DriveWatch update',
+    message: `DriveWatch ${info.version} is ready`,
+    detail: 'Restart the app to finish updating. If you choose Later, it updates the next time you close DriveWatch.'
+  }).then(r => { if (r.response === 0) autoUpdater.quitAndInstall(); });
+});
 app.on('window-all-closed', () => app.quit());

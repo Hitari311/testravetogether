@@ -2,6 +2,7 @@ package com.drivewatch.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -23,11 +24,21 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 public class MainActivity extends Activity {
     // The app screen is loaded from here, so updates arrive without reinstalling.
     // Change this if your GitHub username or repository name is different.
     private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
     private static final String LOCAL_URL = "file:///android_asset/index.html";
+    // New app versions are published here by GitHub Actions.
+    private static final String UPDATE_INFO = "https://github.com/Hitari311/testravetogether/releases/latest/download/version.json";
+    private static final String UPDATE_APK = "https://github.com/Hitari311/testravetogether/releases/latest/download/DriveWatch.apk";
     private boolean usingFallback = false;
     private boolean signingIn = false;
 
@@ -150,7 +161,41 @@ public class MainActivity extends Activity {
         else {
             web.clearCache(true); // always fetch the newest version
             web.loadUrl(REMOTE_URL);
+            checkForUpdate();
         }
+    }
+
+    // Ask GitHub whether a newer version of this app exists, and offer it.
+    @SuppressWarnings("deprecation")
+    private void checkForUpdate() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_INFO).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                if (c.getResponseCode() != 200) return;
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                int latest = new JSONObject(sb.toString()).getInt("version");
+                int current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                if (latest <= current) return;
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Update available")
+                            .setMessage("A new version of DriveWatch is ready. Tap Update to download it, then open the download to install.")
+                            .setPositiveButton("Update", (d, w) -> {
+                                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(UPDATE_APK))); } catch (Exception ignored) { }
+                            })
+                            .setNegativeButton("Later", null)
+                            .show();
+                });
+            } catch (Exception ignored) { }
+        }).start();
     }
 
     // If the online version can't be reached, use the copy built into the app.

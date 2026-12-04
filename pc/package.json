@@ -1,13 +1,13 @@
 {
   "name": "drivewatch",
   "productName": "DriveWatch",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Watch Google Drive movies together in sync",
   "author": "DriveWatch",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --publish never"
+    "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -23,15 +23,27 @@
     ],
     "win": {
       "target": [
-        "portable"
+        "nsis"
       ],
       "icon": "build/icon.png"
     },
-    "portable": {
-      "artifactName": "DriveWatch.exe"
-    },
     "directories": {
       "buildResources": "build"
-    }
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "DriveWatch-Setup.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Hitari311",
+        "repo": "testravetogether"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }
