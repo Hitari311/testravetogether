@@ -1119,9 +1119,9 @@ async function ytLoad(id) {
           onStateChange: ytState,
           onPlaybackRateChange: () => { if (!P.isYT()) return; S.rate = P.yt.getPlaybackRate(); syncRateSel(); if (quiet()) return; markLocal(); send({ type: 'rate', r: S.rate }); },
           onError: e => {
-            const msg = { 2: 'That YouTube link looks invalid.', 5: 'This YouTube video can\'t play in this player.', 100: 'That YouTube video was removed or is private.',
+            const msg = { 2: 'That YouTube link looks invalid.', 5: 'This YouTube video is protected or restricted, so it can\'t play inside the app. Try another video, or use “Open DriveWatch in Brave” in the YouTube tab.', 100: 'That YouTube video was removed or is private.',
                           101: 'The owner of this video doesn\'t allow it to be played outside YouTube. Try another one.', 150: 'The owner of this video doesn\'t allow it to be played outside YouTube. Try another one.' };
-            showErr(msg[e.data] || 'YouTube couldn\'t play this video.');
+            showErr((msg[e.data] || 'YouTube couldn\'t play this video.') + ` (YouTube error ${e.data})`);
           }
         }
       });
