@@ -16,8 +16,22 @@
   "build": {
     "appId": "com.drivewatch.app",
     "productName": "DriveWatch",
-    "files": ["main.js", "app/**/*"],
-    "win": { "target": ["portable"] },
-    "portable": { "artifactName": "DriveWatch.exe" }
+    "files": [
+      "main.js",
+      "icon.png",
+      "app/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "DriveWatch.exe"
+    },
+    "directories": {
+      "buildResources": "build"
+    }
   }
 }

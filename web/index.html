@@ -30,7 +30,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 .full{width:100%}
 .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:18px 0}
 .divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
-.code-input{text-transform:uppercase;letter-spacing:4px;font-weight:700;text-align:center;font-size:18px}
+.code-input{text-transform:uppercase;letter-spacing:2px;font-weight:700;text-align:center;font-size:17px}
 
 /* room */
 #room{flex-direction:column;height:100vh;height:100dvh}
@@ -78,9 +78,28 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 
 /* chat */
 #msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
-.msg{max-width:85%;padding:7px 11px;border-radius:14px;background:var(--panel2);align-self:flex-start;word-wrap:break-word}
-.msg.me{align-self:flex-end;background:linear-gradient(135deg,var(--accent),var(--accent2))}
-.msg .who{font-size:11px;opacity:.75}
+.mrow{display:flex;gap:10px;align-items:center;align-self:flex-start;max-width:92%}
+.mrow.me{align-self:flex-end;flex-direction:row-reverse}
+.mcol{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.mrow.me .mcol{align-items:flex-end}
+.msg{padding:4px 2px;word-wrap:break-word;max-width:100%;font-size:15.5px;cursor:context-menu;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:8px}
+.msg:hover{background:rgba(255,255,255,.04)}
+.msg .who{font-weight:700;margin-inline-end:6px}
+.mrow.me .msg{text-align:right}
+#msgs .av{width:42px;height:42px;font-size:22px;border:2.5px solid #fff}
+.mreacts{display:flex;gap:2px;margin-top:-5px;padding:1px 7px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;font-size:13px;position:relative;z-index:1}
+.mreacts:empty{display:none}
+#picker{position:fixed;display:none;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#picker.show{display:flex}
+#picker button{background:transparent;font-size:22px;padding:4px 7px;border-radius:50%}
+#picker button.sel{background:rgba(255,93,143,.35)}
+.av{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:17px;background-size:cover;background-position:center;overflow:hidden}
+.av.lg{width:84px;height:84px;font-size:46px}
+.people{display:flex;align-items:center}
+.people .av{width:30px;height:30px;border:2px solid var(--panel)}
+.people .av + .av{margin-left:-9px}
+.bubble{display:flex;gap:6px;align-items:center}
+.bubble .av{width:22px;height:22px;font-size:12px}
 .sys{align-self:center;font-size:12px;color:var(--muted)}
 .reacts{display:flex;justify-content:space-around;padding:6px;border-top:1px solid var(--line)}
 .reacts button{background:transparent;font-size:22px;padding:4px 8px}
@@ -101,11 +120,21 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 #tapToPlay{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #tapToPlay.show{display:flex}
 #fsBtn{position:absolute;top:8px;right:8px;background:rgba(20,18,28,.7);opacity:.75}
-#fsBar{position:absolute;top:8px;left:8px;right:56px;display:none;gap:6px;align-items:center;opacity:0;transition:opacity .25s}
+#rateSel{position:absolute;top:8px;right:58px;width:auto;padding:7px 8px;background:rgba(20,18,28,.75);border:0;border-radius:10px;color:var(--text);font-weight:600;opacity:.8;cursor:pointer}
+#rateSel:hover,#fsBtn:hover{opacity:1}
+#fsBar{position:absolute;top:8px;left:8px;right:120px;display:none;gap:6px;align-items:center;opacity:0;transition:opacity .25s}
 #stage:fullscreen #fsBar{display:flex}
 #stage.ui #fsBar{opacity:1}
 #fsBar input{max-width:280px;background:rgba(10,9,16,.85);padding:7px 10px}
 #fsBar button{background:rgba(20,18,28,.75);font-size:20px;padding:4px 8px}
+button.mic{padding:6px 12px}
+button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.typing{font-size:12.5px;color:var(--muted);padding:0 12px 6px;min-height:20px}
+.typing span{display:inline-block;animation:blink 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+#typingNote{position:absolute;left:12px;bottom:44px;background:rgba(20,18,28,.85);border-radius:999px;padding:4px 12px;font-size:13px;display:none;pointer-events:none}
+#typingNote.show{display:block}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;display:none;z-index:50;max-width:90%}
 #toast.show{display:block}
 </style>
@@ -119,6 +148,16 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
     <p class="sub">Watch your Google Drive movies together, in sync.</p>
     <label>Your name</label>
     <input id="fName" placeholder="e.g. Ahmed" maxlength="24">
+    <label>Profile picture (optional)</label>
+    <div class="row" style="gap:14px">
+      <div id="avPreview" class="av lg"></div>
+      <div style="display:flex;flex-direction:column;gap:6px;flex:1">
+        <button class="ghost" id="avUpload" type="button">📷 Upload photo</button>
+        <button class="ghost" id="avRandom" type="button">🎲 New cute picture</button>
+        <button class="ghost" id="avRemove" type="button" hidden>Remove photo</button>
+      </div>
+    </div>
+    <input type="file" id="avFile" accept="image/*" hidden>
     <label>Google Drive API key <span style="opacity:.7">(only the person hosting needs this)</span></label>
     <input id="fKey" placeholder="AIza…" autocomplete="off">
     <label>Drive folder link <span style="opacity:.7">(host only)</span></label>
@@ -134,11 +173,17 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 <section id="lobby" class="screen center">
   <div class="card">
     <div class="row"><p class="logo" style="flex:1">Drive<span>Watch</span></p><button class="icon" id="openSettings" title="Settings">⚙️</button></div>
-    <p class="sub" id="hello">Hi 👋</p>
-    <button class="primary full" id="hostBtn">🎬 Start a room (I have the movies)</button>
+    <div class="row" style="gap:12px;margin:6px 0 4px"><div id="lobbyAv" class="av lg" style="width:48px;height:48px;font-size:26px"></div><p class="sub" id="hello" style="margin:0">Hi 👋</p></div>
+    <label>Your room code</label>
+    <div class="row">
+      <input id="hostCode" class="code-input" placeholder="e.g. MOVIENIGHT" maxlength="20">
+      <button class="icon" id="diceCode" type="button" title="Random code">🎲</button>
+    </div>
+    <p class="hint">Pick any code you like (letters, numbers, dashes). Your partner types it to join.</p>
+    <button class="primary full" id="hostBtn" style="margin-top:8px">🎬 Start a room (I have the movies)</button>
     <div class="divider">or join your partner</div>
     <div class="row">
-      <input id="joinCode" class="code-input" placeholder="CODE" maxlength="6">
+      <input id="joinCode" class="code-input" placeholder="THEIR CODE" maxlength="20">
       <button class="ghost" id="joinBtn">Join</button>
     </div>
   </div>
@@ -149,8 +194,10 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
   <header>
     <p class="logo">Drive<span>Watch</span></p>
     <span class="chip" id="codeChip" title="Click to copy">Room <b id="codeTxt">——</b></span>
+    <span class="people" id="people"></span>
     <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span></span>
     <span class="spacer"></span>
+    <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇 Mic off</button>
     <button class="ghost" id="leaveBtn" style="padding:6px 12px">Leave</button>
   </header>
   <div class="main">
@@ -159,12 +206,18 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
       <div id="bubbles"></div>
+      <div id="typingNote"></div>
       <div class="note" id="bufferNote">Waiting for your partner to buffer…</div>
       <div class="note" id="errNote"></div>
       <div id="fsBar">
         <button data-r="❤️">❤️</button><button data-r="😂">😂</button><button data-r="😮">😮</button><button data-r="😢">😢</button><button data-r="🔥">🔥</button>
+        <button id="fsMic" title="Microphone">🔇</button>
         <input id="fsChat" placeholder="Message…" maxlength="300">
       </div>
+      <select id="rateSel" title="Playback speed">
+        <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
+        <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+      </select>
       <button class="icon" id="fsBtn" title="Fullscreen">⛶</button>
       <div id="tapToPlay"><button class="primary">▶ Tap to start playing</button></div>
     </div>
@@ -179,6 +232,7 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
       </div>
       <div class="pane" id="pane-chat">
         <div id="msgs"></div>
+        <div class="typing" id="typing"></div>
         <div class="reacts">
           <button data-r="❤️">❤️</button><button data-r="😂">😂</button><button data-r="😮">😮</button><button data-r="😢">😢</button><button data-r="🔥">🔥</button><button data-r="👏">👏</button>
         </div>
@@ -191,6 +245,8 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
   </div>
 </section>
 
+<div id="picker"></div>
+<audio id="voiceOut" autoplay playsinline></audio>
 <div id="toast"></div>
 
 <script>
@@ -207,20 +263,29 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('dw_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('dw_' + k, JSON.stringify(v)); } catch (e) {} }
 };
-let cfg = Object.assign({ name: '', apiKey: '', folder: '' }, store.get('cfg', {}));
+let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null }, store.get('cfg', {}));
+const CUTE = ['🐱','🐶','🐰','🐼','🦊','🐻','🐨','🐹','🐸','🐧','🐥','🦄','🐯','🐮','🐷','🐙','🦋','🐝','🐳','🦔','🐢','🦦','🐻‍❄️','🐣'];
+const PASTEL = [['#ffd6e7','#ffa8cb'],['#d6e4ff','#a9c1ff'],['#d9f7e8','#9ee8c2'],['#fff1c9','#ffd877'],['#eadcff','#c8a9ff'],['#ffe0d1','#ffbb98'],['#d1f4ff','#93e2ff']];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+function randomCute() { return { e: pick(CUTE), c: pick(PASTEL) }; }
+if (!cfg.cute) { cfg.cute = randomCute(); store.set('cfg', cfg); }
+const REACTS = ['❤️','😂','😮','😢','🔥','👍'];
 
 const S = {
   peer: null, conn: null, isHost: false, code: '', peerName: '',
   current: null, path: [],
   ignoreUntil: 0, lastLocal: 0,
   remoteBuffering: false, resumeAfterBuffer: false, localWaiting: false,
-  heartbeat: null, rejoinT: null, uiT: null
+  heartbeat: null, rejoinT: null, uiT: null,
+  peerProfile: null, reacts: {}, pickerFor: null, pickerAt: 0,
+  mic: { on: false, stream: null, out: null }, peerMic: false,
+  lastTypingSent: 0, typingT: null
 };
 
 /* ---------- helpers ---------- */
 function show(id) { $$('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
 function toast(t, ms = 3500) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), ms); }
-function setStatus(t, kind) { $('#statusTxt').textContent = t; $('#statusDot').className = 'dot ' + (kind || ''); }
+function setStatus(t, kind) { $('#statusTxt').textContent = t + (S.peerMic && S.conn ? ' · 🎙️ talking' : ''); $('#statusDot').className = 'dot ' + (kind || ''); }
 function randomCode() {
   const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const r = new Uint32Array(6); crypto.getRandomValues(r);
   return Array.from(r, n => a[n % a.length]).join('');
@@ -229,6 +294,33 @@ function parseFolderId(s) {
   s = (s || '').trim();
   const m = s.match(/folders\/([\w-]+)/) || s.match(/[?&]id=([\w-]+)/);
   return m ? m[1] : s;
+}
+function normalizeCode(s) {
+  return (s || '').toUpperCase().trim().replace(/\s+/g, '-').replace(/[^A-Z0-9_-]/g, '')
+    .replace(/[-_]{2,}/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, 20);
+}
+function myProfile() { return { name: cfg.name, avatar: cfg.avatar || null, cute: cfg.cute }; }
+function paintAv(el, p) {
+  p = p || {};
+  if (p.avatar) { el.textContent = ''; el.style.background = `center/cover no-repeat url("${p.avatar}")`; }
+  else {
+    const c = (p.cute && p.cute.c) || ['#3a3550', '#2a2638'];
+    el.style.background = `linear-gradient(135deg,${c[0]},${c[1]})`;
+    el.textContent = (p.cute && p.cute.e) || '🙂';
+  }
+  el.title = p.name || '';
+  return el;
+}
+function avEl(who) {
+  const el = document.createElement('div'); el.className = 'av av-' + who;
+  return paintAv(el, who === 'me' ? myProfile() : S.peerProfile);
+}
+function refreshAvatars() {
+  $$('.av-me').forEach(el => paintAv(el, myProfile()));
+  $$('.av-peer').forEach(el => paintAv(el, S.peerProfile));
+  const ppl = $('#people'); ppl.innerHTML = '';
+  ppl.append(avEl('me'));
+  if (S.peerProfile && S.conn) ppl.append(avEl('peer'));
 }
 function prettyName(n) { return n.replace(/\.[^.]+$/, ''); }
 function baseName(n) { return n.replace(/\.[^.]+$/, '').toLowerCase(); }
@@ -248,28 +340,57 @@ function whenReady() {
 }
 
 /* ---------- settings / lobby ---------- */
-function fillSetup() { $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; }
+let draft = {};
+function fillSetup() {
+  $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder;
+  draft = { avatar: cfg.avatar || null, cute: cfg.cute }; paintDraft();
+}
+function paintDraft() { paintAv($('#avPreview'), draft); $('#avRemove').hidden = !draft.avatar; }
+$('#avUpload').onclick = () => $('#avFile').click();
+$('#avRandom').onclick = () => { draft.cute = randomCute(); draft.avatar = null; paintDraft(); };
+$('#avRemove').onclick = () => { draft.avatar = null; paintDraft(); };
+$('#avFile').onchange = () => {
+  const f = $('#avFile').files[0]; $('#avFile').value = '';
+  if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const size = 160, cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const s = Math.min(img.naturalWidth, img.naturalHeight);
+    cv.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+    draft.avatar = cv.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url); paintDraft();
+  };
+  img.onerror = () => toast('Could not read that image');
+  img.src = url;
+};
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim() };
+  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
   store.set('cfg', cfg);
+  send({ type: 'profile', profile: myProfile() });
   goLobby();
 };
 $('#openSettings').onclick = () => { fillSetup(); show('setup'); };
 function goLobby() {
   $('#hello').textContent = `Hi ${cfg.name} 👋`;
+  paintAv($('#lobbyAv'), myProfile());
+  $('#hostCode').value = store.get('hostCode', '') || randomCode();
   $('#joinCode').value = store.get('lastJoin', '');
   show('lobby');
 }
 $('#hostBtn').onclick = () => {
   if (!cfg.apiKey || !cfg.folder) { toast('To host, add your API key and Drive folder in Settings ⚙️'); fillSetup(); show('setup'); return; }
   if (typeof Peer === 'undefined') return toast('No internet connection: could not load the sync library');
-  startHost(store.get('hostCode', '') || randomCode());
+  const code = normalizeCode($('#hostCode').value);
+  if (code.length < 3) return toast('Room code needs at least 3 letters or numbers');
+  $('#hostCode').value = code;
+  startHost(code);
 };
+$('#diceCode').onclick = () => { $('#hostCode').value = randomCode(); };
 $('#joinBtn').onclick = () => {
-  const code = $('#joinCode').value.trim().toUpperCase();
-  if (code.length !== 6) return toast('Room codes have 6 characters');
+  const code = normalizeCode($('#joinCode').value);
+  if (code.length < 3) return toast('Type the room code your partner gave you');
+  $('#joinCode').value = code;
   if (typeof Peer === 'undefined') return toast('No internet connection: could not load the sync library');
   store.set('lastJoin', code);
   joinRoom(code);
@@ -286,7 +407,11 @@ function createPeer(id, onOpen) {
   S.peer = p;
   p.on('open', onOpen);
   p.on('error', err => {
-    if (err.type === 'unavailable-id' && S.isHost) { p.destroy(); startHost(randomCode()); return; }
+    if (err.type === 'unavailable-id' && S.isHost) {
+      p.destroy(); S.peer = null;
+      toast(`The code “${S.code}” is already in use. Pick another one (if you just closed the app, wait ~10 seconds and try again).`, 6000);
+      goLobby(); return;
+    }
     if (err.type === 'peer-unavailable') {
       S.conn = null;
       setStatus('Room not found yet: is your partner\'s room open? Retrying…', 'bad');
@@ -294,6 +419,12 @@ function createPeer(id, onOpen) {
     }
     if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') { setStatus('Connection problem, retrying…', 'bad'); return; }
     setStatus('Error: ' + err.type, 'bad');
+  });
+  p.on('call', call => {
+    call.answer(); // receive-only: we send our own voice with a separate call when our mic is on
+    call.on('stream', s => { const a = $('#voiceOut'); a.srcObject = s; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); });
+    call.on('close', () => { $('#voiceOut').srcObject = null; });
+    call.on('error', () => {});
   });
   p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { if (!p.destroyed) try { p.reconnect(); } catch (e) {} }, 2000); });
 }
@@ -330,7 +461,8 @@ function attachConn(c) {
   S.conn = c;
   c.on('open', () => {
     setStatus('Connected' + (S.peerName ? ' with ' + S.peerName : ''), 'ok');
-    if (!S.isHost) send({ type: 'hello', name: cfg.name });
+    if (!S.isHost) send({ type: 'hello', name: cfg.name, profile: myProfile() });
+    if (S.mic.on) { send({ type: 'mic', on: true }); setTimeout(callPartner, 800); }
   });
   c.on('data', d => { try { handle(d); } catch (e) { console.error(e); } });
   c.on('close', () => {
@@ -339,6 +471,9 @@ function attachConn(c) {
     if (S.isHost) { setStatus('Partner left, waiting for them to rejoin…', 'bad'); }
     else { setStatus('Disconnected, reconnecting…', 'bad'); scheduleRejoin(); }
     if (S.peerName) sysMsg(S.peerName + ' disconnected');
+    S.peerMic = false; $('#voiceOut').srcObject = null; hideTyping();
+    try { if (S.mic.out) S.mic.out.close(); } catch (e) {} S.mic.out = null;
+    refreshAvatars();
   });
   c.on('error', () => {});
 }
@@ -346,19 +481,20 @@ function attachConn(c) {
 async function handle(d) {
   switch (d.type) {
     case 'hello':
-      S.peerName = d.name || 'Partner';
-      setStatus('Connected with ' + S.peerName, 'ok');
+      S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
+      setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg(S.peerName + ' joined 🎉');
-      send({ type: 'welcome', name: cfg.name, config: { apiKey: cfg.apiKey, folder: cfg.folder },
-             current: S.current, t: video.currentTime, paused: video.paused });
+      send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder },
+             current: S.current, t: video.currentTime, paused: video.paused, rate: video.playbackRate });
       break;
     case 'welcome': {
-      S.peerName = d.name || 'Partner';
-      setStatus('Connected with ' + S.peerName, 'ok');
+      S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
+      setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg('You joined ' + S.peerName + '\'s room 🎉');
       const changed = d.config.apiKey !== cfg.apiKey || d.config.folder !== cfg.folder;
       cfg.apiKey = d.config.apiKey; cfg.folder = d.config.folder; store.set('cfg', cfg);
       if (changed || !S.path.length) openRoot();
+      if (d.rate) setRate(d.rate);
       if (d.current) {
         if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); await whenReady(); }
         applyState(d.t, d.paused);
@@ -374,6 +510,7 @@ async function handle(d) {
     case 'seek': applyState(d.t, d.paused); break;
     case 'sync':
       if (S.isHost || !S.current || d.fileId !== S.current.id) break;
+      if (d.rate && d.rate !== video.playbackRate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
       if (Date.now() - S.lastLocal < 2500 || S.remoteBuffering || S.localWaiting) break;
       if (d.paused !== video.paused || Math.abs(video.currentTime - d.t) > 2) applyState(d.t, d.paused);
       break;
@@ -385,7 +522,22 @@ async function handle(d) {
       S.remoteBuffering = false; $('#bufferNote').classList.remove('show');
       if (S.resumeAfterBuffer) { S.resumeAfterBuffer = false; applyState(d.t, false); }
       break;
-    case 'chat': addMsg(d.name, d.text, false); break;
+    case 'chat': hideTyping(); addMsg(d.name, d.text, false, d.id); break;
+    case 'typing': showTyping(); break;
+    case 'rate':
+      setRate(d.r);
+      sysMsg(`${S.peerName || 'Partner'} set the speed to ${d.r}×`);
+      break;
+    case 'mreact': setReact(d.id, 'them', d.emoji); break;
+    case 'mic':
+      S.peerMic = !!d.on;
+      if (!d.on) $('#voiceOut').srcObject = null;
+      sysMsg(`${S.peerName || 'Partner'} turned their mic ${d.on ? 'on 🎙️' : 'off'}`);
+      setStatus('Connected with ' + (S.peerName || 'Partner'), 'ok');
+      break;
+    case 'profile':
+      S.peerProfile = d.profile; S.peerName = d.profile.name || S.peerName;
+      setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars(); break;
     case 'react': floatEmoji(d.emoji); break;
   }
 }
@@ -405,12 +557,14 @@ function applyState(t, paused) {
 function enterRoom() {
   show('room');
   $('#codeTxt').textContent = S.code;
-  $('#msgs').innerHTML = '';
-  if (S.isHost) sysMsg(`Room ready. Send your partner the code ${S.code} (it stays the same next time).`);
+  $('#msgs').innerHTML = ''; S.reacts = {};
+  refreshAvatars();
+  if (S.isHost) sysMsg(`Room ready. Your partner joins with the code ${S.code}.`);
+  sysMsg('Tip: right-click a message (or press and hold on a phone) to react to it.');
   if (cfg.apiKey && cfg.folder) openRoot();
   clearInterval(S.heartbeat);
   if (S.isHost) S.heartbeat = setInterval(() => {
-    if (S.current && !S.localWaiting) send({ type: 'sync', fileId: S.current.id, t: video.currentTime, paused: video.paused });
+    if (S.current && !S.localWaiting) send({ type: 'sync', fileId: S.current.id, t: video.currentTime, paused: video.paused, rate: video.playbackRate });
   }, 4000);
 }
 $('#codeChip').onclick = async () => {
@@ -421,7 +575,8 @@ $('#leaveBtn').onclick = () => {
   clearInterval(S.heartbeat); clearTimeout(S.rejoinT);
   try { if (S.conn) S.conn.close(); } catch (e) {}
   try { if (S.peer) S.peer.destroy(); } catch (e) {}
-  S.peer = null; S.conn = null; S.peerName = ''; S.current = null; S.path = [];
+  micOff(true); S.peerMic = false;
+  S.peer = null; S.conn = null; S.peerName = ''; S.peerProfile = null; S.current = null; S.path = [];
   quietly(() => { video.pause(); video.removeAttribute('src'); video.load(); });
   $('#emptyPlayer').hidden = false;
   goLobby();
@@ -542,6 +697,28 @@ video.addEventListener('error', () => {
   n.textContent = 'Can\'t play this file. It may use a format this device doesn\'t support (H.265/HEVC video, or AC3/DTS audio), or the file isn\'t shared publicly. MP4 with H.264 + AAC works everywhere.';
   n.classList.add('show');
 });
+function setRate(r) {
+  r = Number(r) || 1;
+  quietly(() => { video.defaultPlaybackRate = r; video.playbackRate = r; });
+  syncRateSel();
+}
+function syncRateSel() {
+  const r = video.playbackRate, sel = $('#rateSel');
+  if (![...sel.options].some(o => Number(o.value) === r)) { const o = document.createElement('option'); o.value = r; o.textContent = r + '×'; sel.append(o); }
+  sel.value = String(r);
+}
+$('#rateSel').onchange = () => {
+  const r = Number($('#rateSel').value);
+  setRate(r); markLocal(); send({ type: 'rate', r });
+  sysMsg(`You set the speed to ${r}×`);
+};
+// speed changed from the video's own ⋮ menu
+video.addEventListener('ratechange', () => {
+  syncRateSel();
+  if (quiet()) return;
+  video.defaultPlaybackRate = video.playbackRate;
+  markLocal(); send({ type: 'rate', r: video.playbackRate });
+});
 $('#tapToPlay button').onclick = () => { $('#tapToPlay').classList.remove('show'); quietly(() => video.play().catch(() => {})); };
 
 /* fullscreen */
@@ -561,23 +738,123 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
   S.uiT = setTimeout(() => { if (document.activeElement !== $('#fsChat')) st.classList.remove('ui'); }, 3000);
 }, { passive: true }));
 
+/* ---------- microphone ---------- */
+async function toggleMic() {
+  if (S.mic.on) return micOff();
+  if (!S.conn || !S.conn.open) return toast('Connect with your partner first, then turn on your mic');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('This device doesn\'t allow microphone access here');
+  try {
+    S.mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { return toast('Microphone permission was blocked. Allow it and try again.'); }
+  S.mic.on = true; renderMic();
+  send({ type: 'mic', on: true });
+  callPartner();
+  sysMsg('Your mic is on 🎙️ (headphones stop the movie sound echoing back)');
+}
+function callPartner() {
+  if (!S.mic.on || !S.mic.stream || !S.conn || !S.peer || S.peer.destroyed) return;
+  try { if (S.mic.out) S.mic.out.close(); } catch (e) {}
+  S.mic.out = S.peer.call(S.conn.peer, S.mic.stream, { metadata: { kind: 'voice' } });
+}
+function micOff(silent) {
+  const was = S.mic.on;
+  S.mic.on = false;
+  try { if (S.mic.out) S.mic.out.close(); } catch (e) {}
+  S.mic.out = null;
+  if (S.mic.stream) S.mic.stream.getTracks().forEach(t => t.stop());
+  S.mic.stream = null; renderMic();
+  if (was && !silent) { send({ type: 'mic', on: false }); sysMsg('Your mic is off'); }
+}
+function renderMic() {
+  const on = S.mic.on;
+  $('#micBtn').textContent = on ? '🎙️ Mic on' : '🔇 Mic off';
+  $('#micBtn').classList.toggle('on', on);
+  $('#fsMic').textContent = on ? '🎙️' : '🔇';
+}
+$('#micBtn').onclick = toggleMic;
+$('#fsMic').onclick = toggleMic;
+
 /* ---------- chat & reactions ---------- */
-function addMsg(name, text, me) {
-  const el = document.createElement('div'); el.className = 'msg' + (me ? ' me' : '');
-  const who = document.createElement('div'); who.className = 'who'; who.textContent = me ? 'You' : name;
-  const body = document.createElement('div'); body.textContent = text;
-  el.append(who, body); $('#msgs').append(el); $('#msgs').scrollTop = 1e9;
+function addMsg(name, text, me, id) {
+  id = id || Math.random().toString(36).slice(2, 10);
+  const row = document.createElement('div'); row.className = 'mrow' + (me ? ' me' : ''); row.dataset.id = id;
+  const col = document.createElement('div'); col.className = 'mcol';
+  const el = document.createElement('div'); el.className = 'msg';
+  const body = document.createElement('span'); body.textContent = text; body.dir = 'auto';
+  const rx = document.createElement('div'); rx.className = 'mreacts';
+  if (!me) { const who = document.createElement('span'); who.className = 'who'; who.textContent = name + ':'; el.append(who); }
+  el.append(body); col.append(el, rx); row.append(avEl(me ? 'me' : 'peer'), col);
+  $('#msgs').append(row); $('#msgs').scrollTop = 1e9;
+  el.addEventListener('contextmenu', e => { e.preventDefault(); openPicker(id, e.clientX, e.clientY); });
+  let pressT = null;
+  el.addEventListener('touchstart', e => {
+    const t = e.touches[0]; clearTimeout(pressT);
+    pressT = setTimeout(() => openPicker(id, t.clientX, t.clientY), 450);
+  }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(pressT), { passive: true }));
   const chatVisible = $('#pane-chat').classList.contains('on') && !document.fullscreenElement;
   if (!me && !chatVisible) {
-    const b = document.createElement('div'); b.className = 'bubble'; b.textContent = `${name}: ${text}`;
+    const b = document.createElement('div'); b.className = 'bubble';
+    const t = document.createElement('span'); t.textContent = `${name}: ${text}`;
+    b.append(avEl('peer'), t);
     $('#bubbles').append(b); setTimeout(() => b.remove(), 6000);
     if (!$('#pane-chat').classList.contains('on')) $('#chatBadge').classList.add('show');
   }
+  return id;
+}
+function openPicker(id, x, y) {
+  const pk = $('#picker');
+  S.pickerFor = id; S.pickerAt = Date.now();
+  const mine = (S.reacts[id] || {}).me;
+  pk.innerHTML = '';
+  REACTS.forEach(e => {
+    const b = document.createElement('button'); b.textContent = e; if (e === mine) b.className = 'sel';
+    b.onclick = ev => {
+      ev.stopPropagation();
+      if (Date.now() - S.pickerAt < 350) return; // ignore the finger lifting after a long-press
+      const val = e === mine ? null : e;
+      setReact(id, 'me', val); send({ type: 'mreact', id, emoji: val }); closePicker();
+    };
+    pk.append(b);
+  });
+  pk.classList.add('show');
+  const w = pk.offsetWidth, h = pk.offsetHeight;
+  pk.style.left = Math.max(6, Math.min(x - w / 2, innerWidth - w - 6)) + 'px';
+  pk.style.top = Math.max(6, y - h - 12) + 'px';
+}
+function closePicker() { $('#picker').classList.remove('show'); S.pickerFor = null; }
+document.addEventListener('mousedown', e => { if (!$('#picker').contains(e.target)) closePicker(); });
+document.addEventListener('touchstart', e => { if (!$('#picker').contains(e.target) && Date.now() - S.pickerAt > 500) closePicker(); }, { passive: true });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
+$('#msgs').addEventListener('scroll', closePicker, { passive: true });
+function setReact(id, who, emoji) {
+  const r = S.reacts[id] || (S.reacts[id] = { me: null, them: null });
+  r[who] = emoji || null;
+  const row = $(`.mrow[data-id="${CSS.escape(id)}"]`);
+  if (!row) return;
+  const box = row.querySelector('.mreacts'); box.innerHTML = '';
+  if (r.me && r.me === r.them) box.textContent = r.me + ' 2';
+  else [r.them, r.me].filter(Boolean).forEach(e => { const s = document.createElement('span'); s.textContent = e; box.append(s); });
+  if (who === 'them' && emoji) floatEmoji(emoji);
 }
 function sysMsg(t) { const el = document.createElement('div'); el.className = 'sys'; el.textContent = t; $('#msgs').append(el); $('#msgs').scrollTop = 1e9; }
+function showTyping() {
+  const who = (S.peerName || 'Partner') + ' is typing';
+  $('#typing').innerHTML = ''; $('#typing').append(who, ...['.', '.', '.'].map(d => { const s = document.createElement('span'); s.textContent = d; return s; }));
+  const chatVisible = $('#pane-chat').classList.contains('on') && !document.fullscreenElement;
+  $('#typingNote').textContent = '✍️ ' + who + '…';
+  $('#typingNote').classList.toggle('show', !chatVisible);
+  clearTimeout(S.typingT); S.typingT = setTimeout(hideTyping, 3500);
+}
+function hideTyping() { clearTimeout(S.typingT); $('#typing').innerHTML = ''; $('#typingNote').classList.remove('show'); }
+function noteTyping() {
+  if (Date.now() - S.lastTypingSent > 2000) { S.lastTypingSent = Date.now(); send({ type: 'typing' }); }
+}
+$('#chatIn').addEventListener('input', noteTyping);
+$('#fsChat').addEventListener('input', noteTyping);
 function sendChat(input) {
   const t = input.value.trim(); if (!t) return;
-  input.value = ''; addMsg(cfg.name, t, true); send({ type: 'chat', name: cfg.name, text: t });
+  input.value = ''; const id = addMsg(cfg.name, t, true); send({ type: 'chat', id, name: cfg.name, text: t });
 }
 $('#chatSend').onclick = () => sendChat($('#chatIn'));
 $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat($('#chatIn')); });

@@ -11,6 +11,7 @@ function createWindow() {
     minWidth: 640,
     minHeight: 420,
     title: 'DriveWatch',
+    icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#0e0d14',
     autoHideMenuBar: true,
     webPreferences: {
