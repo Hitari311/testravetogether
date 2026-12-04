@@ -18,6 +18,7 @@
     "productName": "DriveWatch",
     "files": [
       "main.js",
+      "preload.js",
       "icon.png",
       "app/**/*"
     ],

@@ -1,4 +1,7 @@
-const { app, BrowserWindow, shell, dialog } = require('electron');
+const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage } = require('electron');
+const http = require('http');
+const crypto = require('crypto');
+const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
@@ -26,6 +29,7 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
       // Needed when falling back to the built-in local copy.
       webSecurity: false
     }
@@ -55,6 +59,87 @@ function createWindow() {
   win.webContents.session.clearCache()
     .finally(() => win.loadURL(`${REMOTE_URL}?app=pc&v=${app.getVersion()}`).catch(() => {}));
 }
+
+/* ---------- Google sign-in (opens in your real browser, comes back to the app) ---------- */
+const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+const authFile = () => path.join(app.getPath('userData'), 'google-auth.json');
+let cached = null; // { token, exp }
+const b64url = buf => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function loadAuth() {
+  try {
+    const raw = fs.readFileSync(authFile());
+    const text = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString();
+    return JSON.parse(text);
+  } catch (e) { return null; }
+}
+function saveAuth(obj) {
+  const text = JSON.stringify(obj);
+  fs.writeFileSync(authFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : text);
+}
+async function tokenRequest(params) {
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params).toString()
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.error || ('HTTP ' + r.status));
+  return j;
+}
+async function signIn(clientId, clientSecret) {
+  if (!clientId || !clientSecret) throw new Error('Missing client ID or secret');
+  const verifier = b64url(crypto.randomBytes(32));
+  const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  const state = b64url(crypto.randomBytes(16));
+  const server = http.createServer();
+  await new Promise(res => server.listen(0, '127.0.0.1', res));
+  const redirect = `http://127.0.0.1:${server.address().port}`;
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: SCOPE,
+    code_challenge: challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent', state
+  });
+  shell.openExternal(url);
+  let code;
+  try {
+    code = await new Promise((res, rej) => {
+      const timer = setTimeout(() => rej(new Error('Sign-in timed out')), 5 * 60 * 1000);
+      server.on('request', (req, resp) => {
+        const u = new URL(req.url, redirect);
+        if (u.searchParams.get('state') !== state) { resp.writeHead(404); resp.end(); return; }
+        const ok = !!u.searchParams.get('code');
+        resp.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        resp.end(`<body style="font-family:system-ui;background:#0e0d14;color:#eee;text-align:center;padding-top:80px">
+          <h2>${ok ? 'DriveWatch is signed in ✔' : 'Sign-in was cancelled'}</h2><p>You can close this tab and go back to DriveWatch.</p></body>`);
+        clearTimeout(timer);
+        ok ? res(u.searchParams.get('code')) : rej(new Error(u.searchParams.get('error') || 'cancelled'));
+      });
+    });
+  } finally { server.close(); }
+  const t = await tokenRequest({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirect, grant_type: 'authorization_code', code_verifier: verifier });
+  saveAuth({ clientId, clientSecret, refresh: t.refresh_token });
+  cached = { token: t.access_token, exp: Date.now() + (t.expires_in || 3600) * 1000 };
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win) win.focus();
+  return cached;
+}
+async function getToken() {
+  if (cached && cached.exp - Date.now() > 10 * 60 * 1000) return cached;
+  const a = loadAuth();
+  if (!a || !a.refresh) return null;
+  try {
+    const t = await tokenRequest({ client_id: a.clientId, client_secret: a.clientSecret, refresh_token: a.refresh, grant_type: 'refresh_token' });
+    cached = { token: t.access_token, exp: Date.now() + (t.expires_in || 3600) * 1000 };
+    return cached;
+  } catch (e) {
+    if (/invalid_grant/i.test(e.message)) { try { fs.unlinkSync(authFile()); } catch (x) {} }
+    return null;
+  }
+}
+const trusted = e => { const u = (e.senderFrame && e.senderFrame.url) || ''; return u.startsWith(REMOTE_URL) || u.startsWith('file:'); };
+ipcMain.handle('dw-signin', async (e, id, secret) => { if (!trusted(e)) throw new Error('not allowed'); return signIn(String(id || '').trim(), String(secret || '').trim()); });
+ipcMain.handle('dw-token', async e => (trusted(e) ? getToken() : null));
+ipcMain.handle('dw-signout', async e => { if (!trusted(e)) return; cached = null; try { fs.unlinkSync(authFile()); } catch (x) {} });
 
 app.whenReady().then(() => {
   createWindow();

@@ -209,6 +209,19 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <input id="fKey" placeholder="AIza…" autocomplete="off">
     <label>Drive folder link <span style="opacity:.7">(host only)</span></label>
     <input id="fFolder" placeholder="https://drive.google.com/drive/folders/…">
+    <div id="gAuthBox" hidden style="margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px">
+      <b style="font-size:14px">Google sign-in <span style="opacity:.7;font-weight:400">(host, Windows app)</span></b>
+      <p class="hint" style="margin:4px 0 0">Stops Drive's “download limit” errors by streaming as you. Your partner is covered automatically while in your room.</p>
+      <label>OAuth client ID</label>
+      <input id="fOid" placeholder="….apps.googleusercontent.com" autocomplete="off">
+      <label>OAuth client secret</label>
+      <input id="fOsec" placeholder="GOCSPX-…" autocomplete="off">
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="gSignIn" type="button" style="flex:1">Sign in with Google</button>
+        <button class="ghost" id="gSignOut" type="button" hidden>Sign out</button>
+      </div>
+      <p class="hint" id="gStatus" style="margin-top:8px"></p>
+    </div>
     <label>SubDL API key <span style="opacity:.7">(optional, host only: for searching subtitles online)</span></label>
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
     <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
@@ -236,7 +249,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <input id="joinCode" class="code-input" placeholder="THEIR CODE" maxlength="20">
       <button class="ghost" id="joinBtn">Join</button>
     </div>
-    <p class="ver" id="verLobby"></p>
+    <p class="ver" id="authLobby" style="margin-top:12px"></p>
+    <p class="ver" id="verLobby" style="margin-top:4px"></p>
   </div>
 </section>
 
@@ -389,7 +403,8 @@ const S = {
   lastTypingSent: 0, typingT: null,
   rate: 1, ytExpect: null, ytExpectAt: 0, ytWasPlaying: false, ytLastT: 0, ytLastAt: 0, ytLastPlaying: false,
   subPath: [], msgs: {}, replyTo: null,
-  subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false
+  subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false,
+  authToken: null, authExp: 0
 };
 
 /* One interface for both players: Drive (<video>) and YouTube (iframe). */
@@ -457,7 +472,11 @@ function refreshAvatars() {
 function prettyName(n) { return n.replace(/\.[^.]+$/, ''); }
 function baseName(n) { return n.replace(/\.[^.]+$/, '').toLowerCase(); }
 function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
-function mediaUrl(id) { return `${API}/${id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}`; }
+function mediaUrl(id) {
+  const viaSignIn = S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
+  return `${API}/${id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}${viaSignIn ? '&dwauth=1' : ''}`;
+}
+function authHeaders() { return S.authToken ? { Authorization: 'Bearer ' + S.authToken } : {}; }
 function quiet() { return Date.now() < S.ignoreUntil; }
 function quietly(fn) { S.ignoreUntil = Date.now() + 900; fn(); }
 function markLocal() { S.lastLocal = Date.now(); }
@@ -475,6 +494,8 @@ function whenReady() {
 let draft = {};
 function fillSetup() {
   $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; $('#fSubdl').value = cfg.subdl || '';
+  $('#fOid').value = cfg.oauthId || ''; $('#fOsec').value = cfg.oauthSecret || '';
+  $('#gAuthBox').hidden = !window.DWDesktop; renderAuthStatus();
   draft = { avatar: cfg.avatar || null, cute: cfg.cute }; paintDraft();
 }
 function paintDraft() { paintAv($('#avPreview'), draft); $('#avRemove').hidden = !draft.avatar; }
@@ -497,7 +518,7 @@ $('#avFile').onchange = () => {
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
+  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
   store.set('cfg', cfg);
   send({ type: 'profile', profile: myProfile() });
   goLobby();
@@ -634,7 +655,7 @@ async function handle(d) {
       S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
       setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg(S.peerName + ' joined 🎉');
-      send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' },
+      send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' }, auth: S.authToken,
              current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
       if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
       break;
@@ -644,6 +665,7 @@ async function handle(d) {
       sysMsg('You joined ' + S.peerName + '\'s room 🎉');
       const changed = d.config.apiKey !== cfg.apiKey || d.config.folder !== cfg.folder;
       cfg.apiKey = d.config.apiKey; cfg.folder = d.config.folder; if (d.config.subdl) cfg.subdl = d.config.subdl; store.set('cfg', cfg);
+      if (d.auth) setAuthToken(d.auth);
       if (changed || !S.path.length) openRoot();
       if (d.rate) setRate(d.rate);
       if (d.current) {
@@ -691,6 +713,9 @@ async function handle(d) {
       applySubText(d.text, d.name); if (d.o) setSubOffset(d.o, false);
       updateCc();
       sysMsg(`${S.peerName || 'Partner'} added subtitles “${d.name}”`);
+      break;
+    case 'auth':
+      if (!S.isHost && d.token) setAuthToken(d.token);
       break;
     case 'suboffset':
       setSubOffset(d.o, false);
@@ -776,7 +801,7 @@ async function listFolder(id) {
       supportsAllDrives: 'true', includeItemsFromAllDrives: 'true'
     });
     if (token) p.set('pageToken', token);
-    const r = await fetch(`${API}?${p}`);
+    const r = await fetch(`${API}?${p}`, { headers: authHeaders() });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
     out.push(...(j.files || [])); token = j.nextPageToken;
@@ -992,45 +1017,58 @@ S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
 video.addEventListener('timeupdate', () => { if (!P.isYT() && video.currentTime > 0) S.lastGood = video.currentTime; });
 video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) S.recoverTries = 0; }, 8000); });
 video.addEventListener('pause', () => { if (!video.error) S.wantPlay = false; });
-video.addEventListener('error', () => {
+// Ask Drive directly what's going on with a file (same request the player makes, cut short).
+async function probeDrive(file) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 12000);
+  try {
+    const r = await fetch(mediaUrl(file.id), { signal: ac.signal });
+    if (r.ok) { ac.abort(); return { ok: true, status: r.status, type: r.headers.get('content-type') || '' }; }
+    const j = await r.json().catch(() => ({}));
+    const err = j.error || {};
+    return { ok: false, status: r.status, reason: ((err.errors || [])[0] || {}).reason || '', message: err.message || '' };
+  } catch (e) {
+    return e.name === 'AbortError' ? { ok: true, status: 200 } : { ok: false, status: 0, reason: 'network', message: String(e.message || e) };
+  } finally { clearTimeout(t); }
+}
+function driveErrorText(p) {
+  const why = `(Drive: ${p.status}${p.reason ? ' ' + p.reason : ''})`;
+  if (p.status === 0) return `Can't reach Google Drive. Check your internet connection and try again. ${why}`;
+  if (/quota|rate|limit/i.test(p.reason + ' ' + p.message))
+    return `Google Drive has temporarily limited this file (too many plays/downloads today). Wait a few hours, or in Drive right-click the file → Make a copy and play the copy. ${why}`;
+  if (p.status === 403 || p.status === 404) return `Drive won't share this file. Check it's inside the shared folder and the folder is “Anyone with the link”. ${why}`;
+  return `Google Drive returned an error: ${p.message || p.status}. ${why}`;
+}
+video.addEventListener('error', async () => {
   if (!S.current || P.isYT() || !video.error || !video.getAttribute('src')) return;
-  const file = S.current;
-  if (S.recoverTries < 4) {
+  const file = S.current, code = video.error.code, detail = (video.error.message || '').slice(0, 120);
+  const n = $('#bufferNote');
+  const probe = await probeDrive(file);
+  if (S.current !== file) return;
+  if (!probe.ok) { n.classList.remove('show'); showErr(driveErrorText(probe)); return; }
+  // Drive is fine. Reconnect only if it was already playing (a dropped stream), not for a file that never started.
+  if ((S.hadPlayed || code === 2) && S.recoverTries < 3) {
     S.recoverTries++;
     const t = S.lastGood, resume = S.wantPlay;
-    const n = $('#bufferNote'); n.textContent = 'Connection to Drive dropped, reconnecting…'; n.classList.add('show');
+    n.textContent = 'Connection to Drive dropped, reconnecting…'; n.classList.add('show');
     setTimeout(async () => {
       if (S.current !== file) return;
-      quietly(() => { video.src = mediaUrl(file.id) + '&r=' + Date.now(); video.load(); });
+      quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
       await whenReady();
       if (S.current !== file || video.error) return;
       n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
       quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
       if (S.subText) renderTrack();
-    }, 800 * S.recoverTries);
+    }, 1500 * S.recoverTries);
     return;
   }
-  $('#bufferNote').classList.remove('show');
-  explainError(file);
+  n.classList.remove('show');
+  const fmt = /DEMUXER|DECODE|codec|NO_SUPPORTED_STREAMS|FFmpeg/i.test(detail) || (code === 4 && !S.hadPlayed);
+  showErr((fmt
+    ? 'This device can\'t play this file\'s format (usually H.265/HEVC video or AC3/DTS audio). MP4 with H.264 + AAC plays everywhere, so convert it with HandBrake.'
+    : 'Lost the connection to the video. Pick the episode again; it resumes where you stopped.')
+    + ` (player: ${code}${detail ? ' ' + detail : ''} · Drive: ${probe.status}${probe.type ? ' ' + probe.type.split(';')[0] : ''})`);
 });
-async function explainError(file) {
-  let msg = 'Can\'t play this file. It may use a format this device doesn\'t support (H.265/HEVC video, or AC3/DTS audio). MP4 with H.264 + AAC works everywhere.';
-  try {
-    const r = await fetch(mediaUrl(file.id), { headers: { Range: 'bytes=0-1' } });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      const err = (j.error || {}), reason = ((err.errors || [])[0] || {}).reason || '';
-      if (/quota|rate|limit/i.test(reason + ' ' + err.message))
-        msg = 'Google Drive has temporarily limited playing this file (it gets too many downloads in a day). Wait a few hours, or in Drive right-click the file → Make a copy, then play the copy.';
-      else if (r.status === 403 || r.status === 404)
-        msg = 'Drive won\'t share this file. Check it\'s inside the shared folder and the folder is “Anyone with the link”.';
-      else msg = 'Google Drive returned an error: ' + (err.message || r.status) + '. Try again in a minute.';
-    } else if (S.hadPlayed) {
-      msg = 'Lost the connection to Google Drive. Check your internet, then pick the episode again. It will resume for both of you.';
-    }
-  } catch (e) { msg = 'No internet connection to Google Drive. Check your connection and try again.'; }
-  if (S.current === file) showErr(msg);
-}
 function setRate(r) {
   r = Number(r) || 1; S.rate = r;
   quietly(() => P.setRate(r));
@@ -1494,6 +1532,41 @@ $$('.tabs button').forEach(b => b.onclick = () => {
   $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
   if (b.dataset.tab === 'chat') { $('#chatBadge').classList.remove('show'); $('#msgs').scrollTop = 1e9; }
 });
+
+/* ---------- Google sign-in (Windows app) + video helper ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'need-token' && e.ports[0]) e.ports[0].postMessage(S.authToken);
+  });
+}
+function setAuthToken(t, exp) {
+  S.authToken = t || null; S.authExp = exp || 0;
+  try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'token', token: S.authToken }); } catch (e) {}
+  if (S.isHost && S.authToken) send({ type: 'auth', token: S.authToken });
+  renderAuthStatus();
+}
+function renderAuthStatus() {
+  const on = !!S.authToken;
+  const st = $('#gStatus'); if (st) st.textContent = on ? '✔ Signed in. Drive streams as you.' : (window.DWDesktop ? 'Not signed in.' : '');
+  if ($('#gSignOut')) $('#gSignOut').hidden = !on || !window.DWDesktop;
+  if ($('#authLobby')) $('#authLobby').textContent = on ? '🔐 Signed in to Google Drive' : '';
+}
+async function refreshAuth() {
+  if (!window.DWDesktop) return;
+  try { const r = await DWDesktop.getToken(); if (r && r.token) setAuthToken(r.token, r.exp); else if (S.authToken && !S.isHost) {} else setAuthToken(null); }
+  catch (e) {}
+}
+$('#gSignIn').onclick = async () => {
+  const id = $('#fOid').value.trim(), sec = $('#fOsec').value.trim();
+  if (!id || !sec) return toast('Paste your OAuth client ID and secret first');
+  cfg.oauthId = id; cfg.oauthSecret = sec; store.set('cfg', cfg);
+  $('#gStatus').textContent = 'Finish signing in in your browser…';
+  try { const r = await DWDesktop.signIn(id, sec); setAuthToken(r.token, r.exp); toast('Signed in to Google ✔'); }
+  catch (e) { $('#gStatus').textContent = 'Sign-in failed: ' + (e.message || e).toString().replace(/^Error invoking remote method 'dw-signin': (Error: )?/, ''); }
+};
+$('#gSignOut').onclick = async () => { try { await DWDesktop.signOut(); } catch (e) {} setAuthToken(null); toast('Signed out'); };
+if (window.DWDesktop) { refreshAuth(); setInterval(refreshAuth, 30 * 60 * 1000); }
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
