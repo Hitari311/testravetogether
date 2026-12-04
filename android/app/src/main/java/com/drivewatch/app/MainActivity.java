@@ -13,13 +13,21 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 public class MainActivity extends Activity {
+    // The app screen is loaded from here, so updates arrive without reinstalling.
+    // Change this if your GitHub username or repository name is different.
+    private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
+    private static final String LOCAL_URL = "file:///android_asset/index.html";
+    private boolean usingFallback = false;
+
     private WebView web;
     private FrameLayout root;
     private View customView;
@@ -55,8 +63,19 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if ("file".equals(uri.getScheme())) return false;
+                if (uri.getHost() != null && uri.getHost().equals(Uri.parse(REMOTE_URL).getHost())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
                 return true;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) useFallback();
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame() && response.getStatusCode() >= 400) useFallback();
             }
         });
 
@@ -102,7 +121,17 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(chrome);
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else web.loadUrl("file:///android_asset/index.html");
+        else {
+            web.clearCache(true); // always fetch the newest version
+            web.loadUrl(REMOTE_URL);
+        }
+    }
+
+    // If the online version can't be reached, use the copy built into the app.
+    private void useFallback() {
+        if (usingFallback) return;
+        usingFallback = true;
+        web.post(() -> web.loadUrl(LOCAL_URL));
     }
 
     @SuppressWarnings("deprecation")

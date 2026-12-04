@@ -1,6 +1,11 @@
 const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
 
+// The app screen is loaded from here, so updates arrive without reinstalling.
+// Change this if your GitHub username or repository name is different.
+const REMOTE_URL = 'https://hitari311.github.io/testravetogether/';
+const LOCAL_FILE = path.join(__dirname, 'app', 'index.html');
+
 // Let the partner's "play" start the video without a click on this side.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -16,12 +21,22 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
-      // The app is a local file talking to Google Drive's API; this lets it make those requests.
+      // Needed when falling back to the built-in local copy.
       webSecurity: false
     }
   });
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+
+  // If the online version can't be reached, use the copy built into the app.
+  let fellBack = false;
+  const fallback = () => { if (!fellBack) { fellBack = true; win.loadFile(LOCAL_FILE); } };
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMainFrame) => { if (isMainFrame) fallback(); });
+  win.webContents.on('did-navigate', (e, url, httpResponseCode) => { if (httpResponseCode >= 400) fallback(); });
+
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+
+  // Always fetch the newest version.
+  win.webContents.session.clearCache()
+    .finally(() => win.loadURL(REMOTE_URL).catch(() => {}));
 }
 
 app.whenReady().then(createWindow);

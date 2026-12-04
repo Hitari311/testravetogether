@@ -88,7 +88,8 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 .msg .who{font-weight:700;margin-inline-end:6px}
 .mrow.me .msg{text-align:right}
 #msgs .av{width:42px;height:42px;font-size:22px;border:2.5px solid #fff}
-.mreacts{display:flex;gap:2px;margin-top:-5px;padding:1px 7px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;font-size:13px;position:relative;z-index:1}
+.mreacts{display:flex;align-items:center;gap:4px;margin-top:-2px;padding:2px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;font-size:39px;line-height:1.15;position:relative;z-index:1}
+.mreacts .cnt{font-size:16px;font-weight:700;margin-left:2px}
 .mreacts:empty{display:none}
 #picker{position:fixed;display:none;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 #picker.show{display:flex}
@@ -123,7 +124,7 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 #fsBtn{position:absolute;top:8px;right:8px;background:rgba(20,18,28,.7);opacity:.75}
 #rateSel{position:absolute;top:8px;right:58px;width:auto;padding:7px 8px;background:rgba(20,18,28,.75);border:0;border-radius:10px;color:var(--text);font-weight:600;opacity:.8;cursor:pointer}
 #rateSel:hover,#fsBtn:hover{opacity:1}
-#fsBar{position:absolute;top:8px;left:8px;right:120px;display:none;gap:6px;align-items:center;opacity:0;transition:opacity .25s}
+#fsBar{position:absolute;top:8px;left:8px;right:190px;display:none;gap:6px;align-items:center;opacity:0;transition:opacity .25s}
 #stage:fullscreen #fsBar{display:flex}
 #stage.ui #fsBar{opacity:1}
 #fsBar input{max-width:280px;background:rgba(10,9,16,.85);padding:7px 10px}
@@ -134,8 +135,32 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 .typing span{display:inline-block;animation:blink 1.2s infinite}
 .typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+#actionNote{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(20,18,28,.88);border-radius:16px;padding:12px 22px;font-size:17px;font-weight:600;display:none;pointer-events:none;text-align:center}
+#actionNote.show{display:block;animation:pop 2.6s forwards}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.85)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
 #typingNote{position:absolute;left:12px;bottom:44px;background:rgba(20,18,28,.85);border-radius:999px;padding:4px 12px;font-size:13px;display:none;pointer-events:none}
 #typingNote.show{display:block}
+#ytWrap{position:absolute;inset:0;background:#000}
+#ytWrap iframe,#yt{width:100%;height:100%;border:0;display:block}
+#ccBtn{position:absolute;top:8px;right:140px;background:rgba(20,18,28,.75);font-size:13px;font-weight:800;padding:8px 10px;opacity:.8}
+#ccBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2));opacity:1}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px}
+.modal .card{max-width:520px;padding:16px}
+.modal .crumbs{padding:10px 4px}
+#subList{max-height:52vh;overflow:auto;padding:4px 0}
+.ytbar{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
+.ytbar button{padding:8px 12px}
+.quote{display:block;font-size:12.5px;color:var(--muted);border-inline-start:3px solid var(--accent);padding:2px 8px;margin:0 0 4px;border-radius:4px;background:rgba(255,255,255,.05);cursor:pointer;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow.me .quote{margin-inline-start:auto}
+.quote b{color:var(--text)}
+#replyBar{display:none;align-items:center;gap:8px;padding:6px 10px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);border-inline-start:3px solid var(--accent)}
+#replyBar.show{display:flex}
+#replyTxt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#replyTxt b{color:var(--text)}
+#replyBar button{padding:2px 8px;font-size:14px}
+#picker .reply{font-size:14px;font-weight:600;border-radius:999px;padding:4px 12px;border-inline-start:1px solid var(--line)}
+.mrow.flash .msg{animation:flash 1.4s}
+@keyframes flash{0%,60%{background:rgba(255,93,143,.3)}100%{background:transparent}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;display:none;z-index:50;max-width:90%}
 #toast.show{display:block}
 </style>
@@ -204,10 +229,12 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   <div class="main">
     <div id="stage">
       <video id="video" controls playsinline preload="auto" controlsList="nofullscreen nodownload"></video>
+      <div id="ytWrap" hidden><div id="yt"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
       <div id="bubbles"></div>
       <div id="typingNote"></div>
+      <div id="actionNote"></div>
       <div class="note" id="bufferNote">Waiting for your partner to buffer…</div>
       <div class="note" id="errNote"></div>
       <div id="fsBar">
@@ -215,6 +242,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <button id="fsMic" title="Microphone">🔇</button>
         <input id="fsChat" placeholder="Message…" maxlength="300">
       </div>
+      <button class="icon" id="ccBtn" title="Choose subtitles from Drive" hidden>CC</button>
       <select id="rateSel" title="Playback speed">
         <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
         <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
@@ -224,12 +252,20 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     </div>
     <div class="side">
       <div class="tabs">
-        <button class="on" data-tab="lib">Library</button>
+        <button class="on" data-tab="lib">Drive</button>
+        <button data-tab="yt">YouTube</button>
         <button data-tab="chat">Chat<span class="badge" id="chatBadge"></span></button>
       </div>
       <div class="pane on" id="pane-lib">
         <div class="crumbs" id="crumbs"></div>
         <div class="lib-list" id="libList"><div class="empty">Waiting for the library…</div></div>
+      </div>
+      <div class="pane" id="pane-yt">
+        <div class="ytbar">
+          <input id="ytQ" placeholder="Search YouTube or paste a link">
+          <button class="primary" id="ytGo">Search</button>
+        </div>
+        <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
       </div>
       <div class="pane" id="pane-chat">
         <div id="msgs"></div>
@@ -237,6 +273,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <div class="reacts">
           <button data-r="❤️">❤️</button><button data-r="😂">😂</button><button data-r="😮">😮</button><button data-r="😢">😢</button><button data-r="🔥">🔥</button><button data-r="👏">👏</button>
         </div>
+        <div id="replyBar"><span id="replyTxt"></span><button class="icon" id="replyX" title="Cancel reply">✕</button></div>
         <div class="chatbar">
           <input id="chatIn" placeholder="Say something…" maxlength="300">
           <button class="primary" id="chatSend">Send</button>
@@ -246,6 +283,14 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   </div>
 </section>
 
+<div id="subModal" class="modal" hidden>
+  <div class="card">
+    <div class="row"><b style="flex:1;font-size:17px">Choose subtitles</b><button class="icon" id="subClose">✕</button></div>
+    <div class="crumbs" id="subCrumbs"></div>
+    <div class="lib-list" id="subList"></div>
+    <button class="ghost full" id="subOff" style="margin-top:10px">Turn subtitles off</button>
+  </div>
+</div>
 <div id="picker"></div>
 <audio id="voiceOut" autoplay playsinline></audio>
 <div id="toast"></div>
@@ -280,8 +325,32 @@ const S = {
   heartbeat: null, rejoinT: null, uiT: null,
   peerProfile: null, reacts: {}, pickerFor: null, pickerAt: 0,
   mic: { on: false, stream: null, out: null }, peerMic: false,
-  lastTypingSent: 0, typingT: null
+  lastTypingSent: 0, typingT: null,
+  rate: 1, ytExpect: null, ytExpectAt: 0, ytWasPlaying: false, ytLastT: 0, ytLastAt: 0, ytLastPlaying: false,
+  subPath: [], msgs: {}, replyTo: null
 };
+
+/* One interface for both players: Drive (<video>) and YouTube (iframe). */
+const P = {
+  yt: null, ytReady: false,
+  isYT() { return !!(S.current && S.current.kind === 'yt'); },
+  ok() { return !this.isYT() || !!(this.yt && this.ytReady); },
+  time() { if (this.isYT()) return this.ok() ? (this.yt.getCurrentTime() || 0) : 0; return video.currentTime; },
+  paused() {
+    if (this.isYT()) { if (!this.ok()) return true; const s = this.yt.getPlayerState(); return !(s === 1 || s === 3); }
+    return video.paused;
+  },
+  seek(t) { if (this.isYT()) { if (this.ok()) this.yt.seekTo(t, true); } else video.currentTime = t; },
+  play() {
+    if (this.isYT()) { expect('play'); if (this.ok()) this.yt.playVideo(); return Promise.resolve(); }
+    return video.play();
+  },
+  pause() { if (this.isYT()) { expect('pause'); if (this.ok()) this.yt.pauseVideo(); } else video.pause(); },
+  setRate(r) { video.defaultPlaybackRate = r; video.playbackRate = r; if (this.yt && this.ytReady) this.yt.setPlaybackRate(r); }
+};
+function expect(x) { S.ytExpect = x; S.ytExpectAt = Date.now(); }
+function expecting(x) { return S.ytExpect === x && Date.now() - S.ytExpectAt < 3000; }
+function displayName(f) { return f.kind === 'yt' ? f.name : prettyName(f.name); }
 
 /* ---------- helpers ---------- */
 function show(id) { $$('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
@@ -399,8 +468,13 @@ $('#joinBtn').onclick = () => {
 $('#joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#joinBtn').click(); });
 
 /* ---------- networking ---------- */
+/* TURN relay: lets you connect when a direct connection is blocked (common on mobile data).
+   Paste the "ICE Servers Array" from your free Metered dashboard (dashboard.metered.ca) between the [ ]. */
+const TURN_SERVERS = [
+];
 const PEER_OPTS = { debug: 1, config: { iceServers: [
-  { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }
+  { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' },
+  ...TURN_SERVERS
 ] } };
 
 function createPeer(id, onOpen) {
@@ -450,7 +524,19 @@ function joinRoom(code) {
 function connectToHost() {
   if (!S.peer || S.peer.destroyed) return;
   setStatus('Connecting…', 'wait');
-  attachConn(S.peer.connect(PREFIX + S.code, { reliable: true }));
+  const c = S.peer.connect(PREFIX + S.code, { reliable: true });
+  attachConn(c);
+  S.tries = (S.tries || 0) + 1;
+  clearTimeout(S.connT);
+  S.connT = setTimeout(() => {
+    if (c.open || S.conn !== c) return;
+    try { c.close(); } catch (e) {}
+    S.conn = null;
+    setStatus(TURN_SERVERS.length
+      ? 'Still can\'t reach your partner. Retrying…'
+      : 'Found the room but can\'t connect directly (network is blocking it). Try Wi-Fi on both sides. Retrying…', 'bad');
+    scheduleRejoin();
+  }, 15000);
 }
 function scheduleRejoin() {
   if (S.isHost) return;
@@ -461,6 +547,7 @@ function scheduleRejoin() {
 function attachConn(c) {
   S.conn = c;
   c.on('open', () => {
+    clearTimeout(S.connT); S.tries = 0;
     setStatus('Connected' + (S.peerName ? ' with ' + S.peerName : ''), 'ok');
     if (!S.isHost) send({ type: 'hello', name: cfg.name, profile: myProfile() });
     if (S.mic.on) { send({ type: 'mic', on: true }); setTimeout(callPartner, 800); }
@@ -486,7 +573,7 @@ async function handle(d) {
       setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg(S.peerName + ' joined 🎉');
       send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder },
-             current: S.current, t: video.currentTime, paused: video.paused, rate: video.playbackRate });
+             current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
       break;
     case 'welcome': {
       S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
@@ -497,39 +584,44 @@ async function handle(d) {
       if (changed || !S.path.length) openRoot();
       if (d.rate) setRate(d.rate);
       if (d.current) {
-        if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); await whenReady(); }
+        if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); if (!P.isYT()) await whenReady(); }
         applyState(d.t, d.paused);
       }
       break;
     }
     case 'load':
-      sysMsg(`${S.peerName || 'Partner'} picked “${prettyName(d.file.name)}”`);
+      sysMsg(`${S.peerName || 'Partner'} picked “${displayName(d.file)}”`);
       await loadFile(d.file, false);
       break;
-    case 'play': S.resumeAfterBuffer = false; applyState(d.t, false); break;
-    case 'pause': S.resumeAfterBuffer = false; applyState(d.t, true); break;
+    case 'play': S.resumeAfterBuffer = false; applyState(d.t, false); announce('▶️', 'resumed'); break;
+    case 'pause': S.resumeAfterBuffer = false; applyState(d.t, true); announce('⏸️', 'paused'); break;
     case 'seek': applyState(d.t, d.paused); break;
     case 'sync':
       if (S.isHost || !S.current || d.fileId !== S.current.id) break;
-      if (d.rate && d.rate !== video.playbackRate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
+      if (!P.ok()) break;
+      if (d.rate && d.rate !== S.rate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
       if (Date.now() - S.lastLocal < 2500 || S.remoteBuffering || S.localWaiting) break;
-      if (d.paused !== video.paused || Math.abs(video.currentTime - d.t) > 2) applyState(d.t, d.paused);
+      if (d.paused !== P.paused() || Math.abs(P.time() - d.t) > 2) applyState(d.t, d.paused);
       break;
     case 'buffering':
       S.remoteBuffering = true;
-      if (!video.paused) { S.resumeAfterBuffer = true; quietly(() => video.pause()); $('#bufferNote').classList.add('show'); }
+      if (!P.paused()) { S.resumeAfterBuffer = true; quietly(() => P.pause()); $('#bufferNote').classList.add('show'); }
       break;
     case 'ready':
       S.remoteBuffering = false; $('#bufferNote').classList.remove('show');
       if (S.resumeAfterBuffer) { S.resumeAfterBuffer = false; applyState(d.t, false); }
       break;
-    case 'chat': hideTyping(); addMsg(d.name, d.text, false, d.id); break;
+    case 'chat': hideTyping(); addMsg(d.name, d.text, false, d.id, d.reply); break;
     case 'typing': showTyping(); break;
     case 'rate':
       setRate(d.r);
       sysMsg(`${S.peerName || 'Partner'} set the speed to ${d.r}×`);
       break;
     case 'mreact': setReact(d.id, 'them', d.emoji); break;
+    case 'sub':
+      sysMsg(d.id ? `${S.peerName || 'Partner'} chose subtitles “${d.name}”` : `${S.peerName || 'Partner'} turned subtitles off`);
+      chooseSub(d.id, d.name, false);
+      break;
     case 'mic':
       S.peerMic = !!d.on;
       if (!d.on) $('#voiceOut').srcObject = null;
@@ -543,29 +635,45 @@ async function handle(d) {
   }
 }
 
+function fmtTime(t) {
+  t = Math.floor(t || 0); const hh = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = String(t % 60).padStart(2, '0');
+  return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+}
+function announce(icon, verb) {
+  const who = S.peerName || 'Partner';
+  const n = $('#actionNote');
+  n.textContent = `${icon} ${who} has ${verb}`;
+  n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
+  clearTimeout(announce.t); announce.t = setTimeout(() => n.classList.remove('show'), 2600);
+  sysMsg(`${icon} ${who} has ${verb} at ${fmtTime(P.time())}`);
+}
 function applyState(t, paused) {
-  if (!S.current) return;
-  S.ignoreUntil = Date.now() + 900;
-  if (typeof t === 'number' && isFinite(t) && Math.abs(video.currentTime - t) > 0.6) video.currentTime = t;
-  if (paused) { if (!video.paused) video.pause(); }
-  else if (video.paused) {
-    const p = video.play();
+  if (!S.current || !P.ok()) return;
+  const yt = P.isYT();
+  S.ignoreUntil = Date.now() + (yt ? 1500 : 900);
+  let seeked = false;
+  if (typeof t === 'number' && isFinite(t) && Math.abs(P.time() - t) > 0.6) { P.seek(t); seeked = true; }
+  if (paused) { if (!P.paused() || (yt && seeked)) P.pause(); }
+  else if (P.paused()) {
+    const p = P.play();
     if (p && p.catch) p.catch(() => $('#tapToPlay').classList.add('show'));
+    if (yt) setTimeout(() => { if (P.isYT() && P.paused() && expecting('play')) $('#tapToPlay').classList.add('show'); }, 2500);
   }
+  if (yt) { S.ytLastT = P.time(); S.ytLastAt = Date.now(); }
 }
 
 /* ---------- room ---------- */
 function enterRoom() {
   show('room');
   $('#codeTxt').textContent = S.code;
-  $('#msgs').innerHTML = ''; S.reacts = {};
+  $('#msgs').innerHTML = ''; S.reacts = {}; S.msgs = {}; cancelReply();
   refreshAvatars();
   if (S.isHost) sysMsg(`Room ready. Your partner joins with the code ${S.code}.`);
-  sysMsg('Tip: right-click a message (or press and hold on a phone) to react to it.');
+  sysMsg('Tip: right-click a message (or press and hold on a phone) to react or reply to it.');
   if (cfg.apiKey && cfg.folder) openRoot();
   clearInterval(S.heartbeat);
   if (S.isHost) S.heartbeat = setInterval(() => {
-    if (S.current && !S.localWaiting) send({ type: 'sync', fileId: S.current.id, t: video.currentTime, paused: video.paused, rate: video.playbackRate });
+    if (S.current && P.ok() && !S.localWaiting) send({ type: 'sync', fileId: S.current.id, t: P.time(), paused: P.paused(), rate: S.rate });
   }, 4000);
 }
 $('#codeChip').onclick = async () => {
@@ -578,7 +686,8 @@ $('#leaveBtn').onclick = () => {
   try { if (S.peer) S.peer.destroy(); } catch (e) {}
   micOff(true); S.peerMic = false;
   S.peer = null; S.conn = null; S.peerName = ''; S.peerProfile = null; S.current = null; S.path = [];
-  quietly(() => { video.pause(); video.removeAttribute('src'); video.load(); });
+  quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); if (P.yt && P.ytReady) P.yt.stopVideo(); });
+  $('#ytWrap').hidden = true; video.hidden = false; $('#ccBtn').hidden = true;
   $('#emptyPlayer').hidden = false;
   goLobby();
 };
@@ -637,13 +746,13 @@ async function renderLib() {
     list.append(el);
   });
 }
-function itemEl(icon, name, info, thumbId) {
+function itemEl(icon, name, info, thumbId, thumbUrl) {
   const el = document.createElement('div'); el.className = 'item';
   const th = document.createElement('div'); th.className = 'thumb'; th.textContent = icon;
-  if (thumbId) {
+  if (thumbId || thumbUrl) {
     const img = new Image();
     img.onload = () => { th.textContent = ''; th.style.backgroundImage = `url("${img.src}")`; };
-    img.src = `https://drive.google.com/thumbnail?id=${thumbId}&sz=w320`;
+    img.src = thumbUrl || `https://drive.google.com/thumbnail?id=${thumbId}&sz=w320`;
   }
   const meta = document.createElement('div'); meta.className = 'meta';
   const n = document.createElement('div'); n.className = 'name'; n.textContent = name; n.title = name;
@@ -654,20 +763,32 @@ function itemEl(icon, name, info, thumbId) {
 
 /* ---------- player ---------- */
 async function loadFile(file, broadcast) {
+  file.kind = file.kind || 'drive';
   S.current = file;
+  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
   S.remoteBuffering = S.resumeAfterBuffer = S.localWaiting = false;
   $('#bufferNote').classList.remove('show'); $('#errNote').classList.remove('show'); $('#tapToPlay').classList.remove('show');
   $('#emptyPlayer').hidden = true;
   $$('.item').forEach(el => el.classList.toggle('playing', el.dataset.id === file.id));
-  quietly(() => {
-    video.pause();
-    video.querySelectorAll('track').forEach(t => t.remove());
-    video.src = mediaUrl(file.id);
-    video.load();
-  });
-  if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`You picked “${prettyName(file.name)}”. Press play when you're both ready.`); }
-  if (file.sub) { try { await addSubtitles(file.sub); } catch (e) { toast('Subtitles failed to load'); } }
+  const yt = file.kind === 'yt';
+  $('#ytWrap').hidden = !yt; video.hidden = yt; $('#ccBtn').hidden = yt;
+  if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`You picked “${displayName(file)}”. Press play when you're both ready.`); }
+  if (yt) {
+    quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); });
+    try { await ytLoad(file.id); } catch (e) { showErr('Couldn\'t load the YouTube player. Check your internet connection.'); }
+  } else {
+    quietly(() => {
+      if (P.yt && P.ytReady) P.yt.stopVideo();
+      video.pause(); clearTracks();
+      video.src = mediaUrl(file.id);
+      video.load();
+    });
+    if (file.sub) { try { await addSubtitles(file.sub); } catch (e) { toast('Subtitles failed to load'); } }
+  }
+  updateCc();
 }
+function showErr(t) { const n = $('#errNote'); n.textContent = t; n.classList.add('show'); }
+function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); }
 async function addSubtitles(id) {
   const r = await fetch(mediaUrl(id));
   if (!r.ok) throw new Error('sub ' + r.status);
@@ -681,30 +802,68 @@ async function addSubtitles(id) {
   tr.kind = 'subtitles'; tr.label = 'Subtitles'; tr.default = true;
   tr.src = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
   video.append(tr);
-  setTimeout(() => { if (video.textTracks[0]) video.textTracks[0].mode = 'showing'; }, 50);
+  setTimeout(() => { if (tr.track) tr.track.mode = 'showing'; }, 50);
 }
 
-video.addEventListener('play', () => { if (quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
-video.addEventListener('pause', () => { if (quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: video.currentTime }); });
-video.addEventListener('seeked', () => { if (quiet()) return; markLocal(); send({ type: 'seek', t: video.currentTime, paused: video.paused }); });
-video.addEventListener('waiting', () => { if (video.paused || S.localWaiting) return; S.localWaiting = true; send({ type: 'buffering', t: video.currentTime }); });
+video.addEventListener('play', () => { if (P.isYT() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
+video.addEventListener('pause', () => { if (P.isYT() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: video.currentTime }); });
+video.addEventListener('seeked', () => { if (P.isYT() || quiet()) return; markLocal(); send({ type: 'seek', t: video.currentTime, paused: video.paused }); });
+video.addEventListener('waiting', () => { if (P.isYT() || video.paused || S.localWaiting) return; S.localWaiting = true; send({ type: 'buffering', t: video.currentTime }); });
 video.addEventListener('playing', () => {
   $('#tapToPlay').classList.remove('show');
   if (S.localWaiting) { S.localWaiting = false; send({ type: 'ready', t: video.currentTime }); }
 });
+// Drive streams can drop (long pause, network hiccup). Reconnect and continue from the same spot.
+S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
+video.addEventListener('timeupdate', () => { if (!P.isYT() && video.currentTime > 0) S.lastGood = video.currentTime; });
+video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) S.recoverTries = 0; }, 8000); });
+video.addEventListener('pause', () => { if (!video.error) S.wantPlay = false; });
 video.addEventListener('error', () => {
-  if (!S.current || !video.error) return;
-  const n = $('#errNote');
-  n.textContent = 'Can\'t play this file. It may use a format this device doesn\'t support (H.265/HEVC video, or AC3/DTS audio), or the file isn\'t shared publicly. MP4 with H.264 + AAC works everywhere.';
-  n.classList.add('show');
+  if (!S.current || P.isYT() || !video.error || !video.getAttribute('src')) return;
+  const file = S.current;
+  if (S.recoverTries < 4) {
+    S.recoverTries++;
+    const t = S.lastGood, resume = S.wantPlay;
+    const n = $('#bufferNote'); n.textContent = 'Connection to Drive dropped, reconnecting…'; n.classList.add('show');
+    setTimeout(async () => {
+      if (S.current !== file) return;
+      quietly(() => { video.src = mediaUrl(file.id) + '&r=' + Date.now(); video.load(); });
+      await whenReady();
+      if (S.current !== file || video.error) return;
+      n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
+      quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
+      if (file.sub) { clearTracks(); addSubtitles(file.sub).catch(() => {}); }
+    }, 800 * S.recoverTries);
+    return;
+  }
+  $('#bufferNote').classList.remove('show');
+  explainError(file);
 });
+async function explainError(file) {
+  let msg = 'Can\'t play this file. It may use a format this device doesn\'t support (H.265/HEVC video, or AC3/DTS audio). MP4 with H.264 + AAC works everywhere.';
+  try {
+    const r = await fetch(mediaUrl(file.id), { headers: { Range: 'bytes=0-1' } });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      const err = (j.error || {}), reason = ((err.errors || [])[0] || {}).reason || '';
+      if (/quota|rate|limit/i.test(reason + ' ' + err.message))
+        msg = 'Google Drive has temporarily limited playing this file (it gets too many downloads in a day). Wait a few hours, or in Drive right-click the file → Make a copy, then play the copy.';
+      else if (r.status === 403 || r.status === 404)
+        msg = 'Drive won\'t share this file. Check it\'s inside the shared folder and the folder is “Anyone with the link”.';
+      else msg = 'Google Drive returned an error: ' + (err.message || r.status) + '. Try again in a minute.';
+    } else if (S.hadPlayed) {
+      msg = 'Lost the connection to Google Drive. Check your internet, then pick the episode again. It will resume for both of you.';
+    }
+  } catch (e) { msg = 'No internet connection to Google Drive. Check your connection and try again.'; }
+  if (S.current === file) showErr(msg);
+}
 function setRate(r) {
-  r = Number(r) || 1;
-  quietly(() => { video.defaultPlaybackRate = r; video.playbackRate = r; });
+  r = Number(r) || 1; S.rate = r;
+  quietly(() => P.setRate(r));
   syncRateSel();
 }
 function syncRateSel() {
-  const r = video.playbackRate, sel = $('#rateSel');
+  const r = S.rate, sel = $('#rateSel');
   if (![...sel.options].some(o => Number(o.value) === r)) { const o = document.createElement('option'); o.value = r; o.textContent = r + '×'; sel.append(o); }
   sel.value = String(r);
 }
@@ -715,12 +874,172 @@ $('#rateSel').onchange = () => {
 };
 // speed changed from the video's own ⋮ menu
 video.addEventListener('ratechange', () => {
-  syncRateSel();
+  if (P.isYT()) return;
+  S.rate = video.playbackRate; syncRateSel();
   if (quiet()) return;
   video.defaultPlaybackRate = video.playbackRate;
   markLocal(); send({ type: 'rate', r: video.playbackRate });
 });
-$('#tapToPlay button').onclick = () => { $('#tapToPlay').classList.remove('show'); quietly(() => video.play().catch(() => {})); };
+$('#tapToPlay button').onclick = () => { $('#tapToPlay').classList.remove('show'); quietly(() => { const p = P.play(); if (p && p.catch) p.catch(() => {}); }); };
+
+/* ---------- YouTube ---------- */
+let ytApiPromise = null;
+function ytApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (!ytApiPromise) ytApiPromise = new Promise((res, rej) => {
+    window.onYouTubeIframeAPIReady = res;
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => { ytApiPromise = null; rej(new Error('yt api')); };
+    document.head.append(s);
+  });
+  return ytApiPromise;
+}
+async function ytLoad(id) {
+  await ytApi();
+  if (!P.yt) {
+    await new Promise(res => {
+      const vars = { playsinline: 1, rel: 0, fs: 0, modestbranding: 1 };
+      if (/^https?:/.test(location.origin)) vars.origin = location.origin;
+      P.yt = new YT.Player('yt', {
+        videoId: id, width: '100%', height: '100%', playerVars: vars,
+        events: {
+          onReady: () => { P.ytReady = true; res(); },
+          onStateChange: ytState,
+          onPlaybackRateChange: () => { if (!P.isYT()) return; S.rate = P.yt.getPlaybackRate(); syncRateSel(); if (quiet()) return; markLocal(); send({ type: 'rate', r: S.rate }); },
+          onError: e => {
+            const msg = { 2: 'That YouTube link looks invalid.', 5: 'This YouTube video can\'t play in this player.', 100: 'That YouTube video was removed or is private.',
+                          101: 'The owner of this video doesn\'t allow it to be played outside YouTube. Try another one.', 150: 'The owner of this video doesn\'t allow it to be played outside YouTube. Try another one.' };
+            showErr(msg[e.data] || 'YouTube couldn\'t play this video.');
+          }
+        }
+      });
+    });
+  } else {
+    quietly(() => P.yt.cueVideoById(id));
+  }
+  if (S.rate !== 1) setTimeout(() => P.yt.setPlaybackRate(S.rate), 300);
+  S.ytLastT = 0; S.ytLastAt = Date.now(); S.ytLastPlaying = false; S.ytWasPlaying = false;
+}
+function ytState(e) {
+  if (!P.isYT()) return;
+  const st = e.data;
+  if (st === 1) {
+    $('#tapToPlay').classList.remove('show');
+    if (S.localWaiting) { S.localWaiting = false; send({ type: 'ready', t: P.time() }); if (expecting('play')) S.ytExpect = null; }
+    else if (expecting('play') || quiet()) { S.ytExpect = null; }
+    else { markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: P.time() }); }
+  } else if (st === 2) {
+    if (expecting('pause') || quiet()) S.ytExpect = null;
+    else { markLocal(); send({ type: 'pause', t: P.time() }); }
+  } else if (st === 3) {
+    if (S.ytWasPlaying && !S.localWaiting && !quiet()) { S.localWaiting = true; send({ type: 'buffering', t: P.time() }); }
+  }
+  S.ytWasPlaying = st === 1;
+}
+// YouTube has no "seeked" event, so watch for jumps in the playback time.
+setInterval(() => {
+  if (!P.isYT() || !P.ok()) return;
+  const now = Date.now(), t = P.time(), st = P.yt.getPlayerState();
+  if (S.ytLastAt) {
+    const expected = S.ytLastT + (S.ytLastPlaying ? (now - S.ytLastAt) / 1000 * S.rate : 0);
+    if (Math.abs(t - expected) > 1.5 && !quiet()) { markLocal(); send({ type: 'seek', t, paused: P.paused() }); }
+  }
+  S.ytLastT = t; S.ytLastAt = now; S.ytLastPlaying = st === 1;
+}, 500);
+
+function ytIdFrom(s) {
+  const m = s.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+function decodeHtml(s) { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; }
+async function ytTitle(id) {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`);
+    if (r.ok) return (await r.json()).title || 'YouTube video';
+  } catch (e) {}
+  return 'YouTube video';
+}
+async function ytSearch() {
+  const q = $('#ytQ').value.trim(); if (!q) return;
+  const list = $('#ytList');
+  const direct = ytIdFrom(q);
+  if (direct) { $('#ytQ').value = ''; loadFile({ kind: 'yt', id: direct, name: await ytTitle(direct) }, true); return; }
+  if (!cfg.apiKey) { list.innerHTML = '<div class="empty">Searching needs the host\'s API key (it arrives when you join a room).<br>You can still paste a YouTube link.</div>'; return; }
+  list.innerHTML = '<div class="empty">Searching…</div>';
+  try {
+    const p = new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '20', q, key: cfg.apiKey });
+    const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + p);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+    list.innerHTML = '';
+    if (!(j.items || []).length) { list.innerHTML = '<div class="empty">No results.</div>'; return; }
+    j.items.forEach(it => {
+      const id = it.id && it.id.videoId; if (!id) return;
+      const sn = it.snippet || {}, title = decodeHtml(sn.title || 'YouTube video');
+      const th = (sn.thumbnails && (sn.thumbnails.medium || sn.thumbnails.default) || {}).url;
+      const el = itemEl('▶️', title, decodeHtml(sn.channelTitle || ''), null, th);
+      el.dataset.id = id;
+      if (S.current && S.current.id === id) el.classList.add('playing');
+      el.onclick = () => loadFile({ kind: 'yt', id, name: title }, true);
+      list.append(el);
+    });
+  } catch (e) {
+    const el = document.createElement('div'); el.className = 'empty';
+    el.append('YouTube search failed: ' + e.message);
+    const s = document.createElement('small'); s.innerHTML = '<br><br>The host needs to turn on “YouTube Data API v3” in Google Cloud for the same API key (and allow it in the key\'s API restrictions). Pasting a YouTube link works without it.';
+    el.append(s); list.innerHTML = ''; list.append(el);
+  }
+}
+$('#ytGo').onclick = ytSearch;
+$('#ytQ').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
+
+/* ---------- subtitles picker ---------- */
+function updateCc() { $('#ccBtn').classList.toggle('on', !!(S.current && S.current.sub)); }
+$('#ccBtn').onclick = async () => {
+  if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) {} }
+  S.subPath = S.path.length ? S.path.slice() : [{ id: parseFolderId(cfg.folder), name: 'Library' }];
+  $('#subModal').hidden = false; renderSubs();
+};
+$('#subClose').onclick = () => { $('#subModal').hidden = true; };
+$('#subModal').addEventListener('click', e => { if (e.target.id === 'subModal') $('#subModal').hidden = true; });
+$('#subOff').onclick = () => { $('#subModal').hidden = true; chooseSub(null, null, true); };
+async function renderSubs() {
+  const list = $('#subList'), crumbs = $('#subCrumbs');
+  crumbs.innerHTML = '';
+  S.subPath.forEach((f, i) => {
+    if (i) crumbs.append(' › ');
+    const a = document.createElement('a'); a.textContent = f.name;
+    a.onclick = () => { S.subPath = S.subPath.slice(0, i + 1); renderSubs(); };
+    crumbs.append(a);
+  });
+  list.innerHTML = '<div class="empty">Loading…</div>';
+  let files;
+  try { files = await listFolder(S.subPath[S.subPath.length - 1].id); }
+  catch (e) { list.innerHTML = '<div class="empty">Couldn\'t open this Drive folder.</div>'; return; }
+  const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
+  const subs = files.filter(f => SUB_EXT.test(f.name));
+  list.innerHTML = '';
+  folders.forEach(f => {
+    const el = itemEl('📁', f.name, 'Folder');
+    el.onclick = () => { S.subPath.push({ id: f.id, name: f.name }); renderSubs(); };
+    list.append(el);
+  });
+  subs.forEach(f => {
+    const el = itemEl('💬', f.name, f.id === (S.current && S.current.sub) ? 'Showing now' : 'Subtitles');
+    if (f.id === (S.current && S.current.sub)) el.classList.add('playing');
+    el.onclick = () => { $('#subModal').hidden = true; chooseSub(f.id, f.name, true); };
+    list.append(el);
+  });
+  if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No .srt or .vtt files in this folder.</div>';
+}
+async function chooseSub(id, name, broadcast) {
+  if (!S.current || P.isYT()) return;
+  clearTracks();
+  S.current.sub = id || null;
+  updateCc();
+  if (broadcast) { send({ type: 'sub', id: id || null, name: name || '' }); sysMsg(id ? `You chose subtitles “${name}”` : 'You turned subtitles off'); }
+  if (id) { try { await addSubtitles(id); } catch (e) { toast('Subtitles failed to load'); } }
+}
 
 /* fullscreen */
 $('#fsBtn').onclick = async () => {
@@ -776,13 +1095,21 @@ $('#micBtn').onclick = toggleMic;
 $('#fsMic').onclick = toggleMic;
 
 /* ---------- chat & reactions ---------- */
-function addMsg(name, text, me, id) {
+function addMsg(name, text, me, id, reply) {
   id = id || Math.random().toString(36).slice(2, 10);
+  S.msgs[id] = { name: me ? cfg.name : name, text };
   const row = document.createElement('div'); row.className = 'mrow' + (me ? ' me' : ''); row.dataset.id = id;
   const col = document.createElement('div'); col.className = 'mcol';
   const el = document.createElement('div'); el.className = 'msg';
   const body = document.createElement('span'); body.textContent = text; body.dir = 'auto';
   const rx = document.createElement('div'); rx.className = 'mreacts';
+  if (reply && reply.text) {
+    const q = document.createElement('span'); q.className = 'quote'; q.dir = 'auto';
+    const qb = document.createElement('b'); qb.textContent = reply.name + ': ';
+    q.append('↩ ', qb, reply.text);
+    q.onclick = ev => { ev.stopPropagation(); jumpTo(reply.id); };
+    el.append(q);
+  }
   const who = document.createElement('span'); who.className = 'who'; who.textContent = (me ? cfg.name : name) + ':'; el.append(who);
   el.append(body); col.append(el, rx); row.append(avEl(me ? 'me' : 'peer'), col);
   $('#msgs').append(row); $('#msgs').scrollTop = 1e9;
@@ -818,6 +1145,9 @@ function openPicker(id, x, y) {
     };
     pk.append(b);
   });
+  const rb = document.createElement('button'); rb.className = 'reply'; rb.textContent = '↩ Reply';
+  rb.onclick = ev => { ev.stopPropagation(); if (Date.now() - S.pickerAt < 350) return; closePicker(); startReply(id); };
+  pk.append(rb);
   pk.classList.add('show');
   const w = pk.offsetWidth, h = pk.offsetHeight;
   pk.style.left = Math.max(6, Math.min(x - w / 2, innerWidth - w - 6)) + 'px';
@@ -826,7 +1156,7 @@ function openPicker(id, x, y) {
 function closePicker() { $('#picker').classList.remove('show'); S.pickerFor = null; }
 document.addEventListener('mousedown', e => { if (!$('#picker').contains(e.target)) closePicker(); });
 document.addEventListener('touchstart', e => { if (!$('#picker').contains(e.target) && Date.now() - S.pickerAt > 500) closePicker(); }, { passive: true });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePicker(); if (S.replyTo) cancelReply(); } });
 $('#msgs').addEventListener('scroll', closePicker, { passive: true });
 function setReact(id, who, emoji) {
   const r = S.reacts[id] || (S.reacts[id] = { me: null, them: null });
@@ -834,7 +1164,7 @@ function setReact(id, who, emoji) {
   const row = $(`.mrow[data-id="${CSS.escape(id)}"]`);
   if (!row) return;
   const box = row.querySelector('.mreacts'); box.innerHTML = '';
-  if (r.me && r.me === r.them) box.textContent = r.me + ' 2';
+  if (r.me && r.me === r.them) { const s = document.createElement('span'); s.textContent = r.me; const c = document.createElement('span'); c.className = 'cnt'; c.textContent = '2'; box.append(s, c); }
   else [r.them, r.me].filter(Boolean).forEach(e => { const s = document.createElement('span'); s.textContent = e; box.append(s); });
   if (who === 'them' && emoji) floatEmoji(emoji);
 }
@@ -853,9 +1183,27 @@ function noteTyping() {
 }
 $('#chatIn').addEventListener('input', noteTyping);
 $('#fsChat').addEventListener('input', noteTyping);
+function startReply(id) {
+  const m = S.msgs[id]; if (!m) return;
+  S.replyTo = { id, name: m.name, text: m.text.length > 90 ? m.text.slice(0, 90) + '…' : m.text };
+  const t = $('#replyTxt'); t.innerHTML = ''; const b = document.createElement('b'); b.textContent = m.name + ': ';
+  t.append('↩ Replying to ', b, S.replyTo.text);
+  $('#replyBar').classList.add('show');
+  const fs = !!document.fullscreenElement;
+  if (fs) { $('#fsChat').placeholder = `Reply to ${m.name}…`; $('#fsChat').focus(); }
+  else { document.querySelector('[data-tab=chat]').click(); $('#chatIn').focus(); }
+}
+function cancelReply() { S.replyTo = null; $('#replyBar').classList.remove('show'); $('#fsChat').placeholder = 'Message…'; }
+$('#replyX').onclick = cancelReply;
+function jumpTo(id) {
+  const row = $(`.mrow[data-id="${CSS.escape(id)}"]`); if (!row) return;
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+}
 function sendChat(input) {
   const t = input.value.trim(); if (!t) return;
-  input.value = ''; const id = addMsg(cfg.name, t, true); send({ type: 'chat', id, name: cfg.name, text: t });
+  const reply = S.replyTo; cancelReply();
+  input.value = ''; const id = addMsg(cfg.name, t, true, null, reply); send({ type: 'chat', id, name: cfg.name, text: t, reply });
 }
 $('#chatSend').onclick = () => sendChat($('#chatIn'));
 $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat($('#chatIn')); });
