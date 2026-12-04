@@ -12,7 +12,9 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.util.Base64;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -27,6 +29,8 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -76,6 +80,9 @@ public class MainActivity extends Activity {
         // Let the YouTube player use your YouTube sign-in (needed for Premium = no ads).
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        // Lets the page download subtitle files from SubDL (the browser part can't, due to site rules).
+        web.addJavascriptInterface(new NativeBridge(), "DWNative");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -163,6 +170,41 @@ public class MainActivity extends Activity {
             web.clearCache(true); // always fetch the newest version
             web.loadUrl(REMOTE_URL);
             checkForUpdate();
+        }
+    }
+
+    private class NativeBridge {
+        @JavascriptInterface
+        public void fetchBase64(final String url, final String callbackId) {
+            final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
+            new Thread(() -> {
+                String b64 = null;
+                int code = 0;
+                try {
+                    Uri u = Uri.parse(url);
+                    String host = u.getHost() == null ? "" : u.getHost();
+                    if ("https".equals(u.getScheme()) && (host.equals("subdl.com") || host.endsWith(".subdl.com"))) {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setInstanceFollowRedirects(true);
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(20000);
+                        c.setRequestProperty("User-Agent", "DriveWatch");
+                        code = c.getResponseCode();
+                        if (code == 200) {
+                            try (InputStream in = c.getInputStream()) {
+                                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                byte[] buf = new byte[16384];
+                                int n;
+                                while ((n = in.read(buf)) > 0 && bo.size() < 20_000_000) bo.write(buf, 0, n);
+                                b64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) { }
+                final String js = "window.__dwCb&&window.__dwCb['" + id + "']&&window.__dwCb['" + id + "']("
+                        + (b64 == null ? "null" : "'" + b64 + "'") + "," + code + ")";
+                web.post(() -> web.evaluateJavascript(js, null));
+            }).start();
         }
     }
 

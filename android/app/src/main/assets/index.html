@@ -161,6 +161,26 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 #picker .reply{font-size:14px;font-weight:600;border-radius:999px;padding:4px 12px;border-inline-start:1px solid var(--line)}
 .mrow.flash .msg{animation:flash 1.4s}
 @keyframes flash{0%,60%{background:rgba(255,93,143,.3)}100%{background:transparent}}
+.modal .card{max-height:94vh;overflow:auto}
+.seg{display:flex;align-items:center;gap:6px;margin:10px 0 6px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.seg button{padding:6px 12px;border-radius:999px;font-size:13px}
+.seg button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600}
+.subtabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:4px}
+.subtabs button{flex:1;border-radius:0;background:transparent;border-bottom:2px solid transparent;padding:8px}
+.subtabs button.on{border-bottom-color:var(--accent);font-weight:600}
+.subform{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0}
+.subform input,.subform select{width:auto;padding:9px 10px}
+.subform select{font:inherit;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)}
+#soTitle{flex:1 1 180px}
+#soSeason,#soEp{width:58px;flex:none;text-align:center}
+#subList,#soList{max-height:38vh;overflow:auto}
+.timing{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.timing button{padding:6px 9px;font-size:13px}
+.timing .lbl{color:var(--muted);margin-right:4px}
+#subOffTxt{min-width:54px;text-align:center}
+#resumeNote{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(20,18,28,.92);border-radius:999px;padding:6px 8px 6px 16px;font-size:14px;display:none;align-items:center;gap:10px}
+#resumeNote.show{display:flex}
+#resumeNote button{padding:5px 12px;font-size:13px;border-radius:999px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;display:none;z-index:50;max-width:90%}
 #toast.show{display:block}
 </style>
@@ -188,6 +208,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <input id="fKey" placeholder="AIza…" autocomplete="off">
     <label>Drive folder link <span style="opacity:.7">(host only)</span></label>
     <input id="fFolder" placeholder="https://drive.google.com/drive/folders/…">
+    <label>SubDL API key <span style="opacity:.7">(optional, host only: for searching subtitles online)</span></label>
+    <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
     <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
     <div class="row" style="margin-top:18px">
       <button class="primary full" id="saveSetup">Save</button>
@@ -235,6 +257,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div id="bubbles"></div>
       <div id="typingNote"></div>
       <div id="actionNote"></div>
+      <div id="resumeNote"><span id="resumeTxt"></span><button id="resumeOver">⟲ Start over</button></div>
       <div class="note" id="bufferNote">Waiting for your partner to buffer…</div>
       <div class="note" id="errNote"></div>
       <div id="fsBar">
@@ -288,9 +311,31 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 
 <div id="subModal" class="modal" hidden>
   <div class="card">
-    <div class="row"><b style="flex:1;font-size:17px">Choose subtitles</b><button class="icon" id="subClose">✕</button></div>
-    <div class="crumbs" id="subCrumbs"></div>
-    <div class="lib-list" id="subList"></div>
+    <div class="row"><b style="flex:1;font-size:17px">Subtitles</b><button class="icon" id="subClose">✕</button></div>
+    <div class="seg" id="subScope"><span>Apply to:</span><button data-s="both" class="on">👫 Both of us</button><button data-s="me">🙋 Just me</button></div>
+    <div class="subtabs"><button class="on" data-st="drive">From Drive</button><button data-st="online">Search online</button></div>
+    <div id="subDrivePane">
+      <div class="crumbs" id="subCrumbs"></div>
+      <div class="lib-list" id="subList"></div>
+    </div>
+    <div id="subOnlinePane" hidden>
+      <div class="subform">
+        <input id="soTitle" placeholder="Movie or show name">
+        <input id="soSeason" placeholder="Season" inputmode="numeric" title="Season">
+        <input id="soEp" placeholder="Ep" inputmode="numeric" title="Episode">
+        <select id="soLang"><option value="AR">Arabic</option><option value="EN">English</option><option value="AR,EN">Arabic + English</option></select>
+        <button class="primary" id="soGo">Search</button>
+      </div>
+      <div class="lib-list" id="soList"><div class="empty">Search SubDL for subtitles. For a movie, leave season and episode empty.</div></div>
+    </div>
+    <div class="timing">
+      <span class="lbl">Timing</span>
+      <button data-o="-1">−1s</button><button data-o="-0.1">−0.1s</button>
+      <b id="subOffTxt">0.0s</b>
+      <button data-o="0.1">+0.1s</button><button data-o="1">+1s</button>
+      <button data-o="0" class="ghost">Reset</button>
+    </div>
+    <p class="hint" style="margin:6px 0 0">Subtitles showing too late? Press −. Too early? Press +.</p>
     <button class="ghost full" id="subOff" style="margin-top:10px">Turn subtitles off</button>
   </div>
 </div>
@@ -330,7 +375,8 @@ const S = {
   mic: { on: false, stream: null, out: null }, peerMic: false,
   lastTypingSent: 0, typingT: null,
   rate: 1, ytExpect: null, ytExpectAt: 0, ytWasPlaying: false, ytLastT: 0, ytLastAt: 0, ytLastPlaying: false,
-  subPath: [], msgs: {}, replyTo: null
+  subPath: [], msgs: {}, replyTo: null,
+  subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false
 };
 
 /* One interface for both players: Drive (<video>) and YouTube (iframe). */
@@ -415,7 +461,7 @@ function whenReady() {
 /* ---------- settings / lobby ---------- */
 let draft = {};
 function fillSetup() {
-  $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder;
+  $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; $('#fSubdl').value = cfg.subdl || '';
   draft = { avatar: cfg.avatar || null, cute: cfg.cute }; paintDraft();
 }
 function paintDraft() { paintAv($('#avPreview'), draft); $('#avRemove').hidden = !draft.avatar; }
@@ -438,7 +484,7 @@ $('#avFile').onchange = () => {
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
+  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
   store.set('cfg', cfg);
   send({ type: 'profile', profile: myProfile() });
   goLobby();
@@ -575,15 +621,16 @@ async function handle(d) {
       S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
       setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg(S.peerName + ' joined 🎉');
-      send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder },
+      send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' },
              current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
+      if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
       break;
     case 'welcome': {
       S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
       setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg('You joined ' + S.peerName + '\'s room 🎉');
       const changed = d.config.apiKey !== cfg.apiKey || d.config.folder !== cfg.folder;
-      cfg.apiKey = d.config.apiKey; cfg.folder = d.config.folder; store.set('cfg', cfg);
+      cfg.apiKey = d.config.apiKey; cfg.folder = d.config.folder; if (d.config.subdl) cfg.subdl = d.config.subdl; store.set('cfg', cfg);
       if (changed || !S.path.length) openRoot();
       if (d.rate) setRate(d.rate);
       if (d.current) {
@@ -624,6 +671,17 @@ async function handle(d) {
     case 'sub':
       sysMsg(d.id ? `${S.peerName || 'Partner'} chose subtitles “${d.name}”` : `${S.peerName || 'Partner'} turned subtitles off`);
       chooseSub(d.id, d.name, false);
+      break;
+    case 'subtext':
+      if (!S.current || P.isYT()) break;
+      S.current.sub = null; S.subShared = true;
+      applySubText(d.text, d.name); if (d.o) setSubOffset(d.o, false);
+      updateCc();
+      sysMsg(`${S.peerName || 'Partner'} added subtitles “${d.name}”`);
+      break;
+    case 'suboffset':
+      setSubOffset(d.o, false);
+      toast(`${S.peerName || 'Partner'} set subtitle timing to ${fmtOff(d.o)}`);
       break;
     case 'mic':
       S.peerMic = !!d.on;
@@ -742,10 +800,11 @@ async function renderLib() {
   });
   vids.forEach(f => {
     const sub = subs[baseName(f.name)] || null;
-    const el = itemEl('🎬', prettyName(f.name), [fmtSize(f.size), sub ? 'CC' : ''].filter(Boolean).join(' · '), f.id);
+    const at = savedPos(f.id);
+    const el = itemEl('🎬', prettyName(f.name), [at ? '⏱ ' + fmtTime(at) : '', fmtSize(f.size), sub ? 'CC' : ''].filter(Boolean).join(' · '), f.id);
     el.dataset.id = f.id;
     if (S.current && S.current.id === f.id) el.classList.add('playing');
-    el.onclick = () => loadFile({ id: f.id, name: f.name, sub }, true);
+    el.onclick = () => loadFile({ id: f.id, name: f.name, sub, subName: sub ? 'matching subtitles' : null }, true);
     list.append(el);
   });
 }
@@ -775,6 +834,7 @@ async function loadFile(file, broadcast) {
   $$('.item').forEach(el => el.classList.toggle('playing', el.dataset.id === file.id));
   const yt = file.kind === 'yt';
   $('#ytWrap').hidden = !yt; video.hidden = yt; $('#ccBtn').hidden = yt;
+  S.subText = null; S.subName = null; S.subOffset = 0; S.subShared = false; $('#resumeNote').classList.remove('show');
   if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`You picked “${displayName(file)}”. Press play when you're both ready.`); }
   if (yt) {
     quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); });
@@ -786,26 +846,91 @@ async function loadFile(file, broadcast) {
       video.src = mediaUrl(file.id);
       video.load();
     });
-    if (file.sub) { try { await addSubtitles(file.sub); } catch (e) { toast('Subtitles failed to load'); } }
+    if (broadcast) maybeResume(file);
+    if (file.sub) await chooseSub(file.sub, file.subName || 'subtitles', false);
   }
   updateCc();
 }
 function showErr(t) { const n = $('#errNote'); n.textContent = t; n.classList.add('show'); }
 function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); }
-async function addSubtitles(id) {
-  const r = await fetch(mediaUrl(id));
-  if (!r.ok) throw new Error('sub ' + r.status);
-  const buf = await r.arrayBuffer();
+/* ---------- subtitles core ---------- */
+function decodeSub(buf) {
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
   catch (e) { text = new TextDecoder('windows-1256').decode(buf); } // common for Arabic .srt files
   text = text.replace(/^\uFEFF/, '').replace(/\r/g, '');
   if (!/^WEBVTT/.test(text)) text = 'WEBVTT\n\n' + text.replace(/(\d{1,2}:\d\d:\d\d),(\d{3})/g, '$1.$2');
+  return text;
+}
+function fmtVttTime(sec) {
+  let ms = Math.max(0, Math.round(sec * 1000));
+  const h = Math.floor(ms / 3600000); ms -= h * 3600000;
+  const m = Math.floor(ms / 60000); ms -= m * 60000;
+  const s = Math.floor(ms / 1000); ms -= s * 1000;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
+}
+function shiftVtt(vtt, off) {
+  if (!off) return vtt;
+  return vtt.replace(/^.*-->.*$/gm, line => line.replace(/(?:(\d{1,2}):)?(\d{2}):(\d{2})\.(\d{3})/g,
+    (m, hh, mm, ss, ms) => fmtVttTime((+hh || 0) * 3600 + (+mm) * 60 + (+ss) + (+ms) / 1000 + off)));
+}
+function renderTrack() {
+  clearTracks();
+  if (!S.subText) return;
   const tr = document.createElement('track');
-  tr.kind = 'subtitles'; tr.label = 'Subtitles'; tr.default = true;
-  tr.src = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+  tr.kind = 'subtitles'; tr.label = S.subName || 'Subtitles'; tr.default = true;
+  tr.src = URL.createObjectURL(new Blob([shiftVtt(S.subText, S.subOffset)], { type: 'text/vtt' }));
   video.append(tr);
   setTimeout(() => { if (tr.track) tr.track.mode = 'showing'; }, 50);
+}
+function applySubText(vtt, name) { S.subText = vtt; S.subName = name; S.subOffset = 0; showOff(); renderTrack(); }
+function clearSubs() { S.subText = null; S.subName = null; S.subOffset = 0; S.subShared = false; showOff(); clearTracks(); }
+function fmtOff(o) { return (o > 0 ? '+' : '') + Number(o).toFixed(1) + 's'; }
+function showOff() { $('#subOffTxt').textContent = fmtOff(S.subOffset); }
+function setSubOffset(o, broadcast) {
+  S.subOffset = Math.round(o * 10) / 10; showOff(); renderTrack();
+  if (broadcast && S.subScope === 'both') send({ type: 'suboffset', o: S.subOffset });
+}
+// Fetch a file as bytes. In the Android app, subtitle sites go through the app (browsers block them otherwise).
+function fetchBinary(url) {
+  if (window.DWNative && DWNative.fetchBase64 && /^https:\/\/([\w-]+\.)*subdl\.com\//.test(url)) {
+    return new Promise((res, rej) => {
+      const id = 'f' + Math.random().toString(36).slice(2, 10);
+      (window.__dwCb = window.__dwCb || {})[id] = (b64, status) => {
+        delete window.__dwCb[id];
+        if (!b64) return rej(new Error('download failed (' + status + ')'));
+        const bin = atob(b64), u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        res(u.buffer);
+      };
+      DWNative.fetchBase64(url, id);
+    });
+  }
+  return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+}
+// Minimal .zip reader: returns the subtitle files inside.
+async function unzipSubs(buf) {
+  const dv = new DataView(buf); let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) return [{ name: 'subtitle.srt', data: buf }]; // not a zip: probably a plain .srt
+  const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen));
+    p += 46 + nlen + elen + clen;
+    if (!/\.(srt|vtt)$/i.test(name)) continue;
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    const raw = new Uint8Array(buf, start, csize);
+    let data;
+    if (method === 0) data = raw.slice().buffer;
+    else if (method === 8) data = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    else continue;
+    out.push({ name: name.split('/').pop(), data });
+  }
+  return out;
 }
 
 video.addEventListener('play', () => { if (P.isYT() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
@@ -816,6 +941,39 @@ video.addEventListener('playing', () => {
   $('#tapToPlay').classList.remove('show');
   if (S.localWaiting) { S.localWaiting = false; send({ type: 'ready', t: video.currentTime }); }
 });
+/* ---------- remember where you stopped ---------- */
+function savePos() {
+  if (!S.current || P.isYT() || !video.duration || !isFinite(video.duration)) return;
+  const all = store.get('pos', {}), t = video.currentTime, d = video.duration;
+  if (t > d - 90) delete all[S.current.id];
+  else if (t > 30) all[S.current.id] = { t: Math.floor(t), d: Math.floor(d), at: Date.now() };
+  else return;
+  const keys = Object.keys(all);
+  if (keys.length > 300) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300).forEach(k => delete all[k]);
+  store.set('pos', all);
+}
+setInterval(() => { if (!video.paused) savePos(); }, 5000);
+video.addEventListener('pause', savePos);
+video.addEventListener('ended', () => { if (!S.current || P.isYT()) return; const all = store.get('pos', {}); delete all[S.current.id]; store.set('pos', all); });
+function savedPos(id) { return (store.get('pos', {})[id] || {}).t || 0; }
+async function maybeResume(file) {
+  const t = savedPos(file.id);
+  if (!t) return;
+  await whenReady();
+  if (S.current !== file) return;
+  quietly(() => { video.currentTime = t; });
+  send({ type: 'seek', t, paused: true });
+  $('#resumeTxt').textContent = `⏱ Resuming where you stopped (${fmtTime(t)})`;
+  $('#resumeNote').classList.add('show');
+  clearTimeout(maybeResume.t); maybeResume.t = setTimeout(() => $('#resumeNote').classList.remove('show'), 10000);
+  sysMsg(`Resuming “${displayName(file)}” at ${fmtTime(t)}`);
+}
+$('#resumeOver').onclick = () => {
+  $('#resumeNote').classList.remove('show');
+  quietly(() => { video.currentTime = 0; });
+  markLocal(); send({ type: 'seek', t: 0, paused: video.paused });
+};
+
 // Drive streams can drop (long pause, network hiccup). Reconnect and continue from the same spot.
 S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
 video.addEventListener('timeupdate', () => { if (!P.isYT() && video.currentTime > 0) S.lastGood = video.currentTime; });
@@ -835,7 +993,7 @@ video.addEventListener('error', () => {
       if (S.current !== file || video.error) return;
       n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
       quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
-      if (file.sub) { clearTracks(); addSubtitles(file.sub).catch(() => {}); }
+      if (S.subText) renderTrack();
     }, 800 * S.recoverTries);
     return;
   }
@@ -1005,15 +1163,34 @@ $('#openBrowser').onclick = e => {
 $('#ytQ').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); });
 
 /* ---------- subtitles picker ---------- */
-function updateCc() { $('#ccBtn').classList.toggle('on', !!(S.current && S.current.sub)); }
+function updateCc() { $('#ccBtn').classList.toggle('on', !!S.subText); }
 $('#ccBtn').onclick = async () => {
   if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) {} }
   S.subPath = S.path.length ? S.path.slice() : [{ id: parseFolderId(cfg.folder), name: 'Library' }];
-  $('#subModal').hidden = false; renderSubs();
+  $('#subModal').hidden = false; showOff(); renderSubs();
+  if (S.current && $('#soTitle').dataset.for !== S.current.id) {
+    const g = guessFromName(S.current.name);
+    $('#soTitle').value = g.title; $('#soSeason').value = g.season || ''; $('#soEp').value = g.ep || '';
+    $('#soTitle').dataset.for = S.current.id;
+  }
 };
 $('#subClose').onclick = () => { $('#subModal').hidden = true; };
 $('#subModal').addEventListener('click', e => { if (e.target.id === 'subModal') $('#subModal').hidden = true; });
 $('#subOff').onclick = () => { $('#subModal').hidden = true; chooseSub(null, null, true); };
+$$('#subScope button').forEach(b => b.onclick = () => {
+  S.subScope = b.dataset.s;
+  $$('#subScope button').forEach(x => x.classList.toggle('on', x === b));
+});
+$$('.subtabs button').forEach(b => b.onclick = () => {
+  $$('.subtabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#subDrivePane').hidden = b.dataset.st !== 'drive';
+  $('#subOnlinePane').hidden = b.dataset.st !== 'online';
+});
+$$('.timing button').forEach(b => b.onclick = () => {
+  if (!S.subText) return toast('Turn on subtitles first');
+  const d = Number(b.dataset.o);
+  setSubOffset(d === 0 ? 0 : S.subOffset + d, true);
+});
 async function renderSubs() {
   const list = $('#subList'), crumbs = $('#subCrumbs');
   crumbs.innerHTML = '';
@@ -1036,21 +1213,95 @@ async function renderSubs() {
     list.append(el);
   });
   subs.forEach(f => {
-    const el = itemEl('💬', f.name, f.id === (S.current && S.current.sub) ? 'Showing now' : 'Subtitles');
-    if (f.id === (S.current && S.current.sub)) el.classList.add('playing');
+    const on = S.current && f.id === S.current.sub && S.subText;
+    const el = itemEl('💬', f.name, on ? 'Showing now' : 'Subtitles');
+    if (on) el.classList.add('playing');
     el.onclick = () => { $('#subModal').hidden = true; chooseSub(f.id, f.name, true); };
     list.append(el);
   });
   if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No .srt or .vtt files in this folder.</div>';
 }
+function scopeNote(shared) { return shared ? '' : ' (just for you)'; }
 async function chooseSub(id, name, broadcast) {
   if (!S.current || P.isYT()) return;
-  clearTracks();
   S.current.sub = id || null;
+  const share = broadcast && S.subScope === 'both';
+  if (share) send({ type: 'sub', id: id || null, name: name || '' });
+  if (broadcast) sysMsg((id ? `You chose subtitles “${name}”` : 'You turned subtitles off') + scopeNote(share));
+  S.subShared = share || !broadcast;
+  if (!id) { clearSubs(); updateCc(); return; }
+  try { applySubText(decodeSub(await fetchBinary(mediaUrl(id))), name); }
+  catch (e) { toast('Subtitles failed to load'); }
   updateCc();
-  if (broadcast) { send({ type: 'sub', id: id || null, name: name || '' }); sysMsg(id ? `You chose subtitles “${name}”` : 'You turned subtitles off'); }
-  if (id) { try { await addSubtitles(id); } catch (e) { toast('Subtitles failed to load'); } }
 }
+
+/* ---------- online subtitles (SubDL) ---------- */
+$('#soLang').value = store.get('soLang', 'AR');
+$('#soLang').onchange = () => store.set('soLang', $('#soLang').value);
+function cleanTitle(s) { return s.replace(/[._]+/g, ' ').replace(/\s+/g, ' ').replace(/[\s([-]+$/, '').trim(); }
+function guessFromName(n) {
+  const base = (n || '').replace(/\.[^.]+$/, '');
+  let m = base.match(/^(.*?)[\s._-]*[Ss](\d{1,2})[\s._-]*[Ee](\d{1,3})/) || base.match(/^(.*?)[\s._-]+(\d{1,2})x(\d{2,3})\b/);
+  if (m) return { title: cleanTitle(m[1]), season: +m[2], ep: +m[3] };
+  m = base.match(/^(.*?)[\s._([-]*((?:19|20)\d{2})(?!\d)/);
+  if (m && m[1].length > 1) return { title: cleanTitle(m[1]) };
+  return { title: cleanTitle(base.replace(/\b(2160p|1080p|720p|480p|x26[45]|h\.?26[45]|hevc|web[\s.-]?dl|webrip|bluray|brrip|hdtv)\b.*$/i, '')) };
+}
+async function subdlSearch() {
+  const list = $('#soList');
+  const title = $('#soTitle').value.trim(), season = parseInt($('#soSeason').value, 10), ep = parseInt($('#soEp').value, 10);
+  if (!title) return toast('Type the movie or show name');
+  if (!cfg.subdl) {
+    list.innerHTML = '<div class="empty">Online search needs a free SubDL API key.<br>The host adds it in Settings ⚙️ (get one at subdl.com → sign up → Panel → API).</div>';
+    return;
+  }
+  list.innerHTML = '<div class="empty">Searching…</div>';
+  const p = new URLSearchParams({ api_key: cfg.subdl, film_name: title, languages: $('#soLang').value, subs_per_page: '30' });
+  if (season) { p.set('type', 'tv'); p.set('season_number', season); if (ep) p.set('episode_number', ep); }
+  else p.set('type', 'movie');
+  let j;
+  try { j = JSON.parse(new TextDecoder().decode(await fetchBinary('https://api.subdl.com/api/v1/subtitles?' + p))); }
+  catch (e) {
+    list.innerHTML = ''; const d = document.createElement('div'); d.className = 'empty';
+    d.textContent = 'Search failed: ' + e.message + '. Check the SubDL key, or try a slightly different name.'; list.append(d); return;
+  }
+  const subs = (j && j.subtitles) || [];
+  if (!j.status || !subs.length) { list.innerHTML = '<div class="empty">No subtitles found. Try the English title, or check the season/episode.</div>'; return; }
+  list.innerHTML = '';
+  subs.forEach(sb => {
+    const url = sb.url || sb.download_link; if (!url) return;
+    const info = [sb.language || sb.lang, sb.season ? `S${sb.season}${sb.episode ? 'E' + sb.episode : ''}` : '', sb.author ? 'by ' + sb.author : ''].filter(Boolean).join(' · ');
+    const el = itemEl('🌐', sb.release_name || sb.name || 'Subtitle', info);
+    el.onclick = () => downloadOnlineSub(sb, url, ep);
+    list.append(el);
+  });
+}
+async function downloadOnlineSub(sb, url, ep) {
+  if (!S.current || P.isYT()) return toast('Play a Drive video first');
+  const full = /^https?:/.test(url) ? url : 'https://dl.subdl.com' + (url.startsWith('/') ? '' : '/') + url;
+  toast('Downloading subtitles…');
+  try {
+    const files = await unzipSubs(await fetchBinary(full));
+    if (!files.length) throw new Error('no .srt inside');
+    let pick = files[0];
+    if (files.length > 1 && ep) {
+      const re = new RegExp('(?:[Ee]|x)0*' + ep + '(?!\\d)');
+      pick = files.find(f => re.test(f.name)) || files[0];
+    }
+    const name = sb.release_name || pick.name;
+    S.current.sub = null;
+    applySubText(decodeSub(pick.data), name); updateCc();
+    const share = S.subScope === 'both';
+    S.subShared = share;
+    if (share) send({ type: 'subtext', name, text: S.subText });
+    sysMsg(`You added subtitles “${name}”` + scopeNote(share));
+    $('#subModal').hidden = true;
+  } catch (e) {
+    toast('Couldn\'t download these subtitles (' + e.message + '). Try another one.', 5000);
+  }
+}
+$('#soGo').onclick = subdlSearch;
+['#soTitle', '#soSeason', '#soEp'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') subdlSearch(); }));
 
 /* fullscreen */
 $('#fsBtn').onclick = async () => {
