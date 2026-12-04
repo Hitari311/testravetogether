@@ -20,7 +20,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Fix folder layout if uploaded inside a DriveWatch folder
         run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
       - uses: actions/configure-pages@v5
@@ -28,4 +28,4 @@ jobs:
         with:
           path: web
       - id: deployment
-        uses: actions/checkout@v5
+        uses: actions/deploy-pages@v4
