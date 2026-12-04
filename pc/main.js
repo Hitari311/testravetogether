@@ -10,8 +10,6 @@ const path = require('path');
 const REMOTE_URL = 'https://hitari311.github.io/testravetogether/';
 const LOCAL_FILE = path.join(__dirname, 'app', 'index.html');
 
-// Look like regular Chrome so Google's sign-in page accepts this app.
-app.userAgentFallback = app.userAgentFallback.replace(/\s?Electron\/\S+/, '').replace(/\s?drivewatch\/\S+/i, '');
 const isGoogleLogin = url => /^https:\/\/([\w-]+\.)*(google\.[a-z.]+|youtube\.com)\//i.test(url);
 
 // Let the partner's "play" start the video without a click on this side.

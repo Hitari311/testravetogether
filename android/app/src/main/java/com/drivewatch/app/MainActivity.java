@@ -75,8 +75,6 @@ public class MainActivity extends Activity {
         // The app is a local page that talks to Google Drive's API and the sync server.
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
-        // Look like the regular browser so Google's sign-in page accepts it.
-        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
         // Let the YouTube player use your YouTube sign-in (needed for Premium = no ads).
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
