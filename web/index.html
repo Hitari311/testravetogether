@@ -9,6 +9,7 @@
 <style>
 :root{--bg:#0e0d14;--panel:#17151f;--panel2:#221f2e;--line:#2d2939;--text:#eeedf4;--muted:#9c98ad;--accent:#ff5d8f;--accent2:#8b6cff;--ok:#3ddc97;--bad:#ff6b6b;--wait:#ffc857}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:var(--panel2);color:var(--text)}
 button:hover{filter:brightness(1.15)}
@@ -782,7 +783,7 @@ function addMsg(name, text, me, id) {
   const el = document.createElement('div'); el.className = 'msg';
   const body = document.createElement('span'); body.textContent = text; body.dir = 'auto';
   const rx = document.createElement('div'); rx.className = 'mreacts';
-  if (!me) { const who = document.createElement('span'); who.className = 'who'; who.textContent = name + ':'; el.append(who); }
+  const who = document.createElement('span'); who.className = 'who'; who.textContent = (me ? cfg.name : name) + ':'; el.append(who);
   el.append(body); col.append(el, rx); row.append(avEl(me ? 'me' : 'peer'), col);
   $('#msgs').append(row); $('#msgs').scrollTop = 1e9;
   el.addEventListener('contextmenu', e => { e.preventDefault(); openPicker(id, e.clientX, e.clientY); });
