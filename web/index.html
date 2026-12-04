@@ -179,6 +179,8 @@ body.watching #chatFx{opacity:.45}
 .chatbar{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);align-items:center}
 .chatbar input{border-radius:999px;padding:11px 16px;background:rgba(10,9,16,.75)}
 .chatbar #chatSend{width:44px;height:44px;border-radius:50%;padding:0;font-size:18px;flex:none;box-shadow:0 4px 16px rgba(255,93,143,.35)}
+#reactBar .last{position:relative}
+#reactBar .last::after{content:"";position:absolute;left:50%;bottom:-1px;width:16px;height:2px;margin-left:-8px;border-radius:2px;background:linear-gradient(90deg,#ff5d8f,#8b6cff)}
 #reactBar .more{font-size:18px;color:var(--muted);border:1px dashed rgba(255,255,255,.18);width:38px;height:38px;padding:0;border-radius:50%}
 #emojiBtn{font-size:20px;padding:4px 6px;flex:none;opacity:.85}
 #emojiBtn:hover{opacity:1;transform:scale(1.1)}
@@ -528,12 +530,13 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 function randomCute() { return { e: pick(CUTE), c: pick(PASTEL) }; }
 if (!cfg.cute) { cfg.cute = randomCute(); store.set('cfg', cfg); }
 /* ---------- emojis: personal favourites, sorted by how often you use them ---------- */
-const DEFAULT_EMOJI = ['❤️','😂','😮','😢','🔥','👏','🖕'];
+const DEFAULT_EMOJI = ['❤️','😂','😮','😢','🔥','👏'];
 const MORE_EMOJI = ['😍','🥰','😘','😭','🤣','😅','😱','😳','🙄','😴','🤔','🤯','😡','🤬','💀','👀','🙈','😈','🥺','😏','😎','🤤','🤢','🥶','🥵','😬','🫣','🫠','🤭','🤫','💔','💕','💖','😻','🫶','👍','👎','👌','🙏','💪','🤝','🖕','✨','🎉','💯','⭐','🍿','🎬','☕','🍕','🌹','🐐','🤡','👻','😹','🫡','😤','🥲','😇','🤗','🙃','😋','🤪','🥳'];
 function emojiUse() { return store.get('emojiUse', {}); }
-function topEmojis(n) {
+function lastPlus() { return store.get('lastPlus', null); }
+function topEmojis(n, exclude) {
   const u = emojiUse(), rank = e => { const i = DEFAULT_EMOJI.indexOf(e); return i < 0 ? 99 : i; };
-  return [...new Set([...DEFAULT_EMOJI, ...Object.keys(u)])]
+  return [...new Set([...DEFAULT_EMOJI, ...Object.keys(u)])].filter(e => e !== exclude)
     .sort((a, b) => ((u[b] || {}).n || 0) - ((u[a] || {}).n || 0) || rank(a) - rank(b) || ((u[b] || {}).at || 0) - ((u[a] || {}).at || 0))
     .slice(0, n);
 }
@@ -541,7 +544,7 @@ function countEmoji(e) {
   const u = emojiUse(); u[e] = { n: ((u[e] || {}).n || 0) + 1, at: Date.now() };
   const keys = Object.keys(u); if (keys.length > 80) keys.sort((a, b) => u[a].at - u[b].at).slice(0, keys.length - 80).forEach(k => delete u[k]);
   store.set('emojiUse', u);
-  clearTimeout(countEmoji.t); countEmoji.t = setTimeout(renderReactBars, 2500); // reorder after a pause, not under your finger
+  renderReactBars();
 }
 
 /* ---------- version ---------- */
@@ -1829,17 +1832,21 @@ function floatEmoji(e) {
   $('#floaters').append(el); setTimeout(() => el.remove(), 3100);
 }
 function sendReaction(e, btn) {
-  if (btn) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
   floatEmoji(e); send({ type: 'react', emoji: e }); countEmoji(e);
+  const nb = [...$('#reactBar').querySelectorAll('button')].find(b => b.textContent === e);
+  if (nb) { nb.classList.remove('pop'); void nb.offsetWidth; nb.classList.add('pop'); }
 }
 function renderReactBars() {
   const bar = $('#reactBar'); bar.innerHTML = '';
-  topEmojis(6).forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); bar.append(b); });
+  const last = lastPlus();
+  const mk = (e, extra) => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); if (extra) { b.className = 'last'; b.title = 'Last one you added with ＋'; } return b; };
+  topEmojis(6, last).forEach(e => bar.append(mk(e)));
+  if (last) bar.append(mk(last, true));
   const more = document.createElement('button'); more.className = 'more'; more.textContent = '＋'; more.title = 'More emojis';
   more.onclick = ev => { ev.stopPropagation(); openEmojiPop(more, 'react'); };
   bar.append(more);
   const fs = $('#fsReacts'); fs.innerHTML = '';
-  topEmojis(5).forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); fs.append(b); });
+  [...topEmojis(5, last), ...(last ? [last] : [])].forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); fs.append(b); });
 }
 let emojiMode = 'react';
 function openEmojiPop(anchor, mode) {
@@ -1860,7 +1867,7 @@ function openEmojiPop(anchor, mode) {
 }
 function closeEmojiPop() { $('#emojiPop').hidden = true; $('#emojiIn').value = ''; }
 function pickEmoji(e) {
-  if (emojiMode === 'react') { sendReaction(e); closeEmojiPop(); return; }
+  if (emojiMode === 'react') { store.set('lastPlus', e); sendReaction(e); closeEmojiPop(); return; }
   const inp = $('#chatIn'), s = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? s;
   inp.value = inp.value.slice(0, s) + e + inp.value.slice(en);
   inp.setSelectionRange(s + e.length, s + e.length);
