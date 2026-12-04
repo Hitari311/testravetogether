@@ -24,8 +24,8 @@ jobs:
       - name: Fix folder layout if uploaded inside a DriveWatch folder
         run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: web
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/checkout@v5
