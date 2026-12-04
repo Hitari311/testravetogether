@@ -148,6 +148,15 @@ video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 .chatbar{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);align-items:center}
 .chatbar input{border-radius:999px;padding:11px 16px;background:rgba(10,9,16,.75)}
 .chatbar #chatSend{width:44px;height:44px;border-radius:50%;padding:0;font-size:18px;flex:none;box-shadow:0 4px 16px rgba(255,93,143,.35)}
+#reactBar .more{font-size:18px;color:var(--muted);border:1px dashed rgba(255,255,255,.18);width:38px;height:38px;padding:0;border-radius:50%}
+#emojiBtn{font-size:20px;padding:4px 6px;flex:none;opacity:.85}
+#emojiBtn:hover{opacity:1;transform:scale(1.1)}
+#emojiPop{position:fixed;z-index:65;width:min(330px,94vw);background:rgba(30,27,42,.97);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 12px 40px rgba(0,0,0,.55);backdrop-filter:blur(12px)}
+#emojiPop input{padding:8px 12px;border-radius:999px;font-size:14px;margin-bottom:8px}
+#emojiGrid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;max-height:220px;overflow:auto}
+#emojiGrid button{background:transparent;font-size:22px;padding:4px 0;border-radius:8px}
+#emojiGrid button:hover{background:rgba(255,255,255,.08);transform:scale(1.15)}
+#emojiGrid .lbl{grid-column:1/-1;font-size:11px;color:var(--muted);padding:4px 2px 2px}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -322,7 +331,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div class="note" id="bufferNote">Waiting for your partner to buffer…</div>
       <div class="note" id="errNote"></div>
       <div id="fsBar">
-        <button data-r="❤️">❤️</button><button data-r="😂">😂</button><button data-r="😮">😮</button><button data-r="😢">😢</button><button data-r="🔥">🔥</button>
+        <span id="fsReacts" style="display:flex;gap:6px"></span>
         <button id="fsMic" title="Microphone">🔇</button>
         <input id="fsChat" placeholder="Message…" maxlength="300">
       </div>
@@ -357,12 +366,12 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div class="pane" id="pane-chat">
         <div id="msgs"></div>
         <div class="typing" id="typing"></div>
-        <div class="reacts">
-          <button data-r="❤️">❤️</button><button data-r="😂">😂</button><button data-r="😮">😮</button><button data-r="😢">😢</button><button data-r="🔥">🔥</button><button data-r="👏">👏</button>
+        <div class="reacts" id="reactBar">
         </div>
         <div id="replyBar"><span id="replyTxt"></span><button class="icon" id="replyX" title="Cancel reply">✕</button></div>
         <div class="chatbar">
           <input id="chatIn" placeholder="Say something…" maxlength="300">
+          <button class="icon" id="emojiBtn" title="Add emoji to your message" type="button">😊</button>
           <button class="primary" id="chatSend" title="Send">➤</button>
         </div>
       </div>
@@ -401,6 +410,10 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   </div>
 </div>
 <div id="picker"></div>
+<div id="emojiPop" hidden>
+  <input id="emojiIn" placeholder="Type or paste any emoji, then Enter" autocomplete="off">
+  <div id="emojiGrid"></div>
+</div>
 <audio id="voiceOut" autoplay playsinline></audio>
 <div id="toast"></div>
 
@@ -424,7 +437,22 @@ const PASTEL = [['#ffd6e7','#ffa8cb'],['#d6e4ff','#a9c1ff'],['#d9f7e8','#9ee8c2'
 const pick = a => a[Math.floor(Math.random() * a.length)];
 function randomCute() { return { e: pick(CUTE), c: pick(PASTEL) }; }
 if (!cfg.cute) { cfg.cute = randomCute(); store.set('cfg', cfg); }
-const REACTS = ['❤️','😂','😮','😢','🔥','👍'];
+/* ---------- emojis: personal favourites, sorted by how often you use them ---------- */
+const DEFAULT_EMOJI = ['❤️','😂','😮','😢','🔥','👏','🖕'];
+const MORE_EMOJI = ['😍','🥰','😘','😭','🤣','😅','😱','😳','🙄','😴','🤔','🤯','😡','🤬','💀','👀','🙈','😈','🥺','😏','😎','🤤','🤢','🥶','🥵','😬','🫣','🫠','🤭','🤫','💔','💕','💖','😻','🫶','👍','👎','👌','🙏','💪','🤝','🖕','✨','🎉','💯','⭐','🍿','🎬','☕','🍕','🌹','🐐','🤡','👻','😹','🫡','😤','🥲','😇','🤗','🙃','😋','🤪','🥳'];
+function emojiUse() { return store.get('emojiUse', {}); }
+function topEmojis(n) {
+  const u = emojiUse(), rank = e => { const i = DEFAULT_EMOJI.indexOf(e); return i < 0 ? 99 : i; };
+  return [...new Set([...DEFAULT_EMOJI, ...Object.keys(u)])]
+    .sort((a, b) => ((u[b] || {}).n || 0) - ((u[a] || {}).n || 0) || rank(a) - rank(b) || ((u[b] || {}).at || 0) - ((u[a] || {}).at || 0))
+    .slice(0, n);
+}
+function countEmoji(e) {
+  const u = emojiUse(); u[e] = { n: ((u[e] || {}).n || 0) + 1, at: Date.now() };
+  const keys = Object.keys(u); if (keys.length > 80) keys.sort((a, b) => u[a].at - u[b].at).slice(0, keys.length - 80).forEach(k => delete u[k]);
+  store.set('emojiUse', u);
+  clearTimeout(countEmoji.t); countEmoji.t = setTimeout(renderReactBars, 2500); // reorder after a pause, not under your finger
+}
 
 /* ---------- version ---------- */
 const WEB_BUILD = '__WEB_BUILD__'; // filled in by GitHub when the site is published
@@ -1501,13 +1529,13 @@ function openPicker(id, x, y) {
   S.pickerFor = id; S.pickerAt = Date.now();
   const mine = (S.reacts[id] || {}).me;
   pk.innerHTML = '';
-  REACTS.forEach(e => {
+  topEmojis(6).forEach(e => {
     const b = document.createElement('button'); b.textContent = e; if (e === mine) b.className = 'sel';
     b.onclick = ev => {
       ev.stopPropagation();
       if (Date.now() - S.pickerAt < 350) return; // ignore the finger lifting after a long-press
       const val = e === mine ? null : e;
-      setReact(id, 'me', val); send({ type: 'mreact', id, emoji: val }); closePicker();
+      setReact(id, 'me', val); send({ type: 'mreact', id, emoji: val }); closePicker(); if (val) countEmoji(val);
     };
     pk.append(b);
   });
@@ -1568,7 +1596,8 @@ function jumpTo(id) {
 }
 function sendChat(input) {
   const t = input.value.trim(); if (!t) return;
-  const reply = S.replyTo; cancelReply();
+  const reply = S.replyTo; cancelReply(); closeEmojiPop();
+  emojisIn(t).slice(0, 5).forEach(countEmoji);
   input.value = ''; const id = addMsg(cfg.name, t, true, null, reply); send({ type: 'chat', id, name: cfg.name, text: t, reply });
 }
 $('#chatSend').onclick = () => sendChat($('#chatIn'));
@@ -1579,8 +1608,63 @@ function floatEmoji(e) {
   el.style.left = (8 + Math.random() * 78) + '%';
   $('#floaters').append(el); setTimeout(() => el.remove(), 3100);
 }
-$$('[data-r]').forEach(b => b.onclick = () => {
-  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); floatEmoji(b.dataset.r); send({ type: 'react', emoji: b.dataset.r }); });
+function sendReaction(e, btn) {
+  if (btn) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
+  floatEmoji(e); send({ type: 'react', emoji: e }); countEmoji(e);
+}
+function renderReactBars() {
+  const bar = $('#reactBar'); bar.innerHTML = '';
+  topEmojis(6).forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); bar.append(b); });
+  const more = document.createElement('button'); more.className = 'more'; more.textContent = '＋'; more.title = 'More emojis';
+  more.onclick = ev => { ev.stopPropagation(); openEmojiPop(more, 'react'); };
+  bar.append(more);
+  const fs = $('#fsReacts'); fs.innerHTML = '';
+  topEmojis(5).forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); fs.append(b); });
+}
+let emojiMode = 'react';
+function openEmojiPop(anchor, mode) {
+  emojiMode = mode;
+  const pop = $('#emojiPop'), grid = $('#emojiGrid');
+  grid.innerHTML = '';
+  const add = (label, list) => {
+    const l = document.createElement('div'); l.className = 'lbl'; l.textContent = label; grid.append(l);
+    list.forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = ev => { ev.stopPropagation(); pickEmoji(e); }; grid.append(b); });
+  };
+  add('Your most used', topEmojis(16));
+  add('More', MORE_EMOJI.filter(e => !topEmojis(16).includes(e)));
+  $('#emojiIn').placeholder = mode === 'react' ? 'Type or paste any emoji to react, then Enter' : 'Type or paste any emoji, then Enter';
+  pop.hidden = false;
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, hgt = pop.offsetHeight;
+  pop.style.left = Math.max(6, Math.min(r.right - w, innerWidth - w - 6)) + 'px';
+  pop.style.top = Math.max(6, r.top - hgt - 8) + 'px';
+}
+function closeEmojiPop() { $('#emojiPop').hidden = true; $('#emojiIn').value = ''; }
+function pickEmoji(e) {
+  if (emojiMode === 'react') { sendReaction(e); closeEmojiPop(); return; }
+  const inp = $('#chatIn'), s = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? s;
+  inp.value = inp.value.slice(0, s) + e + inp.value.slice(en);
+  inp.setSelectionRange(s + e.length, s + e.length);
+  countEmoji(e);
+  noteTyping();
+}
+function emojisIn(v) {
+  const parts = window.Intl && Intl.Segmenter ? [...new Intl.Segmenter().segment(v)].map(x => x.segment) : [...v];
+  return parts.filter(p => /\p{Extended_Pictographic}/u.test(p)).map(p => p === '❤' ? '❤️' : p);
+}
+function firstEmoji(v) {
+  const parts = window.Intl && Intl.Segmenter ? [...new Intl.Segmenter().segment(v.trim())].map(x => x.segment) : [...v.trim()];
+  return parts.find(p => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(p)) || null;
+}
+$('#emojiIn').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const em = firstEmoji($('#emojiIn').value);
+  if (!em) { toast('That isn\'t an emoji. Paste one from your emoji keyboard (Win + . on Windows)'); return; }
+  $('#emojiIn').value = ''; pickEmoji(em);
+});
+$('#emojiBtn').onclick = ev => { ev.stopPropagation(); const p = $('#emojiPop'); if (!p.hidden && emojiMode === 'insert') return closeEmojiPop(); openEmojiPop($('#emojiBtn'), 'insert'); };
+document.addEventListener('mousedown', e => { if (!$('#emojiPop').hidden && !$('#emojiPop').contains(e.target) && e.target.id !== 'emojiBtn') closeEmojiPop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#emojiPop').hidden) closeEmojiPop(); });
+renderReactBars();
 $$('.tabs button').forEach(b => b.onclick = () => {
   $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
