@@ -5679,7 +5679,7 @@ function loadEmojiDb() {
   if (EMO_DB) return Promise.resolve(EMO_DB);
   if (!EMO_DB_P) EMO_DB_P = fetch('https://cdn.jsdelivr.net/npm/emojibase-data@15.3.2/en/compact.json', { credentials: 'omit' })
     .then(r => r.json()).then(list => {
-      EMO_DB = list.filter(x => x && x.unicode && x.annotation && x.group !== 2).map(x => ({ e: x.unicode, n: x.annotation.toLowerCase(), t: (x.tags || []).join(' ').toLowerCase() + ' ' + (x.shortcodes || []).join(' ') }));
+      EMO_DB = list.filter(x => x && x.unicode && (x.label || x.annotation) && typeof x.group === 'number' && x.group !== 2).map(x => ({ e: x.unicode, n: String(x.label || x.annotation).toLowerCase(), t: (x.tags || []).join(' ').toLowerCase() + ' ' + (x.shortcodes || []).join(' ') }));
       return EMO_DB;
     }).catch(e => { EMO_DB_P = null; throw e; });
   return EMO_DB_P;
