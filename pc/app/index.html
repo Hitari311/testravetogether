@@ -3279,6 +3279,43 @@ async function ytChannelUploads(chIds, per) {
   }));
   return ids;
 }
+// Searches cost 100 quota units each, so keep their results for 6 hours on this device
+async function ytFind(q, n) {
+  const key = q + '|' + n, sc = store.get('ytSC', {});
+  if (sc[key] && Date.now() - sc[key].at < 6 * 3600e3) return sc[key].ids;
+  const p = { part: 'snippet', type: 'video', q, maxResults: String(n), regionCode: ytRegion(),
+    publishedAfter: new Date(Date.now() - 365 * 86400e3).toISOString() };
+  const j = await ytApi('search', p);
+  const ids = (j.items || []).map(it => it.id && it.id.videoId).filter(Boolean);
+  for (const k in sc) if (Date.now() - sc[k].at > 6 * 3600e3) delete sc[k];
+  sc[key] = { at: Date.now(), ids }; store.set('ytSC', sc);
+  return ids;
+}
+// The youtubers you watch, showing up on other channels (podcasts, collabs, interviews…)
+async function ytElsewhere(chans, skip, per = 4) {
+  const out = [];
+  await Promise.all(chans.map(async c => {
+    try {
+      const vids = await ytVideos(await ytFind('"' + decodeHtml(c.name) + '"', 12));
+      out.push(...vids.filter(v => v.snippet.channelId !== c.id && !skip.has(v.id)).slice(0, per));
+    } catch (e) {}
+  }));
+  return out;
+}
+// Topics you watch, from the tags on your recent videos, across any channel
+async function ytLikeThis(watched, chans, skip) {
+  const mine = new Set(chans.map(c => c.id)), names = chans.map(c => decodeHtml(c.name || '').toLowerCase());
+  const count = {};
+  watched.slice(0, 20).forEach(v => (v.snippet.tags || []).slice(0, 12).forEach(t => {
+    t = String(t).trim().toLowerCase();
+    if (t.length < 3 || t.length > 30 || names.some(n => n && (t.includes(n) || n.includes(t)))) return;
+    count[t] = (count[t] || 0) + 1;
+  }));
+  const top = Object.keys(count).filter(t => count[t] > 1).sort((a, b) => count[b] - count[a]).slice(0, 3);
+  if (!top.length) return [];
+  const vids = await ytVideos(await ytFind(top.join('|'), 20));
+  return vids.filter(v => !mine.has(v.snippet.channelId) && !skip.has(v.id));
+}
 const ytShuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 async function ytHome(force) {
   const list = $('#ytList'); if (!list) return;
@@ -3299,7 +3336,10 @@ async function ytHome(force) {
     if (YTF.chip.startsWith('ch:')) {
       const ids = await ytChannelUploads([YTF.chip.slice(3)], 24);
       const vids = await ytVideos(ids);
-      const s = ytSection('', vids); list.append(s || Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No videos found.' }));
+      const ch = YTF.chans.find(c => 'ch:' + c.id === YTF.chip);
+      const away = ch ? await ytElsewhere([Object.assign({}, ch, { n: 1 })], new Set(ids), 12).catch(() => []) : [];
+      const s = ytSection(away.length ? 'Latest' : '', vids); list.append(s || Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No videos found.' }));
+      const a = ytSection('Also on other channels', away); if (a) list.append(a);
       return;
     }
     if (YTF.chip === 'music' || YTF.chip === 'gaming' || YTF.chip === 'trend') {
@@ -3314,10 +3354,18 @@ async function ytHome(force) {
     const seen = new Set(hist.slice(0, 15).map(x => x.id));
     const fromCh = (await ytVideos(await ytChannelUploads(YTF.chans.slice(0, 6).map(c => c.id), 6)))
       .filter(v => !seen.has(v.id)).sort((a, b) => new Date(b.snippet.publishedAt) - new Date(a.snippet.publishedAt));
+    const skip = new Set([...seen, ...fromCh.map(v => v.id)]);
+    const [away, alike] = await Promise.all([
+      ytElsewhere(YTF.chans.slice(0, 3), skip).catch(() => []),
+      ytLikeThis(watched, YTF.chans, skip).catch(() => [])
+    ]);
+    away.forEach(v => skip.add(v.id));
     let trend = [];
     try { trend = (await ytApi('videos', { part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode: ytRegion(), maxResults: '12' })).items || []; } catch (e) {}
     const parts = [
       ytSection(fromCh.length ? 'From channels you watch' : '', fromCh.slice(0, 18)),
+      ytSection('Your youtubers, elsewhere', ytShuffle(away).slice(0, 12)),
+      ytSection('More like what you watch', alike.filter(v => !skip.has(v.id)).slice(0, 12)),
       ytSection('Trending', trend.filter(v => !seen.has(v.id))),
       ytSection('Watch again', hist.slice(0, 12).map(x => byId[x.id]).filter(Boolean))
     ].filter(Boolean);
