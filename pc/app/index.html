@@ -885,7 +885,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
       </div>
       <div class="pane" id="pane-wl">
-        <div class="ytbar"><input id="wlQ" placeholder="Search for a show to add"><button class="primary" id="wlGo">Search</button></div>
+        <div class="ytbar"><input id="wlQ" placeholder="Search movies and shows to add"><button class="primary" id="wlGo">Search</button></div>
         <div id="wlResults" style="padding:0 8px"></div>
         <div class="wl-head"><div class="seg" id="wlTabs"><button data-f="all" class="on">All</button><button data-f="want">To watch</button><button data-f="watching">Watching</button><button data-f="done">Finished</button></div>
           <button class="primary sm" id="wlRoll" title="Pick a show at random">🎲 Pick for us</button></div>
@@ -5264,7 +5264,7 @@ function wlSave(all, tell) { store.set('watchlist', all); if (tell !== false) se
 function cleanWl(x) {
   x = x || {}; const id = str(String(x.id || ''), 40); if (!/^[\w:-]{1,40}$/.test(id)) return null;
   return { id, name: str(x.name, 120) || 'Show', year: str(String(x.year || ''), 4), img: safeUrl(x.img) || '', genres: str(x.genres, 80),
-    rating: num(x.rating, 10), status: ['want', 'watching', 'done'].includes(x.status) ? x.status : 'want', by: str(x.by, 24),
+    rating: num(x.rating, 10), kind: x.kind === 'Movie' ? 'Movie' : x.kind === 'Series' ? 'Series' : '', status: ['want', 'watching', 'done'].includes(x.status) ? x.status : 'want', by: str(x.by, 24),
     added: num(x.added, 1e13), upd: num(x.upd, 1e13), removed: x.removed ? num(x.removed, 1e13) : 0 };
 }
 // both lists merge: the newest change to each show wins (removals included)
@@ -5291,36 +5291,53 @@ function wlSet(id, patch) { const all = wlAll(); if (!all[id]) return; Object.as
 (() => { const o = sendIdent; sendIdent = () => { o(); send({ type: 'wl', all: wlAll() }); }; })();
 (() => { const o = handle; handle = async d => { const r = await o(d); if (d && d.type === 'welcome' && S.welcomed) send({ type: 'wl', all: wlAll() }); return r; }; })();
 
+async function wlSearchSources(q) {
+  const shows = fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q), { credentials: 'omit' }).then(r => r.json()).then(j => (Array.isArray(j) ? j : []).slice(0, 10).map(({ show }) => show && cleanWl({
+    id: 'tvm:' + show.id, name: show.name, year: (show.premiered || '').slice(0, 4), img: show.image && (show.image.medium || show.image.original),
+    genres: (show.genres || []).slice(0, 3).join(', '), rating: show.rating && show.rating.average, kind: 'Series' })).filter(Boolean)).catch(() => []);
+  // films (and shows TVmaze doesn't know) come from Wikipedia
+  const wp = (gen, extra) => fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages|description&piprop=thumbnail&pithumbsize=300&pilicense=any&generator=' + gen + extra, { credentials: 'omit' })
+    .then(r => r.json()).then(j => Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0))).catch(() => []);
+  const [tv, p1, p2] = await Promise.all([shows, wp('prefixsearch', '&gpslimit=12&gpssearch=' + encodeURIComponent(q)), wp('search', '&gsrlimit=15&gsrsearch=' + encodeURIComponent(q))]);
+  const seen = new Set(), films = [];
+  [...p1, ...p2].forEach(pg => {
+    const d = pg.description || '';
+    if (seen.has(pg.pageid) || !/\b(film|movie|television series|tv series|miniseries|anime|web series|sitcom|drama series|animated series)\b/i.test(d) || /soundtrack|album|single|song|episode|character|novel|video game|list of/i.test(d + ' ' + pg.title)) return;
+    seen.add(pg.pageid);
+    const series = !/\bfilm\b|\bmovie\b/i.test(d);
+    const name = pg.title.replace(/\s*\((\d{4} )?(film|movie|tv series|television series|miniseries|american tv series|[^)]*series)\)\s*$/i, '');
+    const w = cleanWl({ id: 'wp:' + pg.pageid, name, year: ((d.match(/\b(19|20)\d{2}\b/) || [])[0]) || '', img: pg.thumbnail && pg.thumbnail.source, genres: d.slice(0, 80), rating: 0, kind: series ? 'Series' : 'Movie' });
+    if (w) films.push(w);
+  });
+  const tvNames = new Set(tv.map(x => x.name.toLowerCase()));
+  const out = [], wf = films.filter(f => !(f.kind === 'Series' && tvNames.has(f.name.toLowerCase())));
+  // whatever matches the typed name best goes first
+  const ql = q.toLowerCase(), rank = x => (x.name.toLowerCase() === ql ? 3 : x.name.toLowerCase().startsWith(ql) ? 2 : x.name.toLowerCase().includes(ql) ? 1 : 0);
+  for (let k = 0; k < Math.max(tv.length, wf.length); k++) { if (wf[k]) out.push(wf[k]); if (tv[k]) out.push(tv[k]); }
+  return out.map((x, k) => [x, rank(x) * 100 - k]).sort((a, b) => b[1] - a[1]).map(a => a[0]).slice(0, 16);
+}
 async function wlSearch() {
   const q = $('#wlQ').value.trim(), box = $('#wlResults');
   if (!q) { box.innerHTML = ''; return; }
-  box.innerHTML = '<div class="empty">Searching…</div>';
-  try {
-    const r = await fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q), { credentials: 'omit' });
-    const j = await r.json();
-    box.innerHTML = '';
-    const have = wlAll();
-    (Array.isArray(j) ? j : []).slice(0, 12).forEach(({ show }) => {
-      if (!show) return;
-      const s = cleanWl({ id: 'tvm:' + show.id, name: show.name, year: (show.premiered || '').slice(0, 4), img: show.image && (show.image.medium || show.image.original),
-        genres: (show.genres || []).slice(0, 3).join(', '), rating: show.rating && show.rating.average });
-      if (!s) return;
-      const on = have[s.id] && !have[s.id].removed;
-      box.append(el('div', { class: 'wl-res' },
-        el('div', { class: 'wl-poster sm', style: s.img ? `background-image:url("${s.img}")` : '' }, s.img ? null : '📺'),
-        el('div', { class: 'wl-mid' }, el('b', { text: s.name }), el('small', { text: [s.year, s.genres, s.rating ? '★ ' + s.rating : ''].filter(Boolean).join(' · ') })),
-        el('button', { class: on ? 'ghost sm' : 'primary sm', text: on ? '✓ On list' : '＋ Add', disabled: on || null, onclick: e => { wlAdd(s); e.target.textContent = '✓ On list'; e.target.disabled = true; e.target.className = 'ghost sm'; } })));
-    });
-    box.append(el('button', { class: 'ghost full', style: 'margin-top:6px', text: `＋ Add “${q}” as it is`, onclick: () => wlAdd({ id: 'own:' + randHex(6), name: q.slice(0, 120), year: '', img: '', genres: '', rating: 0 }) }));
-  } catch (e) {
-    box.innerHTML = '';
-    box.append(el('div', { class: 'empty', text: 'Show search isn\'t reachable right now.' }),
-      el('button', { class: 'ghost full', text: `＋ Add “${q}” anyway`, onclick: () => wlAdd({ id: 'own:' + randHex(6), name: q.slice(0, 120), year: '', img: '', genres: '', rating: 0 }) }));
-  }
+  const seq = (S.wlSeq = (S.wlSeq || 0) + 1);
+  if (!box.children.length) box.innerHTML = '<div class="empty">Searching…</div>';
+  const list = await wlSearchSources(q);
+  if (seq !== S.wlSeq) return;
+  box.innerHTML = '';
+  const have = wlAll();
+  if (!list.length) box.append(el('div', { class: 'empty', text: 'No movies or shows found.' }));
+  list.forEach(s => {
+    const on = have[s.id] && !have[s.id].removed;
+    box.append(el('div', { class: 'wl-res' },
+      el('div', { class: 'wl-poster sm', style: s.img ? `background-image:url("${s.img}")` : '' }, s.img ? null : (s.kind === 'Movie' ? '🎬' : '📺')),
+      el('div', { class: 'wl-mid' }, el('b', { text: s.name }), el('small', { text: [s.kind, s.year, s.kind === 'Series' && s.genres && !/\d{4}/.test(s.genres) ? s.genres : '', s.rating ? '★ ' + s.rating : ''].filter(Boolean).join(' · ') })),
+      el('button', { class: on ? 'ghost sm' : 'primary sm', text: on ? '✓ On list' : '＋ Add', disabled: on || null, onclick: e => { wlAdd(s); e.target.textContent = '✓ On list'; e.target.disabled = true; e.target.className = 'ghost sm'; } })));
+  });
+  box.append(el('button', { class: 'ghost full', style: 'margin-top:6px', text: `＋ Add “${q}” as it is`, onclick: () => wlAdd({ id: 'own:' + randHex(6), name: q.slice(0, 120), year: '', img: '', genres: '', rating: 0 }) }));
 }
 $('#wlGo').onclick = wlSearch;
 $('#wlQ').addEventListener('keydown', e => { if (e.key === 'Enter') wlSearch(); });
-$('#wlQ').addEventListener('input', () => { if (!$('#wlQ').value.trim()) $('#wlResults').innerHTML = ''; });
+$('#wlQ').addEventListener('input', () => { clearTimeout(S.wlT); if (!$('#wlQ').value.trim()) { S.wlSeq = (S.wlSeq || 0) + 1; $('#wlResults').innerHTML = ''; return; } if ($('#wlQ').value.trim().length >= 2) S.wlT = setTimeout(wlSearch, 320); });
 const WL_ST = { want: 'Want to watch', watching: 'Watching', done: 'Finished' };
 function renderWl() {
   const box = $('#wlList'); if (!box) return;
@@ -5328,7 +5345,7 @@ function renderWl() {
   $$('#wlTabs button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
   $('#wlCount').textContent = live.length ? `${live.length} on your list` : '';
   box.innerHTML = '';
-  if (!list.length) { box.append(el('div', { class: 'empty', text: live.length ? 'Nothing here.' : 'Search for a show above and add it. Your partner sees the same list.' })); return; }
+  if (!list.length) { box.append(el('div', { class: 'empty', text: live.length ? 'Nothing here.' : 'Search for a movie or show above and add it. Your partner sees the same list.' })); return; }
   list.forEach(x => {
     const card = el('div', { class: 'wl-card' },
       el('div', { class: 'wl-poster', style: x.img ? `background-image:url("${x.img}")` : '' }, x.img ? null : '📺', el('span', { class: 'wl-st ' + x.status, text: WL_ST[x.status] })),
