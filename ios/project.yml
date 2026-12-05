@@ -1,0 +1,25 @@
+name: DriveWatch
+options:
+  bundleIdPrefix: com.drivewatch
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  DriveWatch:
+    type: application
+    platform: iOS
+    sources:
+      - path: DriveWatch
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.drivewatch.app
+        INFOPLIST_FILE: DriveWatch/Info.plist
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""

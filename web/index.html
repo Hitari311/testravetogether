@@ -1024,7 +1024,7 @@ const WEB_BUILD = '__WEB_BUILD__'; // filled in by GitHub when the site is publi
 function versionText() {
   const q = new URLSearchParams(location.search);
   const app = q.get('app'), v = q.get('v');
-  const shell = app ? `App ${v || '?'} (${app === 'pc' ? 'Windows' : 'Android'})` : 'Browser version';
+  const shell = app ? `App ${v || '?'} (${app === 'pc' ? 'Windows' : app === 'ios' ? 'iPhone' : 'Android'})` : 'Browser version';
   const web = /^\d+$/.test(WEB_BUILD) ? `web build ${WEB_BUILD}` : 'web build dev';
   return `DriveWatch · ${shell} · ${web}`;
 }
@@ -1791,7 +1791,8 @@ function setSubOffset(o, broadcast) {
 }
 // Fetch a file as bytes. In the Android app, subtitle sites go through the app (browsers block them otherwise).
 function fetchBinary(url) {
-  if (window.DWNative && DWNative.fetchBase64 && /^https:\/\/([\w-]+\.)*subdl\.com\//.test(url)) {
+  const NB = window.DWNative || window.DWiOS;
+  if (NB && NB.fetchBase64 && /^https:\/\/([\w-]+\.)*subdl\.com\//.test(url)) {
     return new Promise((res, rej) => {
       const id = 'f' + Math.random().toString(36).slice(2, 10);
       (window.__dwCb = window.__dwCb || {})[id] = (b64, status) => {
@@ -1801,7 +1802,7 @@ function fetchBinary(url) {
         for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
         res(u.buffer);
       };
-      DWNative.fetchBase64(url, id);
+      NB.fetchBase64(url, id);
     });
   }
   return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
@@ -4836,17 +4837,18 @@ setInterval(() => {
 if (store.get('musicMode', false)) setMusic(true);
 // phones: keep the app alive (and in sync) while it's in the background
 S.bg = store.get('bgPlay', true);
-$('#bgRow').hidden = !(window.DWNative && DWNative.bgPlay);
+const BGN = (window.DWNative && DWNative.bgPlay) ? DWNative : (window.DWiOS && DWiOS.bgPlay) ? DWiOS : null;
+$('#bgRow').hidden = !BGN;
 $('#fBg').checked = S.bg;
 $('#fBg').onchange = () => { S.bg = $('#fBg').checked; store.set('bgPlay', S.bg); };
 setInterval(() => {
-  if (!(window.DWNative && DWNative.bgPlay)) return;
+  if (!BGN) return;
   const want = (S.music || S.bg) && !!S.current && $('#room').classList.contains('active');
   const title = want ? (S.music ? '🎵 ' : '') + displayName(S.current) : '';
   const key = want + '|' + title;
   if (key === S.bgKey) return;
   S.bgKey = key;
-  try { DWNative.bgPlay(want, title); } catch (e) {}
+  try { BGN.bgPlay(want, title); } catch (e) {}
 }, 2000);
 // if the phone pauses playback when the app goes to the background, carry on
 (() => { const o = handle; handle = async d => { if (d && (d.type === 'pause' || d.type === 'stop' || d.type === 'buffering')) S.remPauseAt = Date.now(); return o(d); }; })();

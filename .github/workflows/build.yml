@@ -7,6 +7,7 @@ on:
     paths:
       - 'android/**'
       - 'pc/**'
+      - 'ios/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -64,8 +65,49 @@ jobs:
             pc/dist/DriveWatch-Setup.exe.blockmap
             pc/dist/latest.yml
 
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Copy the shared app and the icon into the iOS project
+        run: |
+          cp web/index.html ios/DriveWatch/index.html
+          mkdir -p ios/DriveWatch/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 pc/icon.png --out ios/DriveWatch/Assets.xcassets/AppIcon.appiconset/icon.png
+          # iOS app icons can't have see-through parts: put it on the app's dark background
+          python3 - <<'PY'
+          import json
+          json.dump({"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}},
+                    open("ios/DriveWatch/Assets.xcassets/AppIcon.appiconset/Contents.json","w"))
+          json.dump({"info":{"author":"xcode","version":1}}, open("ios/DriveWatch/Assets.xcassets/Contents.json","w"))
+          PY
+          sips -s format jpeg ios/DriveWatch/Assets.xcassets/AppIcon.appiconset/icon.png --out /tmp/icon.jpg >/dev/null
+          sips -s format png /tmp/icon.jpg --out ios/DriveWatch/Assets.xcassets/AppIcon.appiconset/icon.png >/dev/null
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          sed -i '' 's/CURRENT_PROJECT_VERSION: "1"/CURRENT_PROJECT_VERSION: "${{ github.run_number }}"/' project.yml
+          xcodegen generate
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project DriveWatch.xcodeproj -scheme DriveWatch -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -n 40
+          test -d build/Build/Products/Release-iphoneos/DriveWatch.app
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/DriveWatch.app Payload/
+          zip -qry DriveWatch.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveWatch-iOS
+          path: DriveWatch.ipa
+
   release:
-    needs: [android, windows]
+    needs: [android, windows, ios]
+    if: ${{ always() && needs.android.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5
@@ -88,3 +130,4 @@ jobs:
             out/DriveWatch-Setup.exe.blockmap
             out/latest.yml
             out/version.json
+            out/DriveWatch.ipa
