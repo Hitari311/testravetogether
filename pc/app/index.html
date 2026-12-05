@@ -5987,7 +5987,9 @@ function replayChat() {
     const marker = el('div', { class: 'sys', text: '🕘 Earlier messages' });
     $('#msgs').insertBefore(marker, first);
     const frag = [];
+    const done = new Set();
     l.forEach(m => {
+      if (m.id && done.has(m.id)) return; done.add(m.id);
       const id = addMsg(m.name, m.text, m.me, m.id, m.reply);
       const row = msgRow(id);
       if (row) {
