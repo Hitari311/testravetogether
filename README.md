@@ -1,6 +1,6 @@
 # DriveWatch
 
-A watch-together app for two people, similar to Rave. It only plays videos from **your Google Drive folder**. When one of you plays, pauses, seeks or picks a movie, it happens on both screens. It also has chat and floating emoji reactions.
+A watch-together app for two people, similar to Rave. It plays videos from **your Google Drive folder** and **YouTube** — on YouTube it pulls the raw video files out of YouTube and plays them in the app's own player, so there are no ads and no interruptions. When one of you plays, pauses, seeks or picks a movie, it happens on both screens. It also has chat and floating emoji reactions.
 
 - **Android app:** `DriveWatch.apk`
 - **PC app (Windows):** `DriveWatch.exe` (portable, no install needed)
@@ -38,7 +38,8 @@ The repo has a GitHub Actions workflow that builds both apps for free:
 
 <details><summary>Building on your own computer instead</summary>
 
-- PC: install Node.js, then run `cd pc && npm install && npm start` (or `npm run dist` to make the .exe).
+- PC: install Node.js 22, then `cd pc && npm install && npm run dist`. The installer is written to `pc/dist/DriveWatch-Setup.exe`. `npm start` runs it without building.
+- The built app loads the published site first so it can self-update. To make it show **your own** copy instead, either set `REMOTE_URL` in `pc/main.js` to your GitHub Pages address, or start it with `DriveWatch.exe --local` (also `DW_LOCAL=1`).
 - Android: open the `android` folder in Android Studio and click Run.
 - If you change `web/index.html`, copy it to `pc/app/` and `android/app/src/main/assets/`. The GitHub build does this for you.
 </details>
@@ -55,11 +56,33 @@ The repo has a GitHub Actions workflow that builds both apps for free:
 
 Then either of you can pick a movie, play, pause or seek, and the other screen follows. If one person's connection stalls, the other pauses until it catches up.
 
+## 4. YouTube (ad-free)
+
+The **YouTube** tab searches YouTube or takes a pasted link. Instead of embedding YouTube's player, the app asks YouTube for the actual video and audio files (the same way NewPipe and yt-dlp do) and plays them itself. That means no pre-rolls, no mid-rolls, no “up next” screen.
+
+- **Quality:** the picker in the player bar is per person, so each of you can pick what your connection handles. Default is *Auto*, which starts at 720p and steps down by itself if the stream keeps stalling.
+- **Fallback:** if a video can't be pulled (age-restricted, live, members-only, or YouTube is blocking), the app quietly switches to YouTube's own player for that video, with a note. Those videos may show ads.
+- **Browser version:** a normal browser tab can't talk to YouTube directly, so the page goes through public mirrors. They cap out around 360p and can be slow. For full quality in a browser, deploy your own helper (below); the Android and Windows apps always get the full quality.
+- Everything else still syncs: whoever picks, plays or seeks, the other follows, and your partner's stream is pulled separately for their own connection.
+
+### Optional: your own stream helper (free, ~5 minutes)
+
+Only needed if you watch in a browser tab and want better than 360p pictures.
+
+1. Make a free account at https://dash.cloudflare.com → **Workers & Pages → Create → Worker**.
+2. Replace the starter code with `worker/worker.js` from this repo, then **Deploy**.
+3. Copy the worker address and paste it in DriveWatch **Settings → YouTube stream helper** as `https://your-name.workers.dev/?url=`.
+4. Repeat step 3 on her device if she watches in a browser too (the apps have their own direct path and ignore it).
+
+The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is exposed.
+
 ## Tips
 
 - **Best format:** MP4 with H.264 video and AAC audio plays on every device. MKV files often work too. Files using **H.265/HEVC** video or **AC3/DTS** audio may not play, mainly on PC; convert them with HandBrake (preset “Fast 1080p30”).
 - **Online subtitles:** get a free SubDL API key (subdl.com → sign up → Panel → API) and paste it in Settings. Then tap **CC** → **Search online**.
 - **Subtitles:** put an `.srt` or `.vtt` file next to the video with the **same name**, for example `Movie.mp4` and `Movie.srt`. They load automatically for both of you, and Arabic `.srt` files in the old Windows encoding are handled.
 - **Fullscreen:** use the ⛶ button. Reactions and incoming chat still show on top of the video.
+- **YouTube subtitles:** YouTube's own captions aren't part of the raw stream, but you can add subtitles with **CC → Search online** (SubDL) or a Drive subtitle file, same as for a movie.
+- **YouTube stutters?** Leave quality on **Auto** — it drops a step by itself when the line keeps stalling — and prefer the Android/Windows apps over a browser tab, which is stuck on a public mirror. The sound recovers on its own after a dropout (fresh link, same spot); if it keeps happening the connection is the limit.
 - **Can't connect?** The apps connect directly to each other. This works on most Wi-Fi networks, but some mobile-data networks block direct connections. If joining keeps retrying, try Wi-Fi on both sides.
 - Keep the host's app open while watching. If the host closes it, she reconnects automatically when the host starts the room again.

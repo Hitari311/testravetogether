@@ -223,8 +223,6 @@ body.watching #chatFx{opacity:.45}
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .presets button{padding:6px 10px;font-size:12.5px;border-radius:999px}
 #joinAsk{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:80;width:min(380px,94vw);background:rgba(30,27,42,.98);border:1px solid var(--accent);border-radius:16px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6)}
-#ytCcBtn{font-size:12.5px!important;font-weight:800;letter-spacing:.5px;border:1.5px solid rgba(255,255,255,.7)!important;padding:4px 6px!important;margin:0 4px}
-#ytCcBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -401,14 +399,14 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
     <label>YouTube default quality <span style="opacity:.7">(you can change it while watching)</span></label>
     <select id="fYtq">
-      <option value="auto">Automatic (up to 1080p)</option>
+      <option value="auto">Automatic (up to 720p)</option>
       <option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option>
       <option value="480">480p</option><option value="360">360p</option><option value="240">240p</option>
       <option value="best">Best available</option>
     </select>
     <label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
     <input id="fYtProxy" placeholder="https://your-proxy.example/?url=" autocomplete="off">
-    <p class="hint">In the apps YouTube plays ad-free from the raw stream. In a normal browser that needs a helper address; the weekly published site normally works without one.</p>
+    <p class="hint">In the apps YouTube plays ad-free from the raw stream at full quality. A normal browser is limited by mirrors (about 360p); a helper address fixes that and is worth setting up (see the README).</p>
     <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
     <div class="row" style="margin-top:18px">
       <button class="primary full" id="saveSetup">Save</button>
@@ -482,7 +480,6 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <span class="txt" id="timeTxt">0:00 / 0:00</span>
           <span class="sp"></span>
           <select id="qSel" title="Quality" hidden></select>
-          <button id="ytCcBtn" title="YouTube captions" hidden>CC</button>
           <button id="ccBtn" title="Subtitles" hidden>CC</button>
           <select id="rateSel" title="Playback speed">
             <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
@@ -669,6 +666,7 @@ const S = {
   lastTypingSent: 0, typingT: null,
   rate: 1, ytExpect: null, ytExpectAt: 0, ytWasPlaying: false, ytLastT: 0, ytLastAt: 0, ytLastPlaying: false,
   ytMode: null, ytInfo: null, ytReady: false, ytSeq: 0, ytRecover: 0, ytAttaching: false,
+  ytStalls: [], ytAutoCap: null, ytAudioTries: 0, ytAudioStuck: 0,
   subPath: [], msgs: {}, replyTo: null,
   subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false,
   authToken: null, authExp: 0
@@ -1081,7 +1079,7 @@ async function handle(d) {
       if (!P.ok()) break;
       if (d.rate && d.rate !== S.rate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
       if (Date.now() - S.lastLocal < 2500 || S.remoteBuffering || S.localWaiting) break;
-      if (d.paused !== P.paused() || Math.abs(P.time() - d.t) > 2) applyState(d.t, d.paused);
+      if (d.paused !== P.paused() || Math.abs(P.time() - d.t) > 3) applyState(d.t, d.paused);
       break;
     case 'buffering':
       S.remoteBuffering = true;
@@ -1274,6 +1272,7 @@ async function loadFile(file, broadcast) {
   file.kind = file.kind || 'drive';
   S.current = file;
   S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false; S.ytRecover = 0;
+  S.ytStalls = []; S.ytAutoCap = null; S.ytAudioTries = 0;
   S.remoteBuffering = S.resumeAfterBuffer = S.localWaiting = false;
   $('#bufferNote').classList.remove('show'); $('#errNote').classList.remove('show'); $('#tapToPlay').classList.remove('show');
   $('#emptyPlayer').hidden = true;
@@ -1412,7 +1411,11 @@ async function unzipSubs(buf) {
 video.addEventListener('play', () => { if (P.embed() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
 video.addEventListener('pause', () => { if (P.embed() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: video.currentTime }); });
 video.addEventListener('seeked', () => { if (P.embed() || quiet()) return; markLocal(); send({ type: 'seek', t: video.currentTime, paused: video.paused }); });
-video.addEventListener('waiting', () => { if (P.embed() || video.paused || S.localWaiting) return; S.localWaiting = true; send({ type: 'buffering', t: video.currentTime }); });
+video.addEventListener('waiting', () => {
+  if (P.isYT()) ytStall();
+  if (P.embed() || video.paused || S.localWaiting) return;
+  S.localWaiting = true; send({ type: 'buffering', t: video.currentTime });
+});
 video.addEventListener('playing', () => {
   $('#tapToPlay').classList.remove('show');
   if (S.localWaiting) { S.localWaiting = false; send({ type: 'ready', t: video.currentTime }); }
@@ -1480,33 +1483,38 @@ function driveErrorText(p) {
   if (p.status === 403 || p.status === 404) return `Drive won't share this file. Check it's inside the shared folder and the folder is “Anyone with the link”. ${why}`;
   return `Google Drive returned an error: ${p.message || p.status}. ${why}`;
 }
+// Fetch a fresh link and pick up where we were.
+function ytReconnect(file) {
+  if (S.current !== file) return;
+  const t = S.lastGood, resume = S.wantPlay || !video.paused;
+  S.ignoreUntil = Date.now() + 10000;
+  ytCache.delete(file.id);
+  const n = $('#bufferNote'); n.textContent = 'Reconnecting to YouTube…'; n.classList.add('show');
+  return new Promise(done => setTimeout(done, 800 * Math.max(1, S.ytRecover))).then(async () => {
+    if (S.current !== file) return;
+    const t = Math.max(S.lastGood || 0, video.currentTime || 0);
+    S.ytReady = false;
+    try {
+      const info = await ytResolve(file.id);
+      if (S.current !== file) return;
+      S.ytInfo = info; ytQualityUi();
+      await ytAttach(false);
+      n.classList.remove('show');
+      if (t) quietly(() => { video.currentTime = t; if (ytHasAudio()) ytAudio.currentTime = t; });
+      S.ytAudioStuck = 0;
+      if (resume) ytTryPlay();
+      syncAudio(true);
+      markLocal(); send({ type: 'seek', t: t || video.currentTime, paused: !resume });
+    } catch (e) { await ytFallback(file, e.message); }
+  });
+}
 video.addEventListener('error', async () => {
   if (!S.current || !video.error || !video.getAttribute('src')) return;
   const file = S.current, code = video.error.code, detail = (video.error.message || '').slice(0, 120);
   // YouTube: the link expired or the server refused, so fetch a fresh one.
   if (P.isYT() && !P.embed()) {
     if (S.ytAttaching) return;
-    if (S.ytRecover < 2) {
-      S.ytRecover++;
-      const t = S.lastGood, resume = S.wantPlay || !video.paused;
-      ytCache.delete(file.id);
-      const n = $('#bufferNote'); n.textContent = 'Reconnecting to YouTube…'; n.classList.add('show');
-      setTimeout(async () => {
-        if (S.current !== file) return;
-        S.ytReady = false;
-        try {
-          const info = await ytResolve(file.id);
-          if (S.current !== file) return;
-          S.ytInfo = info; ytQualityUi();
-          quietly(() => {});
-          await ytAttach(false);
-          n.classList.remove('show');
-          if (t) { quietly(() => { video.currentTime = t; if (ytHasAudio()) ytAudio.currentTime = t; }); }
-          if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show'));
-        } catch (e) { await ytFallback(file, e.message); }
-      }, 700 * S.ytRecover);
-      return;
-    }
+    if (S.ytRecover < 2) { S.ytRecover++; ytReconnect(file); return; }
     return ytFallback(file, 'the stream kept failing');
   }
   if (P.isYT()) return;
@@ -1557,13 +1565,11 @@ $('#qSel').onchange = async () => {
   cfg.ytq = $('#qSel').value; store.set('cfg', cfg);
   if (!S.ytInfo || !P.isYT() || P.embed()) return;
   const file = S.current, playing = !video.paused;
+  S.ytStalls = []; S.ytAudioTries = 0;
   toast('Switching quality…', 2000);
-  S.ignoreUntil = Date.now() + 8000;
   try {
-    await ytAttach(true);
+    await ytReattach();
     S.ytRecover = 0;
-    if (playing) await video.play().catch(() => {});
-    markLocal(); send({ type: 'seek', t: video.currentTime, paused: !playing });
   } catch (e) { toast('Couldn\'t switch quality'); }
 };
 // speed changed from the video's own ⋮ menu
@@ -1749,7 +1755,7 @@ async function ytResolve(id) {
 }
 // Candidate video/audio pairs, best first, for the wanted quality.
 function ytPairs(info, want) {
-  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? 1080 : Number(want) || 1080;
+  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? (S.ytAutoCap || 720) : Number(want) || 720;
   const below = info.video.filter(f => f.h && f.h <= cap);
   const pool = (below.length ? below : info.video).slice().sort((a, b) => (b.h - a.h) || (ytCodec(b.mime) - ytCodec(a.mime)) || (b.br - a.br));
   const audio = (container) => info.audio.slice().sort((a, b) => {
@@ -1769,19 +1775,71 @@ function ytPairs(info, want) {
   const seen = new Set();
   return out.filter(p => { const k = p.video.slice(0, 240); if (seen.has(k)) return false; seen.add(k); return true; });
 }
-function ytAudioKick() {
+// Keep the sound on the video's timeline without micro-seeking (each seek
+// throws away the audio buffer, which is what made the sound stutter).
+// Small drift is corrected by nudging the audio rate instead.
+let ytNudge = 1;
+function syncAudio(hard) {
   if (!ytHasAudio() || P.embed()) return;
   if (video.paused) { if (!ytAudio.paused) ytAudio.pause(); return; }
-  if (Math.abs(video.currentTime - ytAudio.currentTime) > 0.3) ytAudio.currentTime = video.currentTime;
-  if (ytAudio.playbackRate !== video.playbackRate) ytAudio.playbackRate = video.playbackRate;
-  if (ytAudio.paused) ytAudio.play().catch(() => {});
+  if (video.readyState < 2) return;
+  const d = video.currentTime - ytAudio.currentTime;
+  if (hard || Math.abs(d) > 1.2) {
+    if (ytAudio.readyState >= 1) ytAudio.currentTime = video.currentTime;
+    ytNudge = 1;
+  } else if (Math.abs(d) > 0.15) ytNudge = d > 0 ? 1.08 : 0.92;
+  else ytNudge = 1;
+  const want = Math.max(0.25, Math.min(4, (video.playbackRate || 1) * ytNudge));
+  if (Math.abs(ytAudio.playbackRate - want) > 0.01) ytAudio.playbackRate = want;
+  if (ytAudio.paused && !ytAudio.error) ytAudio.play().catch(() => {});
 }
-['play', 'playing', 'pause', 'seeked', 'timeupdate', 'ratechange', 'ended'].forEach(ev => video.addEventListener(ev, ytAudioKick));
+['play', 'playing', 'seeked', 'ended'].forEach(ev => video.addEventListener(ev, () => syncAudio(true)));
+video.addEventListener('ratechange', () => syncAudio());
+video.addEventListener('timeupdate', () => syncAudio());
 video.addEventListener('waiting', () => { if (ytHasAudio()) ytAudio.pause(); });
-ytAudio.addEventListener('timeupdate', () => {
-  if (video.paused || !ytHasAudio()) return;
-  if (Math.abs(video.currentTime - ytAudio.currentTime) > 0.3) ytAudio.currentTime = video.currentTime;
-});
+// If the audio file itself fails, fetch fresh links. Without this the video
+// keeps playing but goes silent.
+function ytAudioFail() {
+  if (!S.current || !P.isYT() || P.embed() || S.ytAttaching || !ytHasAudio()) return;
+  S.ytAudioStuck = 0;
+  if (S.ytRecover < 2) { S.ytRecover++; ytReconnect(S.current); }
+}
+ytAudio.addEventListener('error', () => setTimeout(ytAudioFail, 400));
+// Watchdog: the audio element sometimes pauses or stalls on its own and never
+// comes back; two silent seconds means we get fresh links. While it is healthy,
+// keep it nudged into step with the video.
+setInterval(() => {
+  if (!S.current || !ytHasAudio() || P.embed() || video.paused || S.ytAttaching) return;
+  if (video.readyState < 2) return;
+  if (ytAudio.readyState === 0 || ytAudio.error) {
+    if (++S.ytAudioStuck >= 2) ytAudioFail();
+    return;
+  }
+  S.ytAudioStuck = 0;
+  syncAudio();
+}, 1000);
+// play() can reject while the element is still seeking after a reload; retry
+// briefly before bothering the user with the "tap to play" button.
+function ytTryPlay(tries) {
+  video.play().catch(() => {
+    if ((tries || 0) < 3) setTimeout(() => ytTryPlay((tries || 0) + 1), 500);
+    else $('#tapToPlay').classList.add('show');
+  });
+}
+// Slow connection: drop a step automatically instead of letting it stutter.
+const YT_STEPS = [1080, 720, 480, 360, 240];
+function ytStall() {
+  if (!P.isYT() || P.embed() || S.ytAttaching || video.currentTime < 2) return;
+  const now = Date.now();
+  S.ytStalls = (S.ytStalls || []).filter(t => now - t < 45000);
+  S.ytStalls.push(now);
+  if (S.ytStalls.length < 3 || cfg.ytq !== 'auto') return;
+  const cur = S.ytAutoCap || 720, next = YT_STEPS[YT_STEPS.indexOf(cur) + 1];
+  if (!next) return;
+  S.ytAutoCap = next; S.ytStalls = [];
+  toast(`Connection is struggling — dropping to ${next}p`, 4000);
+  ytReattach().catch(() => {});
+}
 function ytQualityUi() {
   const sel = $('#qSel');
   if (!P.isYT() || P.embed() || !S.ytInfo) { sel.hidden = true; sel.innerHTML = ''; return; }
@@ -1824,9 +1882,21 @@ async function ytAttach(keepPlace) {
     if (lastErr) throw lastErr;
     if (pos > 0.2) { video.currentTime = pos; if (ytHasAudio()) ytAudio.currentTime = pos; }
     applyVolume();
+    ytNudge = 1; S.ytAudioTries = 0; S.ytAudioStuck = 0;
+    ytAudio.playbackRate = video.playbackRate || 1;
     S.ytReady = true;
-    if (playing) video.play().catch(() => $('#tapToPlay').classList.add('show'));
+    if (playing) ytTryPlay();
   } finally { S.ytAttaching = false; }
+}
+// Re-attach the current stream (quality change, auto-downgrade) without the
+// pause/play churn reaching the partner.
+async function ytReattach() {
+  const playing = !video.paused;
+  S.ignoreUntil = Date.now() + 8000;
+  await ytAttach(true);
+  if (playing) ytTryPlay();
+  syncAudio(true);
+  markLocal(); send({ type: 'seek', t: video.currentTime, paused: !playing });
 }
 async function ytFallback(file, why) {
   if (S.current !== file) return;
@@ -2675,44 +2745,6 @@ $('#gSignIn').onclick = async () => {
 };
 $('#gSignOut').onclick = async () => { try { await DWDesktop.signOut(); } catch (e) {} setAuthToken(null); toast('Signed out'); };
 if (window.DWDesktop) { refreshAuth(); setInterval(refreshAuth, 30 * 60 * 1000); }
-
-/* ---------- captions in YouTube's own player (on/off, just for you) ---------- */
-function ytCapsWanted() { return store.get('ytCaptions', false); }
-function applyYtCaptions() {
-  if (!P.embed() || !P.ok()) return;
-  try {
-    if (ytCapsWanted()) P.yt.loadModule('captions');
-    else { P.yt.setOption('captions', 'track', {}); P.yt.unloadModule('captions'); }
-  } catch (e) {}
-}
-function syncYtCcBtn() {
-  const b = $('#ytCcBtn'), on = ytCapsWanted();
-  b.hidden = !P.embed(); b.classList.toggle('on', on);
-  b.title = on ? 'Turn off YouTube captions' : 'Turn on YouTube captions';
-}
-$('#ytCcBtn').onclick = () => { store.set('ytCaptions', !ytCapsWanted()); applyYtCaptions(); syncYtCcBtn(); toast(ytCapsWanted() ? 'YouTube captions on' : 'YouTube captions off'); };
-setInterval(syncYtCcBtn, 500);
-// YouTube switches captions back on with each new video, so apply your choice once each video starts
-S.ytCapsFor = null;
-setInterval(() => {
-  if (!P.embed() || !P.ok()) return;
-  const id = S.current && S.current.id;
-  if (P.yt.getPlayerState() === 1 && S.ytCapsFor !== id) { S.ytCapsFor = id; applyYtCaptions(); }
-}, 700);
-
-/* ---------- hidden shortcut: press F3 five times quickly to force YouTube's own player ---------- */
-S.f3 = [];
-document.addEventListener('keydown', e => {
-  if (e.key !== 'F3') return;
-  e.preventDefault(); // F3 would otherwise open the browser's "find" bar
-  const now = Date.now();
-  S.f3 = S.f3.filter(t => now - t < 2500); S.f3.push(now);
-  if (S.f3.length < 5) return;
-  S.f3 = [];
-  if (!S.current || !P.isYT()) return toast('Play a YouTube video first');
-  if (P.embed()) return toast('Already using YouTube\'s player');
-  ytFallback(S.current, 'forced with F3');
-});
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
