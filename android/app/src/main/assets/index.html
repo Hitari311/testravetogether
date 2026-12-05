@@ -460,6 +460,8 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 .main:fullscreen #fsIcons{display:flex}
 #fsIcons button{width:40px;height:40px;padding:0;border-radius:10px;background:rgba(40,37,52,.88);font-size:17px;border:1px solid rgba(255,255,255,.06)}
 #fsIcons button.on{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.main:fullscreen #stage.locked #ctl,.main:fullscreen #stage.locked #fsBar{opacity:0!important;pointer-events:none!important}
+.main:fullscreen #stage.locked{cursor:default}
 #stage.ui #fsBar{opacity:1}
 #fsBar input{max-width:280px;background:rgba(10,9,16,.85);padding:7px 10px}
 #fsBar button{background:rgba(20,18,28,.75);font-size:20px;padding:4px 8px}
@@ -691,6 +693,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <div id="fsIcons">
       <button id="fsChatBtn" title="Hide chat">⇥</button>
       <button id="fsMicBtn" title="Microphone">🔇</button>
+      <button id="fsLockBtn" title="Lock the player bar so moving the mouse doesn't bring it up (L)">🔓</button>
     </div>
     <div class="side">
       <div class="tabs">
@@ -2918,6 +2921,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') { e.preventDefault(); userSeek(P.time() - 5); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); userSeek(P.time() + 5); }
   else if (e.key === 'f') $('#fsBtn').click();
+  else if (e.key === 'l' && document.fullscreenElement) $('#fsLockBtn').click();
   else if (e.key === 'm') $('#muteBtn').click();
   else return;
   wake();
@@ -2974,6 +2978,14 @@ document.addEventListener('fullscreenchange', () => {
   const st = $('#stage'); st.classList.add('ui'); clearTimeout(S.uiT);
   S.uiT = setTimeout(() => { if (document.activeElement !== $('#fsChat')) st.classList.remove('ui'); }, 3000);
 }, { passive: true }));
+
+// lock the player bar in fullscreen, so you can move to the chat without it popping up
+function setBarLock(on) {
+  S.barLock = on; $('#stage').classList.toggle('locked', on);
+  const b = $('#fsLockBtn'); b.classList.toggle('on', on); b.textContent = on ? '🔒' : '🔓';
+  b.title = on ? 'Player bar locked: tap to unlock (L)' : 'Lock the player bar so moving the mouse doesn\'t bring it up (L)';
+}
+$('#fsLockBtn').onclick = () => { setBarLock(!S.barLock); toast(S.barLock ? '🔒 Player bar locked. Space still plays/pauses. Tap 🔒 or press L to unlock' : '🔓 Player bar unlocked', 3500); };
 
 /* ---------- microphone ---------- */
 async function toggleMic() {
