@@ -5775,8 +5775,11 @@ function deleteMsg(id) {
   const guard = fn => ev => { ev.stopPropagation(); if (Date.now() - S.pickerAt < 350) return; fn(); };
   const plus = el('button', { class: 'more', title: 'Any emoji', text: '＋', onclick: guard(() => { S.mreactFor = id; closePicker(); openEmojiPop(row.querySelector('.msg'), 'mreact'); }) });
   const reply = pk.querySelector('.reply'); if (reply) reply.before(plus); else pk.append(plus);
+  const img = row.querySelector('img.chat-img');
+  if (!img && S.msgs[id] && S.msgs[id].text) pk.append(el('button', { class: 'reply', text: '📋 Copy', onclick: guard(() => { closePicker(); copyTxt(S.msgs[id].text, 'Message copied'); }) }));
+  if (img) pk.append(el('button', { class: 'reply', text: '💾 Save', onclick: guard(() => { closePicker(); const a = el('a', { href: img.src, download: 'DriveWatch-picture.jpg' }); document.body.append(a); a.click(); a.remove(); }) }));
   if (row.classList.contains('me')) {
-    if (!row.querySelector('img.chat-img')) pk.append(el('button', { class: 'reply', text: '✏️ Edit', onclick: guard(() => { closePicker(); startEdit(id); }) }));
+    if (!img) pk.append(el('button', { class: 'reply', text: '✏️ Edit', onclick: guard(() => { closePicker(); startEdit(id); }) }));
     pk.append(el('button', { class: 'reply del', text: '🗑 Delete', onclick: guard(() => { closePicker(); deleteMsg(id); }) }));
   }
   const w = pk.offsetWidth, hh = pk.offsetHeight;
