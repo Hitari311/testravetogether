@@ -3,6 +3,13 @@ package com.drivewatch.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -29,6 +36,7 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -42,7 +50,8 @@ public class MainActivity extends Activity {
     private static final String LOCAL_URL = "file:///android_asset/index.html";
     // New app versions are published here by GitHub Actions.
     private static final String UPDATE_INFO = "https://github.com/Hitari311/testravetogether/releases/latest/download/version.json";
-    private static final String UPDATE_APK = "https://github.com/Hitari311/testravetogether/releases/latest/download/DriveWatch.apk";
+    private static final String UPDATE_BASE = "https://github.com/Hitari311/testravetogether/releases/latest/download/";
+    private long updateDownloadId = -1;
     private boolean usingFallback = false;
     private boolean signingIn = false;
 
@@ -234,22 +243,62 @@ public class MainActivity extends Activity {
                     String line;
                     while ((line = r.readLine()) != null) sb.append(line);
                 }
-                int latest = new JSONObject(sb.toString()).getInt("version");
+                JSONObject info = new JSONObject(sb.toString());
+                int latest = info.getInt("version");
+                final String apkUrl = UPDATE_BASE + info.optString("apk", "DriveWatch.apk");
                 int current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
                 if (latest <= current) return;
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Update available")
-                            .setMessage("A new version of DriveWatch is ready. Tap Update to download it, then open the download to install.")
-                            .setPositiveButton("Update", (d, w) -> {
-                                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(UPDATE_APK))); } catch (Exception ignored) { }
-                            })
+                            .setMessage("A new version of DriveWatch (1.0." + latest + ") is ready. Tap Update, then Install.")
+                            .setPositiveButton("Update", (d, w) -> downloadAndInstall(apkUrl, latest))
                             .setNegativeButton("Later", null)
                             .show();
                 });
             } catch (Exception ignored) { }
         }).start();
+    }
+
+    // Download the update into the app's own folder (not your Downloads) and open the installer.
+    private void downloadAndInstall(final String url, int version) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow DriveWatch to install updates, then tap Update again", Toast.LENGTH_LONG).show();
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
+            return;
+        }
+        try {
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir != null) { File[] old = dir.listFiles(); if (old != null) for (File f : old) f.delete(); }
+            final DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url))
+                    .setTitle("DriveWatch update")
+                    .setDescription("Version 1.0." + version)
+                    .setMimeType("application/vnd.android.package-archive")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                    .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "DriveWatch-update.apk");
+            updateDownloadId = dm.enqueue(r);
+            Toast.makeText(this, "Downloading update…", Toast.LENGTH_SHORT).show();
+            BroadcastReceiver done = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent i) {
+                    if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != updateDownloadId) return;
+                    try { unregisterReceiver(this); } catch (Exception ignored) { }
+                    Uri apk = dm.getUriForDownloadedFile(updateDownloadId);
+                    if (apk == null) { openInBrowser(Uri.parse(url)); return; }
+                    Intent install = new Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(apk, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { startActivity(install); } catch (Exception e) { openInBrowser(Uri.parse(url)); }
+                }
+            };
+            IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(done, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(done, filter);
+        } catch (Exception e) {
+            openInBrowser(Uri.parse(url));
+        }
     }
 
     // If the online version can't be reached, use the copy built into the app.
