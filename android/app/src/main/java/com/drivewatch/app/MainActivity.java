@@ -33,6 +33,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -40,6 +41,7 @@ import java.io.File;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -203,6 +205,52 @@ public class MainActivity extends Activity {
                                 byte[] buf = new byte[16384];
                                 int n;
                                 while ((n = in.read(buf)) > 0 && bo.size() < 20_000_000) bo.write(buf, 0, n);
+                                b64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) { }
+                final String js = "window.__dwCb&&window.__dwCb['" + id + "']&&window.__dwCb['" + id + "']("
+                        + (b64 == null ? "null" : "'" + b64 + "'") + "," + code + ")";
+                web.post(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
+        // YouTube stream lookups need POST + custom headers, which the web page can't
+        // send cross-origin. Only youtube.com is allowed.
+        @JavascriptInterface
+        public void httpPost(final String url, final String body, final String headersJson, final String callbackId) {
+            final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
+            new Thread(() -> {
+                String b64 = null;
+                int code = 0;
+                try {
+                    Uri u = Uri.parse(url);
+                    String host = u.getHost() == null ? "" : u.getHost();
+                    if ("https".equals(u.getScheme()) && (host.equals("youtube.com") || host.endsWith(".youtube.com"))) {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setInstanceFollowRedirects(true);
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(25000);
+                        c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                        try {
+                            JSONArray arr = new JSONArray(headersJson == null ? "[]" : headersJson);
+                            for (int i = 0; i < arr.length(); i++) {
+                                JSONArray pair = arr.getJSONArray(i);
+                                String key = pair.getString(0), value = pair.getString(1);
+                                if (!key.equalsIgnoreCase("Content-Type")) c.setRequestProperty(key, value);
+                            }
+                        } catch (Exception ignored) { }
+                        try (OutputStream os = c.getOutputStream()) { os.write(body.getBytes("UTF-8")); }
+                        code = c.getResponseCode();
+                        if (code == 200) {
+                            try (InputStream in = c.getInputStream()) {
+                                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                byte[] buf = new byte[16384];
+                                int n;
+                                while ((n = in.read(buf)) > 0 && bo.size() < 8_000_000) bo.write(buf, 0, n);
                                 b64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
                             }
                         }
