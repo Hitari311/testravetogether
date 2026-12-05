@@ -6009,7 +6009,7 @@ function replayChat() {
 /* "Seen" under your last message once your partner has the chat open */
 S.seenPending = null;
 function markSeenSoon() {
-  if (!S.seenPending || !partnerHere() || document.hidden || !chatOnScreen() || !document.hasFocus()) return;
+  if (!S.seenPending || !partnerHere() || document.hidden || !chatOnScreen()) return;
   send({ type: 'seen', id: S.seenPending }); S.seenPending = null;
 }
 (() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
