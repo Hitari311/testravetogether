@@ -5706,6 +5706,30 @@ async function emojiSearch() {
 }
 $('#emojiIn').addEventListener('input', () => { clearTimeout(S.emoQT); S.emoQT = setTimeout(emojiSearch, 120); });
 (() => { const o = openEmojiPop; openEmojiPop = (anchor, mode) => { S.emoAnchor = anchor; S.emoSearching = false; o(anchor, mode); loadEmojiDb().catch(() => {}); if (matchMedia('(hover: hover)').matches) setTimeout(() => { try { $('#emojiIn').focus(); } catch (e) {} }, 0); }; })();
+
+/* Windows app: a small pop-up for new messages while DriveWatch isn't in front, and a red count on the taskbar icon */
+S.unreadWin = 0;
+function drawBadge(n) {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e5243b'; g.beginPath(); g.arc(16, 16, 15, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+  g.fillStyle = '#fff'; g.font = `bold ${n > 9 ? 15 : 19}px "Segoe UI", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(n > 99 ? '99+' : String(n), 16, 17);
+  return c.toDataURL('image/png');
+}
+function winNotify(title, text, avatar) {
+  if (!(window.DWDesktop && DWDesktop.notify) || document.hasFocus()) return;
+  S.unreadWin++;
+  try { DWDesktop.notify(title, text, avatar || ''); DWDesktop.badge(S.unreadWin, drawBadge(S.unreadWin)); } catch (e) {}
+}
+window.addEventListener('focus', () => { if (S.unreadWin && window.DWDesktop && DWDesktop.badge) { S.unreadWin = 0; try { DWDesktop.badge(0, ''); } catch (e) {} } });
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
+  const r = o(name, text, me, id, reply);
+  if (!me) winNotify(name || 'Message', text, (S.peerProfile && S.peerProfile.avatar) || '');
+  return r;
+}; })();
+(() => { const o = notify; notify = (card, text, onClick) => { o(card, text, onClick); winNotify((card && card.name) || 'DriveWatch', text, (card && card.avatar) || ''); }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
