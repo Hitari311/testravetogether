@@ -2700,6 +2700,20 @@ setInterval(() => {
   if (P.yt.getPlayerState() === 1 && S.ytCapsFor !== id) { S.ytCapsFor = id; applyYtCaptions(); }
 }, 700);
 
+/* ---------- hidden shortcut: press F3 five times quickly to force YouTube's own player ---------- */
+S.f3 = [];
+document.addEventListener('keydown', e => {
+  if (e.key !== 'F3') return;
+  e.preventDefault(); // F3 would otherwise open the browser's "find" bar
+  const now = Date.now();
+  S.f3 = S.f3.filter(t => now - t < 2500); S.f3.push(now);
+  if (S.f3.length < 5) return;
+  S.f3 = [];
+  if (!S.current || !P.isYT()) return toast('Play a YouTube video first');
+  if (P.embed()) return toast('Already using YouTube\'s player');
+  ytFallback(S.current, 'forced with F3');
+});
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
