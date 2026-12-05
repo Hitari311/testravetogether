@@ -5849,6 +5849,8 @@ window.addEventListener('focus', () => { if (S.unreadWin && window.DWDesktop && 
 (() => { const o = notify; notify = (card, text, onClick) => { o(card, text, onClick); winNotify((card && card.name) || 'DriveWatch', text, (card && card.avatar) || ''); }; })();
 // phones: keep the screen on only while something is playing
 setInterval(() => {
+  // Windows: YouTube's own player doesn't fire the video events that keep the PC awake, so do it here
+  if (window.DWDesktop && DWDesktop.playing) { let e = false; try { e = !!S.current && P.embed() && P.ok() && !P.paused(); } catch (x) {} if (e !== S.awakePc) { const was = S.awakePc; S.awakePc = e; if (e || was) try { DWDesktop.playing(e); } catch (x) {} } }
   const nb = (window.DWNative && DWNative.keepAwake) ? DWNative : (window.DWiOS && DWiOS.keepAwake) ? DWiOS : null;
   if (!nb) return;
   let on = false; try { on = !!S.current && P.ok() && !P.paused() && !S.music; } catch (e) {}
