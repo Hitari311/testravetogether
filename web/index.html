@@ -5849,10 +5849,11 @@ window.addEventListener('focus', () => { if (S.unreadWin && window.DWDesktop && 
 (() => { const o = notify; notify = (card, text, onClick) => { o(card, text, onClick); winNotify((card && card.name) || 'DriveWatch', text, (card && card.avatar) || ''); }; })();
 // phones: keep the screen on only while something is playing
 setInterval(() => {
-  if (!(window.DWNative && DWNative.keepAwake)) return;
+  const nb = (window.DWNative && DWNative.keepAwake) ? DWNative : (window.DWiOS && DWiOS.keepAwake) ? DWiOS : null;
+  if (!nb) return;
   let on = false; try { on = !!S.current && P.ok() && !P.paused() && !S.music; } catch (e) {}
   if (on === S.awake) return; S.awake = on;
-  try { DWNative.keepAwake(on); } catch (e) {}
+  try { nb.keepAwake(on); } catch (e) {}
 }, 2000);
 // phones: the moving chat background stops while a video plays (it's behind the video anyway)
 document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);

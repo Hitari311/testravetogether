@@ -48,7 +48,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         window.DWiOS = {
           bgPlay: function (on, title) { window.webkit.messageHandlers.dw.postMessage({ op: 'bgPlay', on: !!on, title: String(title || '') }); },
           fetchBase64: function (url, id) { window.webkit.messageHandlers.dw.postMessage({ op: 'fetchBase64', url: String(url), id: String(id) }); },
-          keepMediaRoute: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'route', on: !!on }); }
+          keepMediaRoute: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'route', on: !!on }); },
+          keepAwake: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'awake', on: !!on }); }
         };
         """
         ucc.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -130,6 +131,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let title = String((d["title"] as? String ?? "").prefix(120))
             try? AVAudioSession.sharedInstance().setActive(on, options: on ? [] : [.notifyOthersOnDeactivation])
             MPNowPlayingInfoCenter.default().nowPlayingInfo = on ? [MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: "DriveWatch"] : nil
+        case "awake":
+            UIApplication.shared.isIdleTimerDisabled = d["on"] as? Bool ?? false
         case "route":
             routeTimer?.invalidate(); routeTimer = nil
             if d["on"] as? Bool ?? false {
