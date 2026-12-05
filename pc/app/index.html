@@ -329,6 +329,24 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 #subList{max-height:52vh;overflow:auto;padding:4px 0}
 .ytbar{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
 .ytbar button{padding:8px 12px}
+.ytchips{display:flex;gap:6px;align-items:center;padding:8px 8px 4px}
+.ythome{flex:none;width:34px;height:30px;border-radius:9px;padding:0;font-size:16px}
+#ytChips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1}
+#ytChips::-webkit-scrollbar{display:none}
+#ytChips button{flex:none;padding:6px 12px;border-radius:9px;font-size:12.5px;font-weight:600;background:var(--panel2);color:var(--text);border:0;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+#ytChips button.on{background:#fff;color:#111}
+.ytsec h4{margin:10px 6px 8px;font-size:13px;color:var(--muted);font-weight:700;letter-spacing:.02em}
+.ytgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 10px;padding:0 4px 8px}
+.ytc{cursor:pointer;border-radius:12px;padding:4px;transition:background .15s}
+.ytc:hover{background:var(--panel2)}
+.ytc.playing{outline:2px solid var(--accent)}
+.ytc-th{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000}
+.ytc-th img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
+.ytc:hover .ytc-th img{transform:scale(1.04)}
+.ytc-d{position:absolute;right:5px;bottom:5px;background:rgba(0,0,0,.82);color:#fff;font-size:11px;font-weight:700;padding:1px 5px;border-radius:5px}
+.ytc-d.live{background:#e11}
+.ytc-t{margin-top:6px;font-size:12.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ytc-m{margin-top:3px;font-size:11.5px;color:var(--muted);white-space:pre-line;line-height:1.35}
 .quote{display:block;font-size:12.5px;color:var(--muted);border-inline-start:3px solid var(--accent);padding:2px 8px;margin:0 0 4px;border-radius:4px;background:rgba(255,255,255,.05);cursor:pointer;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mrow.me .quote{margin-inline-start:auto}
 .quote b{color:var(--text)}
@@ -530,6 +548,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <input id="ytQ" placeholder="Search YouTube or paste a link">
           <button class="primary" id="ytGo">Search</button>
         </div>
+        <div class="ytchips"><button class="ythome" id="ytHome" title="Home">⌂</button><div id="ytChips"></div></div>
         <div class="hint" id="browserHint" style="padding:6px 12px;margin:0;border-bottom:1px solid var(--line)">
           Plays straight from YouTube, with no ads or interruptions. If a video can't be fetched, the app falls back to YouTube's own player. <a href="#" id="openBrowser" style="color:var(--accent)">Open in your browser</a>
         </div>
@@ -3106,6 +3125,161 @@ $$('#timeScope button').forEach(b => b.onclick = () => {
   toast(S.timeScope === 'me' ? 'Timing changes now apply just for you' : 'Timing changes now apply for both of you');
 });
 syncTimeScope();
+
+/* ---------- YouTube home feed: picks based on what you watch ---------- */
+const YTF = { cache: {}, chip: 'all', chans: [] };
+function ytRemember(f) {
+  if (!f || f.kind !== 'yt' || !/^[\w-]{11}$/.test(f.id)) return;
+  const h = store.get('ytHist', []).filter(x => x.id !== f.id);
+  const old = store.get('ytHist', []).find(x => x.id === f.id);
+  h.unshift({ id: f.id, t: Date.now(), n: (old ? old.n : 0) + 1 });
+  store.set('ytHist', h.slice(0, 200));
+}
+(() => { const o = loadFile; loadFile = (f, b) => { try { ytRemember(f); $$('.ytc').forEach(el => el.classList.toggle('playing', !!f && el.dataset.id === f.id)); } catch (e) {} return o(f, b); }; })();
+async function ytApi(path, params) {
+  const key = path + '?' + new URLSearchParams(params);
+  const c = YTF.cache[key]; if (c && Date.now() - c.at < 15 * 60e3) return c.j;
+  const r = await fetch('https://www.googleapis.com/youtube/v3/' + key + '&key=' + encodeURIComponent(cfg.apiKey));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+  YTF.cache[key] = { at: Date.now(), j }; return j;
+}
+async function ytVideos(ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const j = await ytApi('videos', { part: 'snippet,contentDetails,statistics', id: ids.slice(i, i + 50).join(',') });
+    out.push(...(j.items || []));
+  }
+  return out;
+}
+function ytRegion() {
+  const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '');
+  if (/Cairo/.test(tz)) return 'EG';
+  const m = (navigator.language || '').match(/-([A-Z]{2})$/i);
+  return m ? m[1].toUpperCase() : 'US';
+}
+function ytDur(iso) {
+  const m = String(iso || '').match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); if (!m) return '';
+  const h = (+m[1] || 0) * 24 + (+m[2] || 0), mi = +m[3] || 0, s = +m[4] || 0;
+  if (!h && !mi && !s) return 'LIVE';
+  return (h ? h + ':' + String(mi).padStart(2, '0') : mi) + ':' + String(s).padStart(2, '0');
+}
+function ytViews(n) {
+  n = +n || 0; if (!n) return '';
+  return (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : n).toString().replace('.0', '') + ' views';
+}
+function ytAgo(d) {
+  const s = (Date.now() - new Date(d)) / 1000; if (!(s > 0)) return '';
+  const u = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+  for (const [k, w] of u) if (s >= k) { const v = Math.floor(s / k); return v + ' ' + w + (v > 1 ? 's' : '') + ' ago'; }
+  return 'just now';
+}
+function ytCard(v) {
+  const sn = v.snippet || {}, id = v.id, title = decodeHtml(sn.title || 'YouTube video');
+  const el = document.createElement('div'); el.className = 'ytc'; el.dataset.id = id;
+  if (S.current && S.current.id === id) el.classList.add('playing');
+  const th = document.createElement('div'); th.className = 'ytc-th';
+  const img = document.createElement('img'); img.loading = 'lazy'; img.alt = '';
+  img.src = ((sn.thumbnails || {}).medium || (sn.thumbnails || {}).high || {}).url || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+  th.append(img);
+  const d = ytDur(v.contentDetails && v.contentDetails.duration);
+  if (d) { const b = document.createElement('span'); b.className = 'ytc-d' + (d === 'LIVE' ? ' live' : ''); b.textContent = d; th.append(b); }
+  const t = document.createElement('div'); t.className = 'ytc-t'; t.textContent = title; t.dir = 'auto';
+  const m = document.createElement('div'); m.className = 'ytc-m'; m.dir = 'auto';
+  m.textContent = [decodeHtml(sn.channelTitle || ''), [ytViews(v.statistics && v.statistics.viewCount), ytAgo(sn.publishedAt)].filter(Boolean).join(' • ')].filter(Boolean).join('\n');
+  el.append(th, t, m);
+  el.onclick = () => loadFile({ kind: 'yt', id, name: title }, true);
+  return el;
+}
+function ytSection(title, vids) {
+  if (!vids.length) return null;
+  const s = document.createElement('div'); s.className = 'ytsec';
+  if (title) { const h = document.createElement('h4'); h.textContent = title; s.append(h); }
+  const g = document.createElement('div'); g.className = 'ytgrid';
+  vids.forEach(v => g.append(ytCard(v))); s.append(g); return s;
+}
+async function ytChannelUploads(chIds, per) {
+  if (!chIds.length) return [];
+  const j = await ytApi('channels', { part: 'contentDetails', id: chIds.join(',') });
+  const lists = (j.items || []).map(c => c.contentDetails && c.contentDetails.relatedPlaylists && c.contentDetails.relatedPlaylists.uploads).filter(Boolean);
+  const ids = [];
+  await Promise.all(lists.map(async pl => {
+    try { const p = await ytApi('playlistItems', { part: 'contentDetails', playlistId: pl, maxResults: String(per) });
+      (p.items || []).forEach(it => it.contentDetails && ids.push(it.contentDetails.videoId)); } catch (e) {}
+  }));
+  return ids;
+}
+const ytShuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+async function ytHome(force) {
+  const list = $('#ytList'); if (!list) return;
+  if (force) YTF.cache = {};
+  if (!cfg.apiKey) { list.innerHTML = '<div class="empty">Recommendations need the host\'s API key (it arrives when you join a room).<br>You can still paste a YouTube link.</div>'; $('#ytChips').innerHTML = ''; return; }
+  list.innerHTML = '<div class="empty">Loading your picks…</div>';
+  try {
+    const hist = store.get('ytHist', []);
+    const watched = hist.length ? await ytVideos(hist.slice(0, 50).map(x => x.id)) : [];
+    const byId = Object.fromEntries(watched.map(v => [v.id, v]));
+    // which channels you watch most (more recent and more repeated counts more)
+    const score = {}, names = {};
+    hist.slice(0, 50).forEach((x, i) => { const v = byId[x.id]; if (!v) return; const c = v.snippet.channelId;
+      names[c] = v.snippet.channelTitle; score[c] = (score[c] || 0) + x.n * (1 + (50 - i) / 25); });
+    YTF.chans = Object.keys(score).sort((a, b) => score[b] - score[a]).slice(0, 8).map(id => ({ id, name: names[id] }));
+    ytChips();
+    list.innerHTML = '';
+    if (YTF.chip.startsWith('ch:')) {
+      const ids = await ytChannelUploads([YTF.chip.slice(3)], 24);
+      const vids = await ytVideos(ids);
+      const s = ytSection('', vids); list.append(s || Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No videos found.' }));
+      return;
+    }
+    if (YTF.chip === 'music' || YTF.chip === 'gaming' || YTF.chip === 'trend') {
+      const p = { part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode: ytRegion(), maxResults: '24' };
+      if (YTF.chip === 'music') p.videoCategoryId = '10';
+      if (YTF.chip === 'gaming') p.videoCategoryId = '20';
+      let j; try { j = await ytApi('videos', p); } catch (e) { delete p.regionCode; j = await ytApi('videos', p); }
+      list.append(ytSection('', j.items || []) || Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing here right now.' }));
+      return;
+    }
+    // All: fresh from your channels, then trending, then watch again
+    const seen = new Set(hist.slice(0, 15).map(x => x.id));
+    const fromCh = (await ytVideos(await ytChannelUploads(YTF.chans.slice(0, 6).map(c => c.id), 6)))
+      .filter(v => !seen.has(v.id)).sort((a, b) => new Date(b.snippet.publishedAt) - new Date(a.snippet.publishedAt));
+    let trend = [];
+    try { trend = (await ytApi('videos', { part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode: ytRegion(), maxResults: '12' })).items || []; } catch (e) {}
+    const parts = [
+      ytSection(fromCh.length ? 'From channels you watch' : '', fromCh.slice(0, 18)),
+      ytSection('Trending', trend.filter(v => !seen.has(v.id))),
+      ytSection('Watch again', hist.slice(0, 12).map(x => byId[x.id]).filter(Boolean))
+    ].filter(Boolean);
+    if (!hist.length) list.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:4px 8px">Watch a few videos together and this fills up with picks from the channels you two watch.</div>');
+    parts.forEach(p => list.append(p));
+    if (!parts.length) list.innerHTML = '<div class="empty">Search for anything on YouTube, or paste a YouTube link.</div>';
+  } catch (e) {
+    list.innerHTML = '';
+    const el = document.createElement('div'); el.className = 'empty';
+    el.append('Couldn\'t load recommendations: ' + e.message);
+    const s = document.createElement('small'); s.innerHTML = '<br><br>The host needs “YouTube Data API v3” turned on for the same API key. Search and pasted links still work.';
+    el.append(s); list.append(el);
+  }
+}
+function ytChips() {
+  const box = $('#ytChips'); box.innerHTML = '';
+  const chips = [['all', 'All'], ...YTF.chans.map(c => ['ch:' + c.id, decodeHtml(c.name || '')]), ['trend', 'Trending'], ['music', 'Music'], ['gaming', 'Gaming']];
+  if (YTF.chip.startsWith('ch:') && !chips.some(c => c[0] === YTF.chip)) YTF.chip = 'all';
+  chips.forEach(([k, label]) => {
+    const b = document.createElement('button'); b.textContent = label; b.dir = 'auto';
+    b.classList.toggle('on', YTF.chip === k);
+    b.onclick = () => { YTF.chip = k; $('#ytQ').value = ''; ytHome(); };
+    box.append(b);
+  });
+}
+$('#ytHome').onclick = () => { YTF.chip = 'all'; $('#ytQ').value = ''; ytHome(true); };
+$('#ytQ').addEventListener('input', () => { if (!$('#ytQ').value.trim() && YTF.searched) { YTF.searched = false; ytHome(); } });
+(() => { const o = ytSearch; ytSearch = async () => { if ($('#ytQ').value.trim()) YTF.searched = true; $$('#ytChips button').forEach(b => b.classList.remove('on')); return o(); }; })();
+$('#ytGo').onclick = () => ytSearch();
+$$('.tabs button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.tab === 'yt' && !$('#ytQ').value.trim() && (!YTF.at || Date.now() - YTF.at > 10 * 60e3)) { YTF.at = Date.now(); ytHome(); }
+}));
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
