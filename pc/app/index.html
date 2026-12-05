@@ -623,6 +623,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <b id="subOffTxt">0.0s</b>
       <button data-o="0.1">+0.1s</button><button data-o="1">+1s</button>
       <button data-o="0" class="ghost">Reset</button>
+      <span class="seg" id="timeScope" style="margin:0 0 0 auto"><button data-ts="both" class="on" title="Timing changes apply for both of you">👫 Both</button><button data-ts="me" title="Timing changes apply only on your screen">🙋 Just me</button></span>
     </div>
     <p class="hint" style="margin:6px 0 0">Subtitles showing too late? Press −. Too early? Press +.</p>
     <button class="ghost full" id="subOff" style="margin-top:10px">Turn subtitles off</button>
@@ -1443,7 +1444,7 @@ function fmtOff(o) { return (o > 0 ? '+' : '') + Number(o).toFixed(1) + 's'; }
 function showOff() { $('#subOffTxt').textContent = fmtOff(S.subOffset); }
 function setSubOffset(o, broadcast) {
   S.subOffset = Math.round(o * 10) / 10; showOff(); S.subKey = null; drawSubs();
-  if (broadcast && S.subScope === 'both') send({ type: 'suboffset', o: S.subOffset });
+  if (broadcast && S.timeScope !== 'me') send({ type: 'suboffset', o: S.subOffset });
 }
 // Fetch a file as bytes. In the Android app, subtitle sites go through the app (browsers block them otherwise).
 function fetchBinary(url) {
@@ -3226,6 +3227,15 @@ $('#nfGo').onclick = () => {
 };
 $('#nfClose').onclick = () => { if (isNF()) { S.current = null; $('#emptyPlayer').hidden = false; } nfHide(); };
 (() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { nfHide(); return o && o(e); }; })();
+
+/* ---------- subtitle timing: for both of you, or just you ---------- */
+S.timeScope = store.get('timeScope', 'both');
+function syncTimeScope() { $$('#timeScope button').forEach(b => b.classList.toggle('on', b.dataset.ts === S.timeScope)); }
+$$('#timeScope button').forEach(b => b.onclick = () => {
+  S.timeScope = b.dataset.ts; store.set('timeScope', S.timeScope); syncTimeScope();
+  toast(S.timeScope === 'me' ? 'Timing changes now apply just for you' : 'Timing changes now apply for both of you');
+});
+syncTimeScope();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
