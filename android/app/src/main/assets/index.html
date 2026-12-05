@@ -5953,6 +5953,57 @@ document.addEventListener('keydown', e => {
   if (e.key === '?' && tag !== 'input' && tag !== 'textarea' && $('#room').classList.contains('active')) { e.preventDefault(); $('#keysHelp').hidden ? showKeys() : ($('#keysHelp').hidden = true); }
   else if (e.key === 'Escape') $('#keysHelp').hidden = true;
 });
+
+/* chat history: the last 200 messages per room are kept on this device and shown again when you come back */
+function chatLogKey() { return 'chatLog:' + (S.code || ''); }
+function logMsg(entry) {
+  if (S.replaying || !S.code) return;
+  const k = chatLogKey(), l = store.get(k, []);
+  l.push(entry); if (l.length > 200) l.splice(0, l.length - 200);
+  store.set(k, l);
+  const rooms = store.get('chatRooms', []).filter(c => c !== S.code); rooms.push(S.code);
+  while (rooms.length > 10) store.set('chatLog:' + rooms.shift(), []);
+  store.set('chatRooms', rooms);
+}
+function logUpdate(id, patch) {
+  if (!S.code) return;
+  const k = chatLogKey(), l = store.get(k, []), e = l.find(x => x.id === id);
+  if (e) { Object.assign(e, patch); store.set(k, l); }
+}
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
+  const rid = o(name, text, me, id, reply);
+  logMsg({ id: rid, name: me ? cfg.name : name, text, me: !!me, at: Date.now(), reply: reply || null });
+  return rid;
+}; })();
+(() => { const o = winNotify; winNotify = (...a) => { if (!S.replaying) o(...a); }; })();
+(() => { const o = applyEdit; applyEdit = (id, text) => { o(id, text); logUpdate(id, { text, edited: true }); }; })();
+(() => { const o = applyDelete; applyDelete = id => { o(id); logUpdate(id, { text: 'This message was deleted', deleted: true }); }; })();
+function replayChat() {
+  const l = store.get(chatLogKey(), []); if (!l.length) return;
+  S.replaying = true;
+  try {
+    const first = $('#msgs').firstChild;
+    const marker = el('div', { class: 'sys', text: '🕘 Earlier messages' });
+    $('#msgs').insertBefore(marker, first);
+    const frag = [];
+    l.forEach(m => {
+      const id = addMsg(m.name, m.text, m.me, m.id, m.reply);
+      const row = msgRow(id);
+      if (row) {
+        const t = row.querySelector('.tm'); if (t && m.at) t.textContent = new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        if (m.deleted) applyDelete(id); else if (m.edited) { const msg = row.querySelector('.msg'); if (msg && !msg.querySelector('.edited')) msg.querySelector('.tm').before(el('span', { class: 'edited', text: 'edited' })); }
+        frag.push(row);
+      }
+    });
+    // put the old ones above today's join messages
+    frag.forEach(r => $('#msgs').insertBefore(r, first));
+    $('#msgs').insertBefore(el('div', { class: 'sys', text: '— now —' }), first);
+    $$('#bubbles .bubble').forEach(b => b.remove()); $('#chatBadge').classList.remove('show');
+    S.lastWho = null;
+    $('#msgs').scrollTop = 1e9;
+  } finally { S.replaying = false; }
+}
+(() => { const o = enterRoom; enterRoom = (...a) => { const r = o(...a); try { replayChat(); } catch (e) {} return r; }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
