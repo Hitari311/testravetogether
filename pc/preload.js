@@ -4,5 +4,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('DWDesktop', {
   signIn: (clientId, clientSecret) => ipcRenderer.invoke('dw-signin', clientId, clientSecret),
   getToken: () => ipcRenderer.invoke('dw-token'),
-  signOut: () => ipcRenderer.invoke('dw-signout')
+  signOut: () => ipcRenderer.invoke('dw-signout'),
+  httpPost: (url, body, headers) => ipcRenderer.invoke('dw-http', url, body, headers)
 });
