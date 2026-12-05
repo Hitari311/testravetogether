@@ -46,6 +46,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
+    private boolean askedNotif = false;
     // The app screen is loaded from here, so updates arrive without reinstalling.
     // Change this if your GitHub username or repository name is different.
     private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
@@ -68,7 +69,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // the screen stays on only while a video plays (the page asks for it, see keepAwake)
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0e0d14"));
@@ -182,7 +183,61 @@ public class MainActivity extends Activity {
         }
     }
 
+    // While your mic is on, keep the sound going to Bluetooth headphones in full quality (the PUBG trick):
+    // the mic stays the phone's own and Android is kept out of "call mode", which would move the
+    // sound to the phone or switch the headphones to their low-quality call mode.
+    private final android.os.Handler routeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean keepRoute = false;
+    private final Runnable routeTick = new Runnable() {
+        @Override public void run() {
+            if (!keepRoute) return;
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+                if (am.isBluetoothScoOn()) { am.stopBluetoothSco(); am.setBluetoothScoOn(false); }
+                if (am.isSpeakerphoneOn()) am.setSpeakerphoneOn(false);
+                if (am.getMode() != android.media.AudioManager.MODE_NORMAL) am.setMode(android.media.AudioManager.MODE_NORMAL);
+            } catch (Exception ignored) { }
+            routeHandler.postDelayed(this, 1500);
+        }
+    };
+
     private class NativeBridge {
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+        @JavascriptInterface
+        public void keepMediaRoute(final boolean on) {
+            runOnUiThread(() -> {
+                keepRoute = on;
+                routeHandler.removeCallbacks(routeTick);
+                if (on) { routeHandler.postDelayed(routeTick, 300); }
+                else {
+                    try { ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).setMode(android.media.AudioManager.MODE_NORMAL); } catch (Exception ignored) { }
+                }
+            });
+        }
+        // keep playing (and stay connected) while the app is in the background
+        @JavascriptInterface
+        public void bgPlay(final boolean on, final String title) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(MainActivity.this, PlaybackService.class);
+                try {
+                    if (on) {
+                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !askedNotif) {
+                            askedNotif = true;
+                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 77);
+                        }
+                        i.putExtra("title", title == null ? "" : title);
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                    } else stopService(i);
+                } catch (Exception ignored) { }
+            });
+        }
         @JavascriptInterface
         public void fetchBase64(final String url, final String callbackId) {
             final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
@@ -445,6 +500,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) { }
         if (web != null) web.destroy();
         super.onDestroy();
     }

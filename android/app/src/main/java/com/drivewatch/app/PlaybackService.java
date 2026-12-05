@@ -47,7 +47,7 @@ public class PlaybackService extends Service {
             wake.acquire(6 * 60 * 60 * 1000L);
         }
         if (wifi == null) {
-            wifi = ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "drivewatch:playback");
+            wifi = ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL, "drivewatch:playback");
             wifi.setReferenceCounted(false);
             wifi.acquire();
         }
