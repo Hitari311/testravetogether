@@ -86,7 +86,6 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Subtitles:** put an `.srt` or `.vtt` file next to the video with the **same name**, for example `Movie.mp4` and `Movie.srt`. They load automatically for both of you, and Arabic `.srt` files in the old Windows encoding are handled.
 - **Fullscreen:** use the ⛶ button. Reactions and incoming chat still show on top of the video.
 - **YouTube subtitles:** YouTube's own captions aren't part of the raw stream, but you can add subtitles with **CC → Search online** (SubDL) or a Drive subtitle file, same as for a movie.
-- **Sound cutting out?** On a current build it shouldn't: sound and picture are one stream. If it does, update the app, and as a last resort use Settings → YouTube playback → *Compatible*.
-- **"Confirm you're not a bot" (phone):** YouTube challenges unfamiliar addresses, and mobile networks share theirs. Open Settings → **YouTube sign-in**, sign in once, then retry — the app reuses that sign-in. It is only offered in the Android app.
+- **Sound cutting out?** On a current build it shouldn't: sound and picture are one stream. If it does, update the app, and as a last resort use Settings → YouTube playback → *Compatible* or *YouTube's own player*.
 - **Can't connect?** The apps connect directly to each other. This works on most Wi-Fi networks, but some mobile-data networks block direct connections. If joining keeps retrying, try Wi-Fi on both sides.
 - Keep the host's app open while watching. If the host closes it, she reconnects automatically when the host starts the room again.
