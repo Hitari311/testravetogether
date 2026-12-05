@@ -151,6 +151,13 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+.setdet{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.setdet summary{cursor:pointer;padding:12px 0;font-weight:700;font-size:14px;list-style:none}
+.setdet summary::-webkit-details-marker{display:none}
+.setdet summary::after{content:"▾";float:right;color:var(--muted)}
+.setdet[open] summary::after{content:"▴"}
+.setdet summary span{font-weight:400;color:var(--muted);font-size:12.5px}
+.setdet[open]{padding-bottom:12px}
 #skipTop{position:absolute;top:12px;right:12px;z-index:5;display:none;align-items:center;gap:6px;max-width:min(320px,45%);padding:7px 14px;border-radius:999px;background:rgba(15,13,22,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
 #skipTop:hover{background:rgba(255,93,143,.85)}
 #stage.has-media #skipTop{display:inline-flex}
@@ -618,6 +625,13 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       </div>
     </div>
     <input type="file" id="avFile" accept="image/*" hidden>
+    <label>Microphone</label>
+    <select id="fMic" style="width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)"></select>
+    <div id="bgRow" hidden><label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="fBg" style="width:auto"> Keep playing when DriveWatch is in the background</label>
+    <p class="hint">A small “DriveWatch” notification stays while it plays, so your phone doesn't stop it. Music mode 🎵 always keeps playing.</p></div>
+    <p class="hint">“Built-in mic” talks through your phone/PC microphone so AirPods and other Bluetooth headphones keep full sound quality (the same trick PUBG Mobile uses).</p>
+    <details class="setdet" id="hostDet"><summary>🎬 Hosting: Drive library &amp; subtitles <span>(only if you host)</span></summary>
+    <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
     <label>Google Drive API key <span style="opacity:.7">(only the person hosting needs this)</span></label>
     <input id="fKey" placeholder="AIza…" autocomplete="off">
     <label>Drive folder link <span style="opacity:.7">(host only)</span></label>
@@ -638,6 +652,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <div class="row" style="margin-top:14px;font-size:13px;color:var(--muted)"><span style="flex:1" id="trustTxt"></span><button class="ghost" id="trustClear" type="button" style="padding:6px 10px;font-size:12.5px">Forget approved devices</button></div>
     <label>SubDL API key <span style="opacity:.7">(optional, host only: for searching subtitles online)</span></label>
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
+    </details>
+    <details class="setdet"><summary>▶ YouTube playback</summary>
     <label>YouTube playback</label>
     <select id="fYtMode">
       <option value="auto">Automatic (smoothest, one stream, adapts to your line)</option>
@@ -652,15 +668,10 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <option value="480">480p</option><option value="360">360p</option><option value="240">240p</option>
       <option value="best">Best available</option>
     </select>
-    <label>Microphone</label>
-    <select id="fMic" style="width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)"></select>
-    <div id="bgRow" hidden><label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="fBg" style="width:auto"> Keep playing when DriveWatch is in the background</label>
-    <p class="hint">A small “DriveWatch” notification stays while it plays, so your phone doesn't stop it. Music mode 🎵 always keeps playing.</p></div>
-    <p class="hint">“Built-in mic” talks through your phone/PC microphone so AirPods and other Bluetooth headphones keep full sound quality (the same trick PUBG Mobile uses).</p>
     <label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
     <input id="fYtProxy" placeholder="https://your-proxy.example/?url=" autocomplete="off">
     <p class="hint">In the apps YouTube plays ad-free from the raw stream at full quality. A normal browser is limited by mirrors (about 360p); a helper address fixes that and is worth setting up (see the README).</p>
-    <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
+    </details>
     <div class="row" style="margin-top:18px">
       <button class="primary full" id="saveSetup">Save</button>
     </div>
@@ -1107,7 +1118,7 @@ function goLobby() {
   show('lobby');
 }
 $('#hostBtn').onclick = () => {
-  if (!cfg.apiKey || !cfg.folder) { toast('To host, add your API key and Drive folder in Settings ⚙️'); fillSetup(); show('setup'); return; }
+  if (!cfg.apiKey || !cfg.folder) { toast('To host, add your API key and Drive folder in Settings ⚙️'); fillSetup(); $('#hostDet').open = true; show('setup'); return; }
   if (typeof Peer === 'undefined') return toast('No internet connection: could not load the sync library');
   const code = normalizeCode($('#hostCode').value);
   if (code.length < 3) return toast('Room code needs at least 3 letters or numbers');
