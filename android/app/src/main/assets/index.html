@@ -4950,7 +4950,8 @@ async function renderSuggest() {
 setInterval(() => {
   const want = !S.current && $('#room').classList.contains('active');
   if (!want) { $('#suggest').hidden = true; return; }
-  if ($('#suggest').hidden || Date.now() - (S.sgAt || 0) > 10 * 60e3) renderSuggest();
+  if (S.sgStarted && Date.now() - S.sgStarted < 30000 && !$('#suggest').hidden) return; // one is still loading
+  if ($('#suggest').hidden || Date.now() - (S.sgAt || 0) > 10 * 60e3) { S.sgStarted = Date.now(); Promise.resolve(renderSuggest()).catch(() => {}).finally(() => { S.sgStarted = 0; if (!S.sgAt) S.sgAt = Date.now(); }); }
 }, 1500);
 $('#sgRefresh').onclick = () => { DRV.at = 0; S.sgAt = 0; $('#sgBody').innerHTML = ''; renderSuggest(); };
 // "+ add to queue" on Drive files, YouTube results and the YouTube feed
