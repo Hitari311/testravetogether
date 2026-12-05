@@ -1331,7 +1331,7 @@ async function loadFile(file, broadcast) {
   const yt = file.kind === 'yt';
   $('#ytWrap').hidden = !yt; video.hidden = yt; $('#ccBtn').hidden = false;
   if (!yt) { $('#qSel').hidden = true; }
-  S.subText = null; S.subName = null; S.subOffset = 0; S.subShared = false; $('#resumeNote').classList.remove('show');
+  S.subText = null; S.subCues = null; S.subKey = null; S.subName = null; S.subOffset = 0; S.subShared = false; $('#resumeNote').classList.remove('show');
   if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`🎬 You picked “${displayName(file)}”. Press play when you're both ready`); }
   if (yt) {
     quietly(() => {
@@ -1357,7 +1357,7 @@ async function loadFile(file, broadcast) {
   updateCc();
 }
 function showErr(t) { const n = $('#errNote'); n.textContent = t; n.classList.add('show'); }
-function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); const b = document.getElementById('subBox'); if (b) { b.innerHTML = ''; if (S.subPreview) drawSubs(); } }
+function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); }
 /* ---------- subtitles core ---------- */
 function decodeSub(buf) {
   let text;
@@ -1379,53 +1379,70 @@ function shiftVtt(vtt, off) {
   return vtt.replace(/^.*-->.*$/gm, line => line.replace(/(?:(\d{1,2}):)?(\d{2}):(\d{2})\.(\d{3})/g,
     (m, hh, mm, ss, ms) => fmtVttTime((+hh || 0) * 3600 + (+mm) * 60 + (+ss) + (+ms) / 1000 + off)));
 }
+// Subtitles are read and drawn by DriveWatch itself (not the browser's track system), so they never
+// disappear when the video source changes, and timing changes apply instantly.
+function parseVtt(vtt) {
+  const toSec = (hh, mm, ss, ms) => (+hh || 0) * 3600 + (+mm) * 60 + (+ss) + (+ms) / 1000;
+  const out = [];
+  (vtt || '').replace(/\r/g, '').split(/\n{2,}/).forEach(block => {
+    const lines = block.split('\n');
+    const i = lines.findIndex(l => l.includes('-->'));
+    if (i < 0) return;
+    const m = lines[i].match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/);
+    if (!m) return;
+    const text = lines.slice(i + 1).join('\n').trim();
+    if (text) out.push({ s: toSec(m[1], m[2], m[3], m[4].padEnd(3, '0')), e: toSec(m[5], m[6], m[7], m[8].padEnd(3, '0')), text });
+  });
+  return out.sort((a, b) => a.s - b.s);
+}
 function renderTrack() {
   clearTracks();
-  if (!S.subText) return;
-  const tr = document.createElement('track');
-  tr.kind = 'subtitles'; tr.label = S.subName || 'Subtitles'; tr.default = true;
-  tr.src = URL.createObjectURL(new Blob([shiftVtt(S.subText, S.subOffset)], { type: 'text/vtt' }));
-  video.append(tr);
-  setTimeout(() => {
-    if (!tr.track) return;
-    tr.track.mode = 'hidden'; // we draw subtitles ourselves so they can be styled and moved
-    tr.track.oncuechange = drawSubs;
-    tr.addEventListener('load', drawSubs);
-  }, 50);
+  S.subCues = S.subText ? parseVtt(S.subText) : null;
+  S.subKey = null; drawSubs();
+}
+// only <i>, <b> and <u> are kept from subtitle files; everything else is plain text
+function cueNodes(text) {
+  const frag = document.createDocumentFragment();
+  const parts = text.split(/(<\/?[ibu]>)/i); let wrap = frag; const stack = [];
+  parts.forEach(p => {
+    const t = p.match(/^<(\/?)([ibu])>$/i);
+    if (t) {
+      if (!t[1]) { const el = document.createElement(t[2].toLowerCase()); wrap.append(el); stack.push(wrap); wrap = el; }
+      else if (stack.length) wrap = stack.pop();
+    } else if (p) wrap.append(p.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' '));
+  });
+  return frag;
 }
 function drawSubs() {
-  const box = $('#subBox'); box.innerHTML = '';
-  const tr = video.querySelector('track');
-  const cues = tr && tr.track && tr.track.activeCues ? [...tr.track.activeCues] : [];
-  if (!cues.length && S.subPreview) {
-    // while styling, show the real subtitle line nearest to where you are
-    const all = tr && tr.track && tr.track.cues ? [...tr.track.cues] : [];
-    if (all.length) {
-      const now = video.currentTime || 0; let near = null;
-      for (const c of all) { if (c.startTime <= now) near = c; else { if (!near) near = c; break; } }
-      if (near) cues.push(near);
-    }
+  const box = $('#subBox'); if (!box) return;
+  const cues = S.subCues || [], off = S.subOffset || 0;
+  let t = 0; try { t = P.time() || 0; } catch (e) {}
+  let show = cues.filter(c => t >= c.s + off && t < c.e + off);
+  let sample = false;
+  if (!show.length && S.subPreview) {
+    if (cues.length) { // while styling, show the real line nearest to where you are
+      let near = null;
+      for (const c of cues) { if (c.s + off <= t) near = c; else { if (!near) near = c; break; } }
+      if (near) show = [near];
+    } else sample = true;
   }
-  if (!cues.length && S.subPreview) {
-    ['This is how your subtitles will look', 'هكذا ستظهر الترجمة'].forEach((t, i) => {
-      if (i) box.append(document.createElement('br'));
-      const s = document.createElement('span'); s.className = 'cue'; s.dir = 'auto'; s.textContent = t; box.append(s);
-    });
-    return;
-  }
-  cues.forEach((c, i) => {
+  const key = sample ? 'sample' : show.map(c => c.s + '|' + c.text).join('#');
+  if (key === S.subKey) return;
+  S.subKey = key; box.innerHTML = '';
+  const lines = sample ? ['This is how your subtitles will look', 'هكذا ستظهر الترجمة'].map(text => ({ text })) : show;
+  lines.forEach((c, i) => {
     if (i) box.append(document.createElement('br'));
     const s = document.createElement('span'); s.className = 'cue'; s.dir = 'auto';
-    try { s.append(c.getCueAsHTML()); } catch (e) { s.textContent = c.text; }
-    box.append(s);
+    s.append(cueNodes(c.text)); box.append(s);
   });
 }
+setInterval(drawSubs, 100);
 function applySubText(vtt, name) { S.subText = vtt; S.subName = name; S.subOffset = 0; showOff(); renderTrack(); }
-function clearSubs() { S.subText = null; S.subName = null; S.subOffset = 0; S.subShared = false; showOff(); clearTracks(); }
+function clearSubs() { S.subText = null; S.subCues = null; S.subName = null; S.subOffset = 0; S.subShared = false; showOff(); clearTracks(); S.subKey = null; drawSubs(); }
 function fmtOff(o) { return (o > 0 ? '+' : '') + Number(o).toFixed(1) + 's'; }
 function showOff() { $('#subOffTxt').textContent = fmtOff(S.subOffset); }
 function setSubOffset(o, broadcast) {
-  S.subOffset = Math.round(o * 10) / 10; showOff(); renderTrack();
+  S.subOffset = Math.round(o * 10) / 10; showOff(); S.subKey = null; drawSubs();
   if (broadcast && S.subScope === 'both') send({ type: 'suboffset', o: S.subOffset });
 }
 // Fetch a file as bytes. In the Android app, subtitle sites go through the app (browsers block them otherwise).
