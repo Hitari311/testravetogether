@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e0d14">
 <title>DriveWatch</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss: blob: data:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if (window.top !== window.self) { try { window.top.location = window.self.location; } catch (e) { document.documentElement.style.display = 'none'; } }</script>
+<script src="peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
 <style>
 :root{--bg:#0b0a12;--panel:rgba(23,21,33,.74);--panel2:#221f2e;--line:#2d2939;--text:#eeedf4;--muted:#9c98ad;--accent:#ff5d8f;--accent2:#8b6cff;--ok:#3ddc97;--bad:#ff6b6b;--wait:#ffc857}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -217,6 +220,7 @@ body.watching #chatFx{opacity:.45}
 .stylegrid h4{grid-column:1/-1;margin:8px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#ff9dbb}
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .presets button{padding:6px 10px;font-size:12.5px;border-radius:999px}
+#joinAsk{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:80;width:min(380px,94vw);background:rgba(30,27,42,.98);border:1px solid var(--accent);border-radius:16px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6)}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -335,6 +339,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       </div>
       <p class="hint" id="gStatus" style="margin-top:8px"></p>
     </div>
+    <div class="row" style="margin-top:14px;font-size:13px;color:var(--muted)"><span style="flex:1" id="trustTxt"></span><button class="ghost" id="trustClear" type="button" style="padding:6px 10px;font-size:12.5px">Forget approved devices</button></div>
     <label>SubDL API key <span style="opacity:.7">(optional, host only: for searching subtitles online)</span></label>
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
     <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
@@ -356,12 +361,15 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <button class="icon" id="diceCode" type="button" title="Random code">🎲</button>
     </div>
     <p class="hint">Pick any code you like (letters, numbers, dashes). Your partner types it to join.</p>
+    <label>Room password <span style="opacity:.7">(required, share it only with your partner)</span></label>
+    <input id="hostPass" type="password" placeholder="At least 4 characters" autocomplete="new-password" maxlength="64">
     <button class="primary full" id="hostBtn" style="margin-top:8px">🎬 Start a room (I have the movies)</button>
     <div class="divider">or join your partner</div>
     <div class="row">
       <input id="joinCode" class="code-input" placeholder="THEIR CODE" maxlength="20">
       <button class="ghost" id="joinBtn">Join</button>
     </div>
+    <input id="joinPass" type="password" placeholder="Their room password" autocomplete="current-password" maxlength="64" style="margin-top:8px">
     <p class="ver" id="authLobby" style="margin-top:12px"></p>
     <p class="ver" id="verLobby" style="margin-top:4px"></p>
   </div>
@@ -500,6 +508,11 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <p class="hint" style="margin:6px 0 0">Subtitles showing too late? Press −. Too early? Press +.</p>
     <button class="ghost full" id="subOff" style="margin-top:10px">Turn subtitles off</button>
   </div>
+</div>
+<div id="joinAsk" hidden>
+  <div class="row" style="gap:12px"><div class="av" id="jaAv" style="width:44px;height:44px;font-size:24px"></div>
+    <div style="flex:1"><b id="jaName"></b><div class="hint" style="margin:2px 0 0">wants to join your room (password correct)</div></div></div>
+  <div class="row" style="margin-top:12px"><button class="ghost" id="jaDeny" style="flex:1">Deny</button><button class="primary" id="jaAllow" style="flex:2">Allow this device</button></div>
 </div>
 <div id="picker"></div>
 <div id="emojiPop" hidden>
@@ -661,6 +674,8 @@ function fillSetup() {
   $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; $('#fSubdl').value = cfg.subdl || '';
   $('#fOid').value = cfg.oauthId || ''; $('#fOsec').value = cfg.oauthSecret || '';
   $('#gAuthBox').hidden = !window.DWDesktop; renderAuthStatus();
+  const n = Object.keys(store.get('trustedDevices', {})).length;
+  $('#trustTxt').textContent = `🔒 Devices allowed to join your rooms: ${n}`;
   draft = { avatar: cfg.avatar || null, cute: cfg.cute }; paintDraft();
 }
 function paintDraft() { paintAv($('#avPreview'), draft); $('#avRemove').hidden = !draft.avatar; }
@@ -694,6 +709,7 @@ function goLobby() {
   paintAv($('#lobbyAv'), myProfile());
   $('#hostCode').value = store.get('hostCode', '') || randomCode();
   $('#joinCode').value = store.get('lastJoin', '');
+  $('#hostPass').value = cfg.roomPass || ''; $('#joinPass').value = cfg.joinPass || '';
   show('lobby');
 }
 $('#hostBtn').onclick = () => {
@@ -701,6 +717,9 @@ $('#hostBtn').onclick = () => {
   if (typeof Peer === 'undefined') return toast('No internet connection: could not load the sync library');
   const code = normalizeCode($('#hostCode').value);
   if (code.length < 3) return toast('Room code needs at least 3 letters or numbers');
+  const pass = $('#hostPass').value;
+  if (pass.length < 4) return toast('Set a room password (at least 4 characters). Your partner needs it to join');
+  cfg.roomPass = pass; store.set('cfg', cfg);
   $('#hostCode').value = code;
   startHost(code);
 };
@@ -710,10 +729,56 @@ $('#joinBtn').onclick = () => {
   if (code.length < 3) return toast('Type the room code your partner gave you');
   $('#joinCode').value = code;
   if (typeof Peer === 'undefined') return toast('No internet connection: could not load the sync library');
+  const pass = $('#joinPass').value;
+  if (!pass) return toast('Type the room password your partner gave you');
+  cfg.joinPass = pass; store.set('cfg', cfg);
   store.set('lastJoin', code);
   joinRoom(code);
 };
 $('#joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#joinBtn').click(); });
+$('#joinPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('#joinBtn').click(); });
+$('#trustClear').onclick = () => { store.set('trustedDevices', {}); fillSetup(); toast('Approved devices forgotten. They\'ll need your approval next time'); };
+
+/* ---------- security helpers ---------- */
+if (!cfg.deviceId) { cfg.deviceId = randHex(16); store.set('cfg', cfg); }
+function randHex(n) { return Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join(''); }
+async function hmac(pass, msg) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))), b => b.toString(16).padStart(2, '0')).join('');
+}
+function safeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
+const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
+const isDriveId = v => typeof v === 'string' && /^[\w-]{10,200}$/.test(v);
+const isYtId = v => typeof v === 'string' && /^[\w-]{11}$/.test(v);
+function cleanFile(f) {
+  if (!f || typeof f !== 'object') return null;
+  const kind = f.kind === 'yt' ? 'yt' : 'drive';
+  if (kind === 'yt' ? !isYtId(f.id) : !isDriveId(f.id)) return null;
+  return { kind, id: f.id, name: str(f.name, 300) || 'Video', sub: isDriveId(f.sub) ? f.sub : null, subName: str(f.subName, 200) || null };
+}
+function cleanProfile(p) {
+  p = p && typeof p === 'object' ? p : {};
+  const av = typeof p.avatar === 'string' && p.avatar.length < 400000 && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(p.avatar) ? p.avatar : null;
+  const c = p.cute && Array.isArray(p.cute.c) && p.cute.c.every(x => /^#[0-9a-f]{3,8}$/i.test(x)) ? p.cute.c.slice(0, 2) : null;
+  return { name: str(p.name, 24), avatar: av, cute: { e: str(p.cute && p.cute.e, 16) || '🙂', c: c || ['#3a3550', '#2a2638'] } };
+}
+function noteFail() {
+  const now = Date.now();
+  S.fails = (S.fails || []).filter(t => now - t < 600000); S.fails.push(now);
+  if (S.fails.length >= 5) { S.lockUntil = now + 600000; sysMsg('🔒 Several wrong passwords. Joining your room is blocked for 10 minutes'); }
+  else sysMsg('🔒 Someone tried to join with a wrong password');
+}
+function askToJoin(d) {
+  return new Promise(res => {
+    const p = cleanProfile(d.profile);
+    paintAv($('#jaAv'), p); $('#jaName').textContent = str(d.name, 24) || 'Someone';
+    $('#joinAsk').hidden = false;
+    const done = v => { $('#joinAsk').hidden = true; clearTimeout(t); res(v); };
+    const t = setTimeout(() => done(false), 60000);
+    $('#jaAllow').onclick = () => done(true);
+    $('#jaDeny').onclick = () => done(false);
+  });
+}
 
 /* ---------- networking ---------- */
 /* TURN relay: lets you connect when a direct connection is blocked (common on mobile data).
@@ -759,19 +824,56 @@ function startHost(code) {
     enterRoom();
     setStatus('Waiting for your partner to join…', 'wait');
   });
-  S.peer.on('connection', c => {
+  S.peer.on('connection', guardConnection);
+}
+// Nobody gets in (or receives anything) until they prove the password and you approve their device.
+function guardConnection(c) {
+  const bye = reason => { try { c.send({ type: 'denied', reason }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 600); };
+  if (Date.now() < (S.lockUntil || 0)) { c.on('open', () => bye('locked')); return; }
+  S.pending = (S.pending || 0) + 1;
+  let done = false;
+  const finish = () => { if (!done) { done = true; S.pending--; } };
+  if (S.pending > 3) { finish(); c.on('open', () => c.close()); return; }
+  const n = randHex(16);
+  const timer = setTimeout(() => { finish(); bye('timeout'); }, 90000);
+  c.on('open', () => { try { c.send({ type: 'challenge', n }); } catch (e) {} });
+  c.on('close', () => { clearTimeout(timer); finish(); });
+  c.on('data', async d => {
+    if (done || !d || d.type !== 'hello') return;
+    const ok = !!cfg.roomPass && safeEq(str(d.proof, 128), await hmac(cfg.roomPass, 'g:' + n));
+    if (!ok) { clearTimeout(timer); finish(); noteFail(); bye('password'); return; }
+    const device = str(d.device, 64), trusted = store.get('trustedDevices', {});
+    if (!device || !trusted[device]) {
+      const allow = await askToJoin(d);
+      if (done) return;
+      if (!allow) { clearTimeout(timer); finish(); bye('rejected'); return; }
+      if (device) { trusted[device] = { name: str(d.name, 24), at: Date.now() }; store.set('trustedDevices', trusted); }
+    }
+    clearTimeout(timer); finish();
     if (S.conn && S.conn !== c) { try { S.conn.close(); } catch (e) {} }
     attachConn(c);
+    welcomeGuest(d);
   });
+}
+async function welcomeGuest(d) {
+  S.peerName = str(d.name, 24) || 'Partner'; S.peerProfile = cleanProfile(d.profile); S.peerProfile.name = S.peerName;
+  setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
+  sysMsg(S.peerName + ' joined 🎉');
+  send({ type: 'welcome', name: cfg.name, profile: myProfile(), hostProof: await hmac(cfg.roomPass, 'h:' + str(d.gn, 64)),
+         config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' }, auth: S.authToken,
+         current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
+  if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
 }
 
 function joinRoom(code) {
-  S.isHost = false; S.code = code;
+  S.isHost = false; S.code = code; S.denied = false; S.welcomed = false;
   createPeer(null, () => { enterRoom(); connectToHost(); });
 }
 function connectToHost() {
   if (!S.peer || S.peer.destroyed) return;
   setStatus('Connecting…', 'wait');
+  if (S.denied) return;
+  S.welcomed = false;
   const c = S.peer.connect(PREFIX + S.code, { reliable: true });
   attachConn(c);
   S.tries = (S.tries || 0) + 1;
@@ -787,25 +889,28 @@ function connectToHost() {
   }, 15000);
 }
 function scheduleRejoin() {
-  if (S.isHost) return;
+  if (S.isHost || S.denied) return;
   clearTimeout(S.rejoinT);
   S.rejoinT = setTimeout(() => { if (!S.conn) connectToHost(); }, 3000);
 }
 
 function attachConn(c) {
   S.conn = c;
-  c.on('open', () => {
+  const onOpen = () => {
     clearTimeout(S.connT); S.tries = 0;
-    setStatus('Connected' + (S.peerName ? ' with ' + S.peerName : ''), 'ok');
-    if (!S.isHost) send({ type: 'hello', name: cfg.name, profile: myProfile() });
-    if (S.mic.on) { send({ type: 'mic', on: true }); setTimeout(callPartner, 800); }
-  });
+    if (S.isHost) {
+      setStatus('Connected' + (S.peerName ? ' with ' + S.peerName : ''), 'ok');
+      if (S.mic.on) { send({ type: 'mic', on: true }); setTimeout(callPartner, 800); }
+    } else setStatus('Checking the room password…', 'wait');
+  };
+  if (c.open) onOpen(); else c.on('open', onOpen);
   c.on('data', d => { try { handle(d); } catch (e) { console.error(e); } });
   c.on('close', () => {
     if (S.conn !== c) return;
     S.conn = null; S.remoteBuffering = false; $('#bufferNote').classList.remove('show');
+    S.welcomed = false;
     if (S.isHost) { setStatus('Partner left, waiting for them to rejoin…', 'bad'); }
-    else { setStatus('Disconnected, reconnecting…', 'bad'); scheduleRejoin(); }
+    else if (!S.denied) { setStatus('Disconnected, reconnecting…', 'bad'); scheduleRejoin(); }
     if (S.peerName) sysMsg(S.peerName + ' disconnected');
     S.peerMic = false; $('#voiceOut').srcObject = null; hideTyping();
     try { if (S.mic.out) S.mic.out.close(); } catch (e) {} S.mic.out = null;
@@ -815,17 +920,40 @@ function attachConn(c) {
 }
 
 async function handle(d) {
+  if (!d || typeof d !== 'object' || typeof d.type !== 'string') return;
+  // a joining app accepts nothing until the host has proven it knows the password too
+  if (!S.isHost && !S.welcomed && !['challenge', 'welcome', 'denied'].includes(d.type)) return;
+  if (S.isHost && ['challenge', 'welcome', 'denied', 'auth', 'hello'].includes(d.type)) return;
+  if ('t' in d && (typeof d.t !== 'number' || !isFinite(d.t) || d.t < 0)) d.t = 0;
+  if ('emoji' in d) d.emoji = d.emoji ? str(d.emoji, 16) : null;
+  if ('r' in d) d.r = Math.min(4, Math.max(0.25, Number(d.r) || 1));
+  if ('o' in d) d.o = Math.min(60, Math.max(-60, Number(d.o) || 0));
   switch (d.type) {
-    case 'hello':
-      S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
-      setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
-      sysMsg(S.peerName + ' joined 🎉');
-      send({ type: 'welcome', name: cfg.name, profile: myProfile(), config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' }, auth: S.authToken,
-             current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
-      if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
+    case 'challenge': {
+      S.gn = randHex(16);
+      const proof = cfg.joinPass ? await hmac(cfg.joinPass, 'g:' + str(d.n, 64)) : '';
+      send({ type: 'hello', name: cfg.name, profile: myProfile(), device: cfg.deviceId, proof, gn: S.gn });
+      setStatus('Waiting for your partner to let you in…', 'wait');
       break;
+    }
+    case 'denied': {
+      S.denied = true;
+      const why = { password: 'Wrong room password. Check it with your partner and join again', rejected: 'Your partner didn\'t let this device in',
+                    locked: 'Too many wrong passwords. Try again in 10 minutes', timeout: 'Timed out waiting for your partner to approve' }[d.reason] || 'Couldn\'t join this room';
+      setStatus(why, 'bad'); toast(why, 6000); sysMsg('🔒 ' + why);
+      break;
+    }
     case 'welcome': {
-      S.peerName = d.name || 'Partner'; S.peerProfile = d.profile || { name: S.peerName };
+      if (!cfg.joinPass || !safeEq(str(d.hostProof, 128), await hmac(cfg.joinPass, 'h:' + S.gn))) {
+        S.denied = true; setStatus('This isn\'t your partner\'s room (password check failed). Not joining', 'bad');
+        try { S.conn.close(); } catch (e) {} break;
+      }
+      S.welcomed = true;
+      d.config = d.config || {};
+      if (!/^[\w-]{10,100}$/.test(d.config.apiKey || '')) d.config.apiKey = cfg.apiKey;
+      d.config.folder = str(d.config.folder, 300); d.config.subdl = /^[\w-]{4,100}$/.test(d.config.subdl || '') ? d.config.subdl : '';
+      d.current = cleanFile(d.current); d.auth = str(d.auth, 4096) || null;
+      S.peerName = str(d.name, 24) || 'Partner'; S.peerProfile = cleanProfile(d.profile); S.peerProfile.name = S.peerName;
       setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
       sysMsg('You joined ' + S.peerName + '\'s room 🎉');
       const changed = d.config.apiKey !== cfg.apiKey || d.config.folder !== cfg.folder;
@@ -839,10 +967,12 @@ async function handle(d) {
       }
       break;
     }
-    case 'load':
-      sysMsg(`🎬 ${S.peerName || 'Partner'} picked “${displayName(d.file)}”`);
-      await loadFile(d.file, false);
+    case 'load': {
+      const f = cleanFile(d.file); if (!f) break;
+      sysMsg(`🎬 ${S.peerName || 'Partner'} picked “${displayName(f)}”`);
+      await loadFile(f, false);
       break;
+    }
     case 'play': S.resumeAfterBuffer = false; applyState(d.t, false); announce('▶️', 'resumed'); break;
     case 'pause': S.resumeAfterBuffer = false; applyState(d.t, true); announce('⏸️', 'paused'); break;
     case 'seek': applyState(d.t, d.paused); break;
@@ -861,7 +991,8 @@ async function handle(d) {
       S.remoteBuffering = false; $('#bufferNote').classList.remove('show');
       if (S.resumeAfterBuffer) { S.resumeAfterBuffer = false; applyState(d.t, false); }
       break;
-    case 'chat': hideTyping(); addMsg(d.name, d.text, false, d.id, d.reply); break;
+    case 'chat': hideTyping(); addMsg(str(d.name, 24) || S.peerName, str(d.text, 1000), false, str(d.id, 20) || null,
+      d.reply && typeof d.reply === 'object' ? { id: str(d.reply.id, 20), name: str(d.reply.name, 24), text: str(d.reply.text, 120) } : null); break;
     case 'typing': showTyping(); break;
     case 'rate':
       setRate(d.r);
@@ -869,11 +1000,13 @@ async function handle(d) {
       break;
     case 'mreact': setReact(d.id, 'them', d.emoji); break;
     case 'sub':
+      if (d.id && !isDriveId(d.id)) break; d.name = str(d.name, 200);
       sysMsg(d.id ? `${S.peerName || 'Partner'} chose subtitles “${d.name}”` : `${S.peerName || 'Partner'} turned subtitles off`);
       chooseSub(d.id, d.name, false);
       break;
     case 'subtext':
-      if (!S.current || P.isYT()) break;
+      if (!S.current || P.isYT() || typeof d.text !== 'string' || d.text.length > 3000000) break;
+      d.name = str(d.name, 200);
       S.current.sub = null; S.subShared = true;
       applySubText(d.text, d.name); if (d.o) setSubOffset(d.o, false);
       updateCc();
@@ -893,7 +1026,7 @@ async function handle(d) {
       setStatus('Connected with ' + (S.peerName || 'Partner'), 'ok');
       break;
     case 'profile':
-      S.peerProfile = d.profile; S.peerName = d.profile.name || S.peerName;
+      S.peerProfile = cleanProfile(d.profile); S.peerName = S.peerProfile.name || S.peerName; S.peerProfile.name = S.peerName;
       setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars(); break;
     case 'react': floatEmoji(d.emoji); break;
   }

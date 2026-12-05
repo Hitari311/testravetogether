@@ -22,6 +22,11 @@ jobs:
         run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
       - name: Stamp the web build number
         run: sed -i "s/__WEB_BUILD__/${{ github.run_number }}/" web/index.html
+      - name: Add the connection library (from npm, integrity-checked)
+        run: |
+          npm pack peerjs@1.5.4 --silent
+          tar xzf peerjs-1.5.4.tgz
+          cp package/dist/peerjs.min.js web/peerjs.min.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
