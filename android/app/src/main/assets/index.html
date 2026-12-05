@@ -151,6 +151,38 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+/* profile: centred card like Rave */
+#profShade{position:fixed;inset:0;z-index:69;background:rgba(4,3,8,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0}}
+#profPanel{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(500px,94vw);height:min(860px,92vh);border-radius:20px;border:1px solid rgba(255,255,255,.12);overflow:hidden;background:#141219;box-shadow:0 30px 90px rgba(0,0,0,.7);animation:pfIn .26s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pfIn{from{opacity:0;transform:translate(-50%,-48%) scale(.94)}}
+.pf-bg{position:absolute;inset:-40px;z-index:0;background-size:cover;background-position:center;filter:blur(38px) saturate(170%) brightness(.75);transform:scale(1.15);transition:background-image .3s}
+.pf-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,9,14,.15) 0%,rgba(10,9,14,.55) 45%,rgba(10,9,14,.88) 100%)}
+#profPanel .sp-top,#profPanel .sp-body{position:relative;z-index:1}
+#profPanel .sp-top{padding:16px 14px 14px 16px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(10,9,14,.18)}
+#profPanel .sp-top .icon{align-self:flex-start;font-size:16px;opacity:.85}
+#profPanel .sp-body{padding:4px 12px 24px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+#profPanel .pf-av{width:84px!important;height:84px!important;font-size:44px!important}
+#profPanel .pf-name{font-size:20px;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+#profPanel .pf-handle,#profPanel .pf-st{color:#e6e3f0;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+#profPanel .pill{background:rgba(255,255,255,.16);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);color:#fff}
+#profPanel .pill:hover{background:rgba(255,255,255,.26)}
+#profPanel .pf-sh{color:#fff;font-size:14px;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+#profPanel .pf-ic{filter:none}
+.pf-ic{display:flex}.pf-svg{width:17px;height:17px;fill:currentColor}
+#profPanel .pf-list,#profPanel .pf-tile,#profPanel .fr-code,#profPanel .pf-bio-in{background:rgba(12,11,18,.42);border:1px solid rgba(255,255,255,.07);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#profPanel .pf-tile b{font-size:17px}
+#profPanel .pf-bio{background:rgba(12,11,18,.3);border-radius:12px;padding:10px 12px}
+#profPanel .pf-gi.add{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.1)}
+#profPanel .seg,#profPanel .pf-tabs{background:rgba(12,11,18,.5);border:1px solid rgba(255,255,255,.08)}
+#profPanel .pf-chartbox{background:rgba(12,11,18,.35);border-radius:14px;padding:10px;border:1px solid rgba(255,255,255,.06)}
+#profPanel .donut .hole{background:rgba(16,14,22,.95)}
+#profPanel .pf-vt{box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#profPanel .pf-fr .av{border:2px solid rgba(255,255,255,.85);box-shadow:0 4px 16px rgba(0,0,0,.4)}
+#profPanel .pf-soc{background:rgba(12,11,18,.3);margin-bottom:6px}
+#profPanel .empty{color:#d9d5e6}
+@media (max-width:560px){#profPanel{width:100vw;height:100%;max-height:none;border-radius:0;top:0;left:0;transform:none;animation:spIn .22s ease}}
+
 .av-me,.av-peer,#lobbyAv{cursor:pointer}
 
 /* animated aurora background */
@@ -770,7 +802,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   <div id="emojiGrid"></div>
 </div>
 <audio id="voiceOut" autoplay playsinline></audio>
+<div id="profShade" hidden></div>
 <div id="profPanel" class="sidepanel" hidden>
+  <div class="pf-bg" id="profBg"></div>
   <div class="sp-top"><div id="profHead" style="flex:1;min-width:0"></div><button class="icon" id="profClose" title="Close">✕</button></div>
   <div class="sp-body" id="profBody"></div>
 </div>
@@ -3596,7 +3630,20 @@ async function verifyTxt(pub, sig, t) {
 
 /* --- my profile data --- */
 const SECTIONS = { bio: 'Bio', gallery: 'Gallery', stats: 'Stats', friends: 'Friends', videos: 'Videos', socials: 'Socials', interests: 'Interests' };
-const SEC_ICON = { bio: '📝', gallery: '🖼️', stats: '📊', friends: '👥', videos: '▶', socials: '🔗', interests: '◔' };
+const SEC_ICON = {
+  eye: 'M12 5C7 5 3 9.5 2 12c1 2.5 5 7 10 7s9-4.5 10-7c-1-2.5-5-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z',
+  bio: 'M3 6h11v2H3zm0 4h11v2H3zm0 4h7v2H3zm14-3a3 3 0 110-6 3 3 0 010 6zm-5 7c0-2.5 2.5-4 5-4s5 1.5 5 4v1H12z',
+  gallery: 'M4 4h16v16H4zm2 2v9l4-4 3 3 2-2 3 3V6zm9 1.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3z',
+  stats: 'M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z',
+  friends: 'M9 11a3.5 3.5 0 110-7 3.5 3.5 0 010 7zm7 0a3 3 0 110-6 3 3 0 010 6zM2 19c0-3 3-5 7-5s7 2 7 5v1H2zm15-5c3 0 5 1.6 5 4.5V20h-4v-1c0-2-.8-3.6-2.2-4.8z',
+  videos: 'M7 5l12 7-12 7z',
+  socials: 'M18 16a3 3 0 00-2.2 1l-7-3.6a3 3 0 000-2.8l7-3.6A3 3 0 1015 5a3 3 0 00.1.7l-7 3.6a3 3 0 100 5.4l7 3.6A3 3 0 1018 16z',
+  interests: 'M12 2a10 10 0 1010 10h-3a7 7 0 11-7-7z'
+};
+function svgIcon(k) {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), pth = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'pf-svg'); pth.setAttribute('d', SEC_ICON[k] || ''); pth.setAttribute('fill-rule', 'evenodd'); s.append(pth); return s;
+}
 function prof() {
   const p = Object.assign({ handle: '', flag: '', bio: '', gallery: [], socials: [], order: Object.keys(SECTIONS), vis: {} }, store.get('prof', {}));
   if (!p.handle) { p.handle = ((cfg.name || 'user').toLowerCase().replace(/[^a-z0-9]/g, '') || 'user').slice(0, 12) + Math.floor(100 + Math.random() * 900); store.set('prof', p); }
@@ -4057,7 +4104,9 @@ function renderThread(uid) {
 }
 
 /* --- profile panel --- */
-function closeProfile() { $('#profPanel').hidden = true; FR.view = null; }
+function closeProfile() { $('#profPanel').hidden = true; $('#profShade').hidden = true; FR.view = null; }
+$('#profShade').onclick = () => closeProfile();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#profPanel').hidden && $('#lightbox').hidden && $('#editProf').hidden) closeProfile(); });
 $('#profClose').onclick = closeProfile;
 function fetchView(uid) {
   return new Promise(res => {
@@ -4070,7 +4119,7 @@ function fetchView(uid) {
 }
 async function openProfile(uid, preview) {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  $('#profPanel').hidden = false;
+  $('#profPanel').hidden = false; $('#profShade').hidden = false;
   const mine = !uid || (FR.me && uid === FR.me.uid);
   if (mine) { FR.view = { mine: true, preview: preview || null }; return renderProfile(); }
   const fr = store.get('friends', {})[uid];
@@ -4099,6 +4148,8 @@ function renderProfile() {
   const v = mine ? profileView(level) : V.v;
   const p = mine ? prof() : null, editing = mine && !V.preview;
   const card = v.card || {};
+  const bgSrc = (v.gallery && v.gallery[0]) || card.avatar;
+  $('#profBg').style.backgroundImage = bgSrc ? `url("${bgSrc}")` : `radial-gradient(circle at 25% 20%,${(card.cute && card.cute.c[1]) || '#8b6cff'},transparent 60%),radial-gradient(circle at 80% 70%,${(card.cute && card.cute.c[0]) || '#ff5d8f'},transparent 60%),#2a2340`;
   // header
   let status;
   if (mine) status = { t: 'Online', c: 'on' };
@@ -4125,7 +4176,7 @@ function renderProfile() {
   $('#profHead').innerHTML = ''; $('#profHead').append(head);
   if (V.preview) body.append(el('div', { class: 'pf-banner' }, `Previewing as ${V.preview === 'friend' ? 'a friend' : 'the public'}`, el('button', { class: 'pill', text: 'Done', onclick: () => { FR.view.preview = null; renderProfile(); } })));
   if (mine && !V.preview) {
-    body.append(section(null, 'Preview your profile', '👁', el('div', { class: 'pf-list' },
+    body.append(section(null, 'Preview your profile', 'eye', el('div', { class: 'pf-list' },
       el('button', { class: 'pf-li', onclick: () => { FR.view.preview = 'friend'; renderProfile(); } }, '👥', el('span', { text: 'View as friend' }), el('i', { text: '›' })),
       el('button', { class: 'pf-li', onclick: () => { FR.view.preview = 'public'; renderProfile(); } }, '👁', el('span', { text: 'View as public' }), el('i', { text: '›' })))));
   }
@@ -4134,7 +4185,7 @@ function renderProfile() {
   const order = (mine ? p.order : (v.order && v.order.length ? v.order : Object.keys(SECTIONS)));
   order.forEach(k => {
     const content = sectionContent(k, v, editing, p);
-    if (content) body.append(section(editing ? k : null, SECTIONS[k], SEC_ICON[k], content, p));
+    if (content) body.append(section(editing ? k : null, SECTIONS[k], k, content, p));
   });
 }
 function eyeBtn(p, key, small) {
@@ -4150,7 +4201,7 @@ function section(key, title, icon, content, p) {
     hdl.onpointerdown = e => startDrag(e, key);
     tools.append(hdl);
   }
-  return el('div', { class: 'pf-sec', 'data-k': key || '' }, el('div', { class: 'pf-sh' }, el('span', { class: 'pf-ic', text: icon }), el('span', { text: title.toUpperCase() }), tools), content);
+  return el('div', { class: 'pf-sec', 'data-k': key || '' }, el('div', { class: 'pf-sh' }, el('span', { class: 'pf-ic' }, svgIcon(icon)), el('span', { text: title.toUpperCase() }), tools), content);
 }
 function startDrag(e, key) {
   e.preventDefault();
