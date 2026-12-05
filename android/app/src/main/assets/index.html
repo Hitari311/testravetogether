@@ -29,6 +29,130 @@ label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 .center{align-items:center;justify-content:center;padding:24px}
 .card{background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:26px;width:100%;max-width:440px;backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 20px 60px rgba(0,0,0,.45)}
 
+
+/* profiles, friends, DMs */
+.sidepanel{position:fixed;top:0;right:0;bottom:0;width:min(500px,100vw);z-index:70;display:flex;flex-direction:column;background:rgba(18,16,26,.9);backdrop-filter:blur(28px) saturate(150%);-webkit-backdrop-filter:blur(28px) saturate(150%);border-left:1px solid rgba(255,255,255,.08);box-shadow:-20px 0 60px rgba(0,0,0,.5);animation:spIn .22s ease}
+@keyframes spIn{from{transform:translateX(30px);opacity:0}}
+.sp-top{display:flex;align-items:center;gap:8px;padding:14px 12px 12px 16px;border-bottom:1px solid rgba(255,255,255,.07)}
+.sp-body{flex:1;overflow-y:auto;padding:10px 12px 30px}
+.pf-head{display:flex;align-items:center;gap:14px}
+.pf-av{width:74px!important;height:74px!important;font-size:38px!important;border:3px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.pf-id{flex:1;min-width:0}
+.pf-name{font-size:18px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-handle{color:var(--muted);font-size:14px;display:flex;align-items:center;gap:6px}
+.flag{width:22px;height:15px;border-radius:3px;object-fit:cover}
+.pf-st{font-size:13.5px;display:flex;align-items:center;gap:6px;color:var(--muted)}
+.pdot{width:9px;height:9px;border-radius:50%;background:#666;display:inline-block;flex:none}
+.pdot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}.pdot.room{background:#ff9f43;box-shadow:0 0 6px #ff9f43}
+small.on{color:var(--ok)}small.room{color:#ffb86b}
+.pf-actions{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.pill{border-radius:999px;padding:7px 14px;font-weight:700;font-size:13.5px;background:rgba(255,255,255,.12);white-space:nowrap}
+.pill.ghosty{background:transparent;padding:4px 10px}
+.pill:disabled{opacity:.6;cursor:default}
+.pf-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin-bottom:8px;border-radius:12px;background:rgba(139,108,255,.18);font-size:13.5px}
+.pf-sec{margin:14px 0 6px;border-radius:14px;transition:background .15s}
+.pf-sec.dragging{opacity:.5}.pf-sec.drop{background:rgba(139,108,255,.12);outline:1px dashed var(--accent2)}
+.pf-sh{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:800;letter-spacing:.06em;color:#cfcbe0;margin:0 4px 8px}
+.pf-ic{font-size:13px;filter:grayscale(1) brightness(1.6)}
+.pf-tools{margin-left:auto;display:flex;align-items:center;gap:4px}
+.eye{background:transparent;padding:2px 6px;font-size:14px;opacity:.8;border-radius:8px}
+.eye.sm{font-size:12px;padding:1px 4px}.eye.me{opacity:1}.eye.friends{opacity:1}
+.drag{cursor:grab;color:var(--muted);padding:0 4px;touch-action:none;user-select:none;font-size:15px}
+.pf-list{background:rgba(255,255,255,.05);border-radius:14px;overflow:hidden}
+.pf-li{display:flex;width:100%;align-items:center;gap:14px;padding:14px 16px;background:transparent;border-radius:0;text-align:left;font-weight:600}
+.pf-li + .pf-li{border-top:1px solid rgba(255,255,255,.07)}
+.pf-li span{flex:1}.pf-li i{font-style:normal;color:var(--muted)}
+.pf-bio,.pf-bio-in{padding:6px 6px;font-size:14.5px;white-space:pre-wrap}
+.pf-bio-in{width:100%;min-height:64px;resize:vertical;font:inherit;color:var(--text);background:rgba(255,255,255,.04);border:1px solid transparent;border-radius:10px;outline:none}
+.pf-bio-in:focus{border-color:var(--accent2)}
+.pf-gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pf-gi{position:relative;aspect-ratio:3/4;border-radius:14px;background:center/cover no-repeat rgba(255,255,255,.07);cursor:zoom-in}
+.pf-gi.add{font-size:30px;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;background:rgba(255,255,255,.09)}
+.pf-x{position:absolute;top:5px;right:5px;width:24px;height:24px;padding:0;border-radius:50%;background:rgba(0,0,0,.65);font-size:12px}
+.pf-x.inline{position:static;margin-left:auto}
+.pf-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pf-tile{position:relative;display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:rgba(255,255,255,.06);min-width:0}
+.pf-tile > div{min-width:0}
+.pf-ti{font-size:24px;flex:none}
+.pf-tile small{display:block;color:#cfcbe0;font-size:13px}
+.pf-tile b{font-size:16px;white-space:nowrap}
+.pf-tile .eye{position:absolute;top:4px;right:4px}
+.u{font-size:.8em;font-weight:600}
+.pf-chartbox{margin-top:10px}
+.pf-chartbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.seg{display:flex;background:rgba(255,255,255,.08);border-radius:999px;padding:3px}
+.seg button{background:transparent;border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px}
+.seg button.on{background:#fff;color:#111}
+.pf-chartbar .nav{background:transparent;padding:4px 8px;font-size:18px}
+.pf-chartbar .nav:disabled{opacity:.3}
+.rng{font-size:12.5px;color:#cfcbe0}
+.tot{margin-left:auto;font-size:15px}
+.pf-chart{width:100%;height:auto;display:block}
+.pf-chart .grid{stroke:rgba(255,255,255,.1)}
+.pf-chart .gl{fill:var(--muted);font-size:10px}
+.pf-chart .xl{fill:var(--muted);font-size:10px;text-anchor:middle}
+.pf-chart .bar{fill:#6fb3b0}.pf-chart .bar.now{fill:#cff5f0}
+.pf-row-vis{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);padding:6px 4px 0}
+.pf-friends{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:10px}
+.pf-fr{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;text-align:center}
+.pf-fr .av{width:64px;height:64px;font-size:32px}
+.pf-fr small{font-size:12px;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-tabs{display:flex;gap:2px;background:rgba(255,255,255,.08);border-radius:999px;padding:3px;width:max-content;margin:0 0 8px auto}
+.pf-tab{display:flex;align-items:center;border-radius:999px}
+.pf-tab button{background:transparent;border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px}
+.pf-tab.on{background:#fff}.pf-tab.on button{color:#111}.pf-tab.on .eye{filter:invert(1)}
+.pf-vids{display:grid;grid-auto-flow:column;grid-auto-columns:46%;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.pf-v{cursor:pointer;min-width:0}
+.pf-vt{position:relative;aspect-ratio:16/9;border-radius:12px;background:center/cover no-repeat #222}
+.pf-vt.drive{background:linear-gradient(135deg,#2c5364,#203a43,#0f2027);display:flex;align-items:center;justify-content:center}
+.pf-dr{font-size:30px}
+.pf-vd{position:absolute;left:5px;top:5px;background:rgba(0,0,0,.75);font-size:11px;font-weight:700;padding:1px 5px;border-radius:5px}
+.pf-vk{position:absolute;right:5px;top:5px;background:rgba(0,0,0,.6);font-size:10px;padding:1px 5px;border-radius:5px}
+.pf-vn{font-size:12.5px;font-weight:600;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pf-soc{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px}
+.pf-soc:hover{background:rgba(255,255,255,.05)}
+.pf-soc img{width:22px;height:22px;border-radius:5px}
+.pf-soc a{color:var(--text);text-decoration:none;font-weight:600}
+.pf-int{display:flex;align-items:center;gap:22px;padding:6px}
+.donut{width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.donut .hole{width:92px;height:92px;border-radius:50%;background:#16141f;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px}
+.legend div{display:flex;align-items:center;gap:8px;margin:8px 0;font-weight:600}
+.legend i{width:12px;height:12px;border-radius:3px}
+.legend small{color:var(--muted)}
+.fr-code{background:rgba(255,255,255,.05);border-radius:14px;padding:12px}
+.code-big{flex:1;font-size:20px;letter-spacing:.08em;font-family:ui-monospace,Consolas,monospace}
+.fr-h{margin:16px 4px 6px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fr-row{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px}
+.fr-row:hover{background:rgba(255,255,255,.04)}
+.fr-row .av,.dm-head .av{width:40px;height:40px;font-size:21px;cursor:pointer}
+.av-wrap{position:relative}.av-wrap .pdot{position:absolute;right:0;bottom:0;border:2px solid #16141f;width:12px;height:12px}
+.fr-mid{flex:1;min-width:0;cursor:pointer}
+.fr-mid b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-mid small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.sm{padding:6px 10px;font-size:14px;position:relative}
+button.sm:disabled{opacity:.35;cursor:default}
+.dot-n{position:absolute;top:-4px;right:-4px;background:var(--accent);color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:0 5px;line-height:16px}
+.frBadge{position:absolute;top:-3px;right:-3px;background:var(--accent);color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:0 5px;line-height:16px;font-family:system-ui}
+.dm-head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.07)}
+#frBody:has(.dm-list){display:flex;flex-direction:column;padding-bottom:10px}
+.dm-list{flex:1;overflow-y:auto;padding:10px 2px;min-height:120px}
+.dm-day{text-align:center;font-size:11.5px;color:var(--muted);margin:10px 0}
+.dm-m{display:flex;flex-direction:column;align-items:flex-start;margin:4px 0}
+.dm-m.me{align-items:flex-end}
+.dm-b{max-width:80%;padding:8px 12px;border-radius:16px 16px 16px 4px;background:rgba(255,255,255,.1);white-space:pre-wrap;word-break:break-word}
+.dm-m.me .dm-b{border-radius:16px 16px 4px 16px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.dm-m small{font-size:10.5px;color:var(--muted);margin:2px 4px}
+.dm-send{display:flex;gap:6px;padding-top:8px}
+.modal{position:fixed;inset:0;z-index:85;background:rgba(5,4,10,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+.sel{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)}
+#invCard{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:90;width:min(380px,94vw);background:rgba(30,27,42,.98);border:1px solid var(--accent2);border-radius:16px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6)}
+#notif{position:fixed;right:16px;top:16px;z-index:91;display:flex;align-items:center;gap:10px;max-width:min(360px,90vw);padding:10px 14px;border-radius:14px;background:rgba(30,27,42,.97);border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 40px rgba(0,0,0,.5);cursor:pointer;animation:spIn .2s ease}
+#notif .av{width:32px;height:32px;font-size:17px}
+#lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
+#likeBtn.on{color:var(--accent)}
+.av-me,.av-peer,#lobbyAv{cursor:pointer}
+
 /* animated aurora background */
 .aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 50% 115%,#1d1236 0%,#0b0a12 62%);transition:opacity 1.2s ease}
 .aurora span{position:absolute;border-radius:50%;mix-blend-mode:screen;will-change:transform}
@@ -453,7 +577,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <!-- LOBBY -->
 <section id="lobby" class="screen center">
   <div class="card">
-    <div class="row"><p class="logo" style="flex:1">Drive<span>Watch</span></p><button class="icon" id="openSettings" title="Settings">⚙️</button></div>
+    <div class="row"><p class="logo" style="flex:1">Drive<span>Watch</span></p><button class="icon openFriends" title="Friends" style="position:relative">👥<span class="frBadge" hidden></span></button><button class="icon" id="openSettings" title="Settings">⚙️</button></div>
     <div class="row" style="gap:12px;margin:6px 0 4px"><div id="lobbyAv" class="av lg" style="width:48px;height:48px;font-size:26px"></div><p class="sub" id="hello" style="margin:0">Hi 👋</p></div>
     <label>Your room code</label>
     <div class="row">
@@ -484,6 +608,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span></span>
     <span class="spacer"></span>
     <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇 Mic off</button>
+    <button class="ghost openFriends" title="Friends &amp; messages" style="padding:6px 10px;position:relative">👥<span class="frBadge" hidden></span></button>
     <button class="ghost" id="roomSettingsBtn" title="Settings" style="padding:6px 10px">⚙️</button>
     <button class="ghost" id="leaveBtn" style="padding:6px 12px">Leave</button>
   </header>
@@ -515,6 +640,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <div id="volBox"><button id="muteBtn" title="Mute (M)">🔊</button><input type="range" id="volSl" min="0" max="100" value="100"></div>
           <span class="txt" id="timeTxt">0:00 / 0:00</span>
           <span class="sp"></span>
+          <button id="likeBtn" title="Like this video (shows on your profile)" hidden>♡</button>
           <select id="aSel" title="Audio track" hidden></select>
           <select id="qSel" title="Quality" hidden></select>
           <button id="ytSwitchBtn" title="Switch this video to YouTube's own player (just for you)" hidden>▶ YT player</button>
@@ -644,6 +770,26 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   <div id="emojiGrid"></div>
 </div>
 <audio id="voiceOut" autoplay playsinline></audio>
+<div id="profPanel" class="sidepanel" hidden>
+  <div class="sp-top"><div id="profHead" style="flex:1;min-width:0"></div><button class="icon" id="profClose" title="Close">✕</button></div>
+  <div class="sp-body" id="profBody"></div>
+</div>
+<div id="friendsPanel" class="sidepanel" hidden>
+  <div class="sp-top"><b id="frTitle" style="flex:1;font-size:17px">Friends</b><button class="icon" id="frClose" title="Close">✕</button></div>
+  <div class="sp-body" id="frBody"></div>
+</div>
+<div id="editProf" class="modal" hidden><div class="card" style="max-width:380px">
+  <b style="font-size:17px">Edit profile</b>
+  <label>Your @name</label><input id="epHandle" maxlength="21">
+  <label>Country</label><select id="epFlag" class="sel"></select>
+  <button class="ghost full" id="epPic" style="margin-top:14px">Change name &amp; picture…</button>
+  <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" id="epCancel">Cancel</button><button class="primary" id="epSave">Save</button></div>
+</div></div>
+<div id="invCard" hidden><div class="row" style="gap:12px"><div class="av" id="invAv" style="width:44px;height:44px;font-size:22px"></div><div id="invTxt" style="flex:1"></div></div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="ghost" id="invNo">Not now</button><button class="primary" id="invYes">Join 🎬</button></div></div>
+<div id="notif" hidden><div class="av" id="notifAv"></div><span id="notifTxt"></span></div>
+<div id="lightbox" hidden><img id="lightImg" alt=""></div>
+<input type="file" id="galFile" accept="image/*" hidden>
 <div id="toast"></div>
 
 <script>
@@ -985,9 +1131,13 @@ function guardConnection(c) {
   c.on('close', () => { clearTimeout(timer); finish(); });
   c.on('data', async d => {
     if (done || !d || d.type !== 'hello') return;
-    const ok = !!cfg.roomPass && safeEq(str(d.proof, 128), await hmac(cfg.roomPass, 'g:' + n));
-    if (!ok) { clearTimeout(timer); finish(); noteFail(); bye('password'); return; }
     const device = str(d.device, 64), trusted = store.get('trustedDevices', {});
+    // a friend you (or your partner) invited proves the one-time invite pass instead of the password
+    const tok = /^[0-9a-f]{32}$/.test(d.inv || '') ? d.inv : '', all = tok ? invites() : {}, inv = tok && all[tok];
+    const viaInvite = !!(inv && device && inv.code === S.code && (!inv.device || inv.device === device) && safeEq(str(d.proof, 128), await hmac(tok, 'g:' + n)));
+    const ok = viaInvite || (!!cfg.roomPass && safeEq(str(d.proof, 128), await hmac(cfg.roomPass, 'g:' + n)));
+    if (!ok) { clearTimeout(timer); finish(); noteFail(); bye('password'); return; }
+    if (viaInvite) { inv.device = device; store.set('invites', all); trusted[device] = { name: str(d.name, 24), at: Date.now() }; store.set('trustedDevices', trusted); }
     if (!device || !trusted[device]) {
       const allow = await askToJoin(d);
       if (done) return;
@@ -997,14 +1147,15 @@ function guardConnection(c) {
     clearTimeout(timer); finish();
     if (S.conn && S.conn !== c) { try { S.conn.close(); } catch (e) {} }
     attachConn(c);
-    welcomeGuest(d);
+    await welcomeGuest(d, viaInvite ? tok : null);
+    sendIdent();
   });
 }
-async function welcomeGuest(d) {
+async function welcomeGuest(d, tok) {
   S.peerName = str(d.name, 24) || 'Partner'; S.peerProfile = cleanProfile(d.profile); S.peerProfile.name = S.peerName;
   setStatus('Connected with ' + S.peerName, 'ok'); refreshAvatars();
   sysMsg(S.peerName + ' joined 🎉');
-  send({ type: 'welcome', name: cfg.name, profile: myProfile(), hostProof: await hmac(cfg.roomPass, 'h:' + str(d.gn, 64)),
+  send({ type: 'welcome', name: cfg.name, profile: myProfile(), hostProof: await hmac(tok || cfg.roomPass, 'h:' + str(d.gn, 64)),
          config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' }, auth: S.authToken,
          current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
   if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
@@ -1076,20 +1227,22 @@ async function handle(d) {
   switch (d.type) {
     case 'challenge': {
       S.gn = randHex(16);
-      const proof = cfg.joinPass ? await hmac(cfg.joinPass, 'g:' + str(d.n, 64)) : '';
-      send({ type: 'hello', name: cfg.name, profile: myProfile(), device: cfg.deviceId, proof, gn: S.gn });
+      const key = S.inviteToken || cfg.joinPass;
+      const proof = key ? await hmac(key, 'g:' + str(d.n, 64)) : '';
+      send({ type: 'hello', name: cfg.name, profile: myProfile(), device: cfg.deviceId, proof, gn: S.gn, inv: S.inviteToken || undefined });
       setStatus('Waiting for your partner to let you in…', 'wait');
       break;
     }
     case 'denied': {
       S.denied = true;
-      const why = { password: 'Wrong room password. Check it with your partner and join again', rejected: 'Your partner didn\'t let this device in',
+      const why = { password: S.inviteToken ? 'That invite has expired. Ask for a new one' : 'Wrong room password. Check it with your partner and join again', rejected: 'Your partner didn\'t let this device in',
                     locked: 'Too many wrong passwords. Try again in 10 minutes', timeout: 'Timed out waiting for your partner to approve' }[d.reason] || 'Couldn\'t join this room';
       setStatus(why, 'bad'); toast(why, 6000); sysMsg('🔒 ' + why);
       break;
     }
     case 'welcome': {
-      if (!cfg.joinPass || !safeEq(str(d.hostProof, 128), await hmac(cfg.joinPass, 'h:' + S.gn))) {
+      const wkey = S.inviteToken || cfg.joinPass;
+      if (!wkey || !safeEq(str(d.hostProof, 128), await hmac(wkey, 'h:' + S.gn))) {
         S.denied = true; setStatus('This isn\'t your partner\'s room (password check failed). Not joining', 'bad');
         try { S.conn.close(); } catch (e) {} break;
       }
@@ -3398,6 +3551,808 @@ $('#ytGo').onclick = () => ytSearch();
 $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.tab === 'yt' && !$('#ytQ').value.trim() && (!YTF.at || Date.now() - YTF.at > 10 * 60e3)) { YTF.at = Date.now(); ytHome(); }
 }));
+
+/* ---------- profiles, friends, DMs and invites (no login: each device has its own signed identity) ---------- */
+function el(tag, a, ...kids) {
+  const e = document.createElement(tag);
+  if (a) for (const k in a) {
+    const v = a[k]; if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v === true ? '' : v);
+  }
+  kids.flat().forEach(c => { if (c == null || c === false) return; e.append(c.nodeType ? c : String(c)); });
+  return e;
+}
+const FR = { me: null, key: null, peer: null, conns: {}, pres: {}, waits: {}, view: null, thread: null };
+const b64 = buf => { let s = ''; new Uint8Array(buf).forEach(b => s += String.fromCharCode(b)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const B32 = 'abcdefghijkmnpqrstuvwxyz23456789';
+async function idFromPub(pub) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', unb64(pub)));
+  let bits = 0, val = 0, out = '';
+  for (const b of h) { val = ((val << 8) | b) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } if (out.length >= 12) break; }
+  return out.slice(0, 12);
+}
+const fmtCode = id => id ? id.match(/.{1,4}/g).join('-') : '';
+const readCode = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/[^abcdefghijkmnpqrstuvwxyz23456789]/g, '');
+async function initIdentity() {
+  let id = store.get('ident', null);
+  if (!id || !id.pub || !id.priv) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const pub = b64(await crypto.subtle.exportKey('raw', kp.publicKey));
+    id = { pub, priv: await crypto.subtle.exportKey('jwk', kp.privateKey), uid: await idFromPub(pub) };
+    store.set('ident', id);
+  }
+  FR.me = id;
+  FR.key = await crypto.subtle.importKey('jwk', id.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+}
+async function signTxt(t) { return b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, FR.key, new TextEncoder().encode(t))); }
+async function verifyTxt(pub, sig, t) {
+  try {
+    const k = await crypto.subtle.importKey('raw', unb64(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unb64(sig), new TextEncoder().encode(t));
+  } catch (e) { return false; }
+}
+
+/* --- my profile data --- */
+const SECTIONS = { bio: 'Bio', gallery: 'Gallery', stats: 'Stats', friends: 'Friends', videos: 'Videos', socials: 'Socials', interests: 'Interests' };
+const SEC_ICON = { bio: '📝', gallery: '🖼️', stats: '📊', friends: '👥', videos: '▶', socials: '🔗', interests: '◔' };
+function prof() {
+  const p = Object.assign({ handle: '', flag: '', bio: '', gallery: [], socials: [], order: Object.keys(SECTIONS), vis: {} }, store.get('prof', {}));
+  if (!p.handle) { p.handle = ((cfg.name || 'user').toLowerCase().replace(/[^a-z0-9]/g, '') || 'user').slice(0, 12) + Math.floor(100 + Math.random() * 900); store.set('prof', p); }
+  if (!p.flag) { p.flag = /Cairo/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '') ? 'EG' : (((navigator.language || '').match(/-([A-Z]{2})$/i) || [])[1] || '').toUpperCase(); }
+  Object.keys(SECTIONS).forEach(k => { if (!p.order.includes(k)) p.order.push(k); });
+  p.order = p.order.filter(k => SECTIONS[k]);
+  return p;
+}
+function setProf(p) { store.set('prof', p); }
+const VIS_LABEL = { all: 'Everyone can see this', friends: 'Only friends can see this', me: 'Only you can see this' };
+const visOf = (p, k) => p.vis[k] || 'all';
+const canSee = (v, level) => level === 'me' || v === 'all' || (v === 'friends' && level === 'friend');
+function myCard() { const p = prof(); return Object.assign(myProfile(), { handle: p.handle, flag: p.flag }); }
+function cleanCard(c) {
+  c = c && typeof c === 'object' ? c : {};
+  return Object.assign(cleanProfile(c), { handle: str(c.handle, 24).replace(/[^\w.]/g, ''), flag: /^[A-Z]{2}$/.test(c.flag || '') ? c.flag : '' });
+}
+const flagImg = cc => cc ? el('img', { class: 'flag', src: `https://flagcdn.com/w40/${cc.toLowerCase()}.png`, alt: cc, title: regionName(cc) }) : null;
+function regionName(cc) { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(cc); } catch (e) { return cc; } }
+
+/* --- watch stats (kept on this device) --- */
+const today = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function stats() { return Object.assign({ joined: Date.now(), days: {}, roomSec: 0, longest: 0, largest: 1, sites: {}, vids: {}, liked: {} }, store.get('stats', {})); }
+if (!store.get('stats', null)) store.set('stats', stats());
+FR.sess = 0;
+setInterval(() => {
+  if (!$('#room').classList.contains('active')) { FR.sess = 0; return; }
+  const st = stats(), d = today();
+  st.days[d] = (st.days[d] || 0) + 10; st.roomSec += 10; FR.sess += 10; st.longest = Math.max(st.longest, FR.sess);
+  if (S.conn && S.conn.open) st.largest = Math.max(st.largest || 1, 2);
+  let playing = false; try { playing = !!S.current && P.ok() && !P.paused(); } catch (e) {}
+  if (playing) {
+    const k = S.current.kind === 'yt' ? 'yt' : 'drive', key = k + ':' + S.current.id;
+    st.sites[k] = (st.sites[k] || 0) + 10;
+    const v = st.vids[key] || (st.vids[key] = { kind: k, id: S.current.id, name: str(S.current.name, 200), sec: 0, n: 1 });
+    v.sec += 10; v.last = Date.now(); v.name = str(S.current.name, 200) || v.name;
+  }
+  const keys = Object.keys(st.vids);
+  if (keys.length > 300) keys.sort((a, b) => (st.vids[a].last || 0) - (st.vids[b].last || 0)).slice(0, keys.length - 300).forEach(k => { if (!st.liked[k]) delete st.vids[k]; });
+  store.set('stats', st);
+}, 10000);
+(() => { const o = loadFile; loadFile = (f, b) => {
+  try {
+    if (f && f.id) {
+      const st = stats(), k = f.kind === 'yt' ? 'yt' : 'drive', key = k + ':' + f.id;
+      const v = st.vids[key] || (st.vids[key] = { kind: k, id: f.id, name: str(f.name, 200), sec: 0, n: 0 });
+      v.n++; v.last = Date.now(); store.set('stats', st);
+    }
+    setTimeout(syncLike, 0);
+  } catch (e) {}
+  return o(f, b);
+}; })();
+// ♥ the video that's playing (shows under Videos → Liked on your profile)
+function curKey() { return S.current ? (S.current.kind === 'yt' ? 'yt' : 'drive') + ':' + S.current.id : ''; }
+function syncLike() { const k = curKey(), b = $('#likeBtn'); b.hidden = !k; b.classList.toggle('on', !!(k && stats().liked[k])); b.textContent = b.classList.contains('on') ? '♥' : '♡'; }
+$('#likeBtn').onclick = () => {
+  const k = curKey(); if (!k) return;
+  const st = stats();
+  if (st.liked[k]) delete st.liked[k];
+  else { st.liked[k] = { kind: S.current.kind === 'yt' ? 'yt' : 'drive', id: S.current.id, name: str(S.current.name, 200), at: Date.now() }; toast('Added to your liked videos ♥'); }
+  store.set('stats', st); syncLike();
+};
+
+/* --- what other people get to see --- */
+function profileView(level) {
+  const p = prof(), st = stats(), ok = k => canSee(visOf(p, k), level), v = { card: myCard(), order: p.order, uid: FR.me && FR.me.uid };
+  if (ok('bio')) v.bio = p.bio;
+  if (ok('gallery')) v.gallery = p.gallery;
+  if (ok('socials')) v.socials = p.socials;
+  if (ok('stats')) {
+    v.stats = {};
+    const add = (k, val) => { if (ok('st.' + k)) v.stats[k] = val; };
+    add('time', st.roomSec); add('joined', st.joined); add('friends', Object.keys(store.get('friends', {})).length);
+    add('longest', st.longest); add('largest', st.largest || 1); add('watched', Object.keys(st.vids).length);
+    if (ok('st.chart')) { v.days = {}; Object.keys(st.days).sort().slice(-800).forEach(d => v.days[d] = st.days[d]); }
+  }
+  if (ok('friends')) {
+    const fr = store.get('friends', {});
+    v.friends = Object.keys(fr).sort((a, b) => (fr[a].since || 0) - (fr[b].since || 0)).slice(0, 12).map(id => Object.assign({ uid: id }, fr[id].card));
+  }
+  if (ok('videos')) {
+    const all = Object.values(st.vids), pickV = x => ({ kind: x.kind, id: x.id, name: x.name, sec: x.sec || 0 });
+    v.videos = {};
+    if (ok('vid.top')) v.videos.top = all.slice().sort((a, b) => b.sec - a.sec).slice(0, 15).map(pickV);
+    if (ok('vid.history')) v.videos.history = all.slice().sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 15).map(pickV);
+    if (ok('vid.liked')) v.videos.liked = Object.values(st.liked).sort((a, b) => b.at - a.at).slice(0, 15).map(x => Object.assign(pickV(x), { sec: (st.vids[x.kind + ':' + x.id] || {}).sec || 0 }));
+  }
+  if (ok('interests')) v.sites = { yt: st.sites.yt || 0, drive: st.sites.drive || 0 };
+  return v;
+}
+const num = (x, max) => { x = Number(x); return isFinite(x) && x >= 0 ? Math.min(x, max) : 0; };
+function safeUrl(u) { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && x.href.length <= 300 ? x.href : null; } catch (e) { return null; } }
+const cleanImg = (s, max) => typeof s === 'string' && s.length < max && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null;
+const arr = a => Array.isArray(a) ? a : [];
+function cleanVid(x) {
+  x = x || {}; const kind = x.kind === 'yt' ? 'yt' : 'drive';
+  if (kind === 'yt' ? !isYtId(x.id) : !isDriveId(x.id)) return null;
+  return { kind, id: x.id, name: str(x.name, 200) || 'Video', sec: num(x.sec, 1e9) };
+}
+function cleanView(v) {
+  v = v && typeof v === 'object' ? v : {};
+  const out = { card: cleanCard(v.card), order: arr(v.order).filter(k => SECTIONS[k]).slice(0, 10), uid: readCode(v.uid).slice(0, 12) };
+  if ('bio' in v) out.bio = str(v.bio, 500);
+  if ('gallery' in v) out.gallery = arr(v.gallery).slice(0, 6).map(x => cleanImg(x, 250000)).filter(Boolean);
+  if ('socials' in v) out.socials = arr(v.socials).slice(0, 10).map(safeUrl).filter(Boolean);
+  if (v.stats && typeof v.stats === 'object') {
+    out.stats = {};
+    ['time', 'joined', 'friends', 'longest', 'largest', 'watched'].forEach(k => { if (k in v.stats) out.stats[k] = num(v.stats[k], 1e13); });
+  }
+  if (v.days && typeof v.days === 'object') { out.days = {}; Object.keys(v.days).slice(-800).forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d)) out.days[d] = num(v.days[d], 86400); }); }
+  if ('friends' in v) out.friends = arr(v.friends).slice(0, 12).map(c => Object.assign(cleanCard(c), { uid: readCode(c && c.uid).slice(0, 12) }));
+  if (v.videos && typeof v.videos === 'object') { out.videos = {}; ['top', 'history', 'liked'].forEach(k => { if (k in v.videos) out.videos[k] = arr(v.videos[k]).slice(0, 20).map(cleanVid).filter(Boolean); }); }
+  if (v.sites && typeof v.sites === 'object') out.sites = { yt: num(v.sites.yt, 1e10), drive: num(v.sites.drive, 1e10) };
+  return out;
+}
+
+/* --- friend network: a second, permanent peer per device --- */
+const isFriend = uid => !!(uid && store.get('friends', {})[uid]);
+function frPeerStart() {
+  if (!FR.me || typeof Peer === 'undefined' || !cfg.name) return setTimeout(frPeerStart, 5000);
+  if (FR.peer && !FR.peer.destroyed) return;
+  const p = new Peer('dwfriend-' + FR.me.uid, PEER_OPTS);
+  FR.peer = p;
+  p.on('open', () => frPokeAll());
+  p.on('connection', c => frWire(c, false));
+  p.on('error', e => {
+    if (e.type === 'unavailable-id') { try { p.destroy(); } catch (x) {} FR.peer = null; setTimeout(frPeerStart, 20000); return; }
+    if (e.type === 'peer-unavailable') { const m = /dwfriend-([a-z0-9]+)/.exec(e.message || ''); if (m) frOffline(m[1]); }
+  });
+  p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { if (!p.destroyed) try { p.reconnect(); } catch (e) {} }, 3000); });
+}
+function frConnect(uid) {
+  if (!FR.peer || !FR.peer.open || FR.peer.destroyed || !uid || uid === FR.me.uid) return;
+  const c = FR.conns[uid]; if (c && (c.open || Date.now() - (c.__at || 0) < 20000)) return;
+  const n = FR.peer.connect('dwfriend-' + uid, { reliable: true });
+  n.__at = Date.now(); FR.conns[uid] = FR.conns[uid] && FR.conns[uid].open ? FR.conns[uid] : n;
+  frWire(n, true);
+}
+function frPokeAll() {
+  Object.keys(store.get('friends', {})).concat(Object.keys(store.get('freqOut', {}))).forEach(frConnect);
+}
+setInterval(frPokeAll, 45000);
+function frOffline(uid) { if (FR.pres[uid]) { delete FR.pres[uid]; frRender(); } }
+function frWire(c, out) {
+  c.__out = out; c.__n = randHex(16); c.__authed = false; c.__q = Promise.resolve();
+  const hi = () => { try { c.send({ t: 'hi', id: FR.me.uid, pub: FR.me.pub, n: c.__n }); } catch (e) {} };
+  if (c.open) hi(); else c.on('open', hi);
+  const kill = setTimeout(() => { if (!c.__authed) try { c.close(); } catch (e) {} }, 25000);
+  c.on('data', d => { c.__q = c.__q.then(() => frData(c, d)).catch(() => {}); });
+  c.on('close', () => {
+    clearTimeout(kill);
+    const uid = c.__uid || (c.peer || '').replace('dwfriend-', '');
+    if (FR.conns[uid] === c) { delete FR.conns[uid]; frOffline(uid); }
+  });
+  c.on('error', () => {});
+}
+async function frData(c, d) {
+  if (!d || typeof d !== 'object' || typeof d.t !== 'string') return;
+  if (!c.__authed) {
+    if (d.t === 'hi' && !c.__their) {
+      const pub = str(d.pub, 200), id = str(d.id, 20);
+      if (!pub || id !== await idFromPub(pub) || id === FR.me.uid || c.peer !== 'dwfriend-' + id) return c.close();
+      const fr = store.get('friends', {})[id];
+      if (fr && fr.pub !== pub) return c.close(); // someone pretending to be your friend
+      c.__their = { id, pub, n: str(d.n, 64) };
+      c.send({ t: 'proof', sig: await signTxt('dwf|' + c.__their.n + '|' + FR.me.uid + '|' + id) });
+    } else if (d.t === 'proof' && c.__their) {
+      if (!await verifyTxt(c.__their.pub, str(d.sig, 200), 'dwf|' + c.__n + '|' + c.__their.id + '|' + FR.me.uid)) return c.close();
+      c.__authed = true; c.__uid = c.__their.id; frAuthed(c);
+    }
+    return;
+  }
+  frMsg(c, d);
+}
+function frAuthed(c) {
+  const uid = c.__uid, old = FR.conns[uid];
+  if (old && old !== c && old.open && old.__authed) {
+    // both sides dialled at once: keep the line started by the smaller id
+    const keepOut = FR.me.uid < uid;
+    if (old.__out !== c.__out && c.__out !== keepOut) { try { c.close(); } catch (e) {} return; }
+    FR.conns[uid] = c; try { old.close(); } catch (e) {}
+  }
+  FR.conns[uid] = c;
+  FR.pres[uid] = FR.pres[uid] || { st: 'online' };
+  const fr = store.get('friends', {});
+  if (fr[uid]) { c.send({ t: 'card', card: myCard() }); frSendPres(uid, true); frFlush(uid); }
+  if (store.get('freqOut', {})[uid]) c.send({ t: 'freq', card: myCard() });
+  frRender();
+}
+const frSend = (uid, m) => { const c = FR.conns[uid]; if (c && c.open && c.__authed) { try { c.send(m); return true; } catch (e) {} } return false; };
+function frMsg(c, d) {
+  const uid = c.__uid, pub = c.__their.pub, friends = store.get('friends', {}), friend = !!friends[uid];
+  switch (d.t) {
+    case 'freq': {
+      const card = cleanCard(d.card), out = store.get('freqOut', {});
+      if (friend || out[uid]) { frMakeFriend(uid, pub, card); c.send({ t: 'facc', card: myCard() }); break; }
+      const inn = store.get('freqIn', {});
+      if (!inn[uid] && Object.keys(inn).length >= 30) break;
+      const isNew = !inn[uid];
+      inn[uid] = { pub, card, at: Date.now() }; store.set('freqIn', inn);
+      if (isNew) notify(card, `${card.name || 'Someone'} sent you a friend request`, () => openFriends());
+      frRender(); break;
+    }
+    case 'facc': {
+      if (!friend && !store.get('freqOut', {})[uid]) break;
+      const card = cleanCard(d.card);
+      if (!friend) { frMakeFriend(uid, pub, card); notify(card, `You and ${card.name || 'them'} are now friends 🎉`); }
+      break;
+    }
+    case 'fdel': {
+      const inn = store.get('freqIn', {}); delete inn[uid]; store.set('freqIn', inn);
+      if (friend) { delete friends[uid]; store.set('friends', friends); }
+      frRender(); break;
+    }
+    case 'card': if (friend) { friends[uid].card = cleanCard(d.card); store.set('friends', friends); frRender(); } break;
+    case 'pres': if (friend) { FR.pres[uid] = { st: d.st === 'room' ? 'room' : 'online', w: str(d.w, 200) }; frRender(); } break;
+    case 'dm': {
+      if (!friend) break;
+      const mid = str(d.mid, 40), text = str(d.text, 2000).trim(); if (!mid || !text) break;
+      const dms = store.get('dms', {}), th = dms[uid] || (dms[uid] = []);
+      c.send({ t: 'dmack', mid });
+      if (th.some(m => m.mid === mid)) break;
+      th.push({ mid, me: false, text, at: Date.now() }); if (th.length > 500) th.splice(0, th.length - 500);
+      store.set('dms', dms);
+      const open = !$('#friendsPanel').hidden && FR.thread === uid;
+      if (!open) { const u = store.get('dmUnread', {}); u[uid] = (u[uid] || 0) + 1; store.set('dmUnread', u); notify(friends[uid].card, `💬 ${friends[uid].card.name}: ${text.slice(0, 80)}`, () => openFriends(uid)); }
+      frRender(); break;
+    }
+    case 'dmack': {
+      const dms = store.get('dms', {}), m = (dms[uid] || []).find(x => x.mid === d.mid && x.me);
+      if (m && m.st !== 'ok') { m.st = 'ok'; store.set('dms', dms); if (FR.thread === uid) frRender(); }
+      break;
+    }
+    case 'inv': {
+      if (!friend) break;
+      const code = normalizeCode(str(d.code, 30)), token = str(d.token, 64);
+      if (code.length < 3 || !/^[0-9a-f]{32}$/.test(token)) break;
+      showInvite(uid, friends[uid].card, code, token, str(d.host, 24)); break;
+    }
+    case 'getprof': c.send({ t: 'prof', rid: str(d.rid, 32), p: profileView(friend ? 'friend' : 'public') }); break;
+    case 'prof': { const w = FR.waits[str(d.rid, 32)]; if (w) { delete FR.waits[d.rid]; w(cleanView(d.p)); } break; }
+  }
+}
+function frMakeFriend(uid, pub, card) {
+  const fr = store.get('friends', {}); fr[uid] = { pub, card, since: (fr[uid] && fr[uid].since) || Date.now() }; store.set('friends', fr);
+  const o = store.get('freqOut', {}), i = store.get('freqIn', {}); delete o[uid]; delete i[uid]; store.set('freqOut', o); store.set('freqIn', i);
+  frSendPres(uid, true); frFlush(uid); frRender();
+}
+function frFlush(uid) {
+  (store.get('dms', {})[uid] || []).filter(m => m.me && m.st !== 'ok').forEach(m => frSend(uid, { t: 'dm', mid: m.mid, text: m.text }));
+}
+function myPres() {
+  const inRoom = $('#room').classList.contains('active');
+  const showWhat = visOf(prof(), 'activity') !== 'me';
+  return { st: inRoom ? 'room' : 'online', w: inRoom && showWhat && S.current ? str(displayName(S.current), 200) : '' };
+}
+function frSendPres(uid, force) {
+  const p = myPres(), j = JSON.stringify(p);
+  if (uid) return frSend(uid, Object.assign({ t: 'pres' }, p));
+  if (!force && j === FR.lastPres) return;
+  FR.lastPres = j;
+  Object.keys(store.get('friends', {})).forEach(id => frSend(id, Object.assign({ t: 'pres' }, p)));
+}
+setInterval(() => {
+  frSendPres();
+  const cj = JSON.stringify(myCard());
+  if (cj !== FR.lastCard) { const first = !FR.lastCard; FR.lastCard = cj; if (!first) Object.keys(store.get('friends', {})).forEach(id => frSend(id, { t: 'card', card: myCard() })); }
+}, 5000);
+function addFriend(uid) {
+  uid = readCode(uid);
+  if (uid.length !== 12) return toast('That friend code doesn\'t look right (it\'s 12 letters and numbers)');
+  if (uid === FR.me.uid) return toast('That\'s your own code 🙂');
+  if (isFriend(uid)) return toast('You\'re already friends');
+  const inn = store.get('freqIn', {});
+  if (inn[uid]) return acceptReq(uid);
+  const o = store.get('freqOut', {}); o[uid] = { at: Date.now() }; store.set('freqOut', o);
+  if (!frSend(uid, { t: 'freq', card: myCard() })) frConnect(uid);
+  toast('Friend request sent. It arrives as soon as they\'re online', 5000); frRender();
+}
+function acceptReq(uid) {
+  const inn = store.get('freqIn', {}), r = inn[uid]; if (!r) return;
+  frMakeFriend(uid, r.pub, r.card);
+  if (!frSend(uid, { t: 'facc', card: myCard() })) { const o = store.get('freqOut', {}); o[uid] = { at: Date.now() }; store.set('freqOut', o); frConnect(uid); }
+  toast(`You and ${r.card.name || 'them'} are now friends 🎉`);
+}
+function declineReq(uid) { const inn = store.get('freqIn', {}); delete inn[uid]; store.set('freqIn', inn); frRender(); }
+function removeFriend(uid) {
+  const fr = store.get('friends', {}); if (!fr[uid]) return;
+  if (!confirm(`Remove ${fr[uid].card.name || 'this friend'} from your friends?`)) return;
+  frSend(uid, { t: 'fdel' }); delete fr[uid]; store.set('friends', fr); frRender(); closeProfile();
+}
+function sendDm(uid, text) {
+  text = text.trim().slice(0, 2000); if (!text || !isFriend(uid)) return;
+  const dms = store.get('dms', {}), th = dms[uid] || (dms[uid] = []), mid = randHex(12);
+  th.push({ mid, me: true, text, at: Date.now(), st: 'sent' }); if (th.length > 500) th.splice(0, th.length - 500);
+  store.set('dms', dms);
+  if (!frSend(uid, { t: 'dm', mid, text })) frConnect(uid);
+  frRender();
+}
+
+/* --- invites: a one-time pass to the room, so the friend skips the password --- */
+function invites() { const all = store.get('invites', {}), now = Date.now(); Object.keys(all).forEach(k => { if (all[k].exp < now) delete all[k]; }); return all; }
+function makeInvite(uid) {
+  const all = invites(), tok = randHex(16);
+  if (Object.keys(all).length >= 20) { const oldest = Object.keys(all).sort((a, b) => all[a].exp - all[b].exp)[0]; delete all[oldest]; }
+  all[tok] = { exp: Date.now() + 6 * 3600e3, uid: str(uid, 12), code: S.code }; store.set('invites', all);
+  return tok;
+}
+function askHostInvite(uid) {
+  return new Promise(res => {
+    const rid = randHex(8); FR.waits['inv' + rid] = res;
+    send({ type: 'mkInvite', rid, uid });
+    setTimeout(() => { if (FR.waits['inv' + rid]) { delete FR.waits['inv' + rid]; res(null); } }, 8000);
+  });
+}
+async function inviteFriend(uid) {
+  const fr = store.get('friends', {})[uid]; if (!fr) return;
+  if (!$('#room').classList.contains('active') || !S.code) return toast('Start or join a room first, then invite');
+  if (!FR.conns[uid] || !FR.conns[uid].__authed) return toast(`${fr.card.name || 'They'} ${fr.card.name ? 'is' : 'are'} offline right now`);
+  let tok;
+  if (S.isHost) tok = makeInvite(uid);
+  else { if (!S.welcomed) return toast('Wait until you\'re connected to the room'); tok = await askHostInvite(uid); }
+  if (!tok) return toast('Couldn\'t get an invite from the room\'s host');
+  frSend(uid, { t: 'inv', code: S.code, token: tok, host: S.isHost ? cfg.name : (S.peerName || '') });
+  toast(`Invite sent to ${fr.card.name || 'your friend'} 🎬`);
+}
+function showInvite(uid, card, code, token, host) {
+  const box = $('#invCard');
+  paintAv($('#invAv'), card);
+  $('#invTxt').textContent = `${card.name || 'A friend'} invited you to watch together` + (host && host !== card.name ? ` in ${host}'s room` : '');
+  box.hidden = false;
+  clearTimeout(showInvite.t); showInvite.t = setTimeout(() => { box.hidden = true; }, 120000);
+  $('#invNo').onclick = () => { box.hidden = true; };
+  $('#invYes').onclick = () => {
+    box.hidden = true;
+    if ($('#room').classList.contains('active')) { if (S.code === code) return; $('#leaveBtn').click(); }
+    S.inviteToken = token; store.set('lastJoin', code);
+    joinRoom(code);
+  };
+}
+(() => { const o = $('#joinBtn').onclick; $('#joinBtn').onclick = e => { S.inviteToken = null; return o(e); }; })();
+(() => { const o = $('#hostBtn').onclick; $('#hostBtn').onclick = e => { S.inviteToken = null; return o(e); }; })();
+
+/* --- room messages for profiles and invites --- */
+function sendIdent() { if (FR.me) send({ type: 'ident', uid: FR.me.uid, card: myCard() }); }
+(() => { const o = handle; handle = async d => {
+  if (d && typeof d === 'object' && (S.isHost || S.welcomed)) {
+    if (d.type === 'ident') { const u = readCode(d.uid); S.peerUid = u.length === 12 ? u : null; S.peerCard = cleanCard(d.card); return; }
+    if (d.type === 'getprof') { send({ type: 'prof', rid: str(d.rid, 32), p: profileView('public') }); return; }
+    if (d.type === 'prof') { const w = FR.waits[str(d.rid, 32)]; if (w) { delete FR.waits[d.rid]; w(cleanView(d.p)); } return; }
+    if (d.type === 'mkInvite') { if (S.isHost) send({ type: 'invTok', rid: str(d.rid, 16), tok: makeInvite(readCode(d.uid)) }); return; }
+    if (d.type === 'invTok') { const w = FR.waits['inv' + str(d.rid, 16)]; if (w) { delete FR.waits['inv' + d.rid]; w(/^[0-9a-f]{32}$/.test(d.tok || '') ? d.tok : null); } return; }
+  }
+  const r = await o(d);
+  if (d && d.type === 'welcome' && S.welcomed) sendIdent();
+  return r;
+}; })();
+
+/* --- notifications --- */
+function notify(card, text, onClick) {
+  const n = $('#notif'); paintAv($('#notifAv'), card || {}); $('#notifTxt').textContent = text;
+  n.hidden = false; n.onclick = () => { n.hidden = true; if (onClick) onClick(); };
+  clearTimeout(notify.t); notify.t = setTimeout(() => { n.hidden = true; }, 6000);
+  frBadge();
+}
+function frBadge() {
+  const n = Object.keys(store.get('freqIn', {})).length + Object.values(store.get('dmUnread', {})).reduce((a, b) => a + b, 0);
+  $$('.frBadge').forEach(b => { b.textContent = n > 9 ? '9+' : n; b.hidden = !n; });
+}
+
+/* --- friends panel --- */
+function presText(uid) {
+  const p = FR.pres[uid]; if (!p) return { t: 'Offline', c: 'off' };
+  if (p.st === 'room') return { t: p.w ? 'Watching ' + p.w : 'In a room', c: 'room' };
+  return { t: 'Online', c: 'on' };
+}
+function openFriends(thread) {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  FR.thread = thread || null; $('#friendsPanel').hidden = false; frRender();
+}
+$$('.openFriends').forEach(b => b.onclick = () => openFriends());
+$('#frClose').onclick = () => { $('#friendsPanel').hidden = true; FR.thread = null; };
+function frRender() {
+  frBadge();
+  const box = $('#frBody'); if (!box || $('#friendsPanel').hidden) return;
+  const friends = store.get('friends', {});
+  if (FR.thread && friends[FR.thread]) return renderThread(FR.thread);
+  FR.thread = null; $('#frTitle').textContent = 'Friends';
+  const keep = document.activeElement && document.activeElement.id === 'frAddIn' ? $('#frAddIn').value : '';
+  box.innerHTML = '';
+  const inRoom = $('#room').classList.contains('active');
+  const codeBox = el('div', { class: 'fr-code' },
+    el('div', { class: 'hint', style: 'margin:0 0 6px', text: 'Your friend code (share it so people can add you)' }),
+    el('div', { class: 'row' }, el('b', { class: 'code-big', text: fmtCode(FR.me ? FR.me.uid : '') }),
+      el('button', { class: 'ghost', text: 'Copy', onclick: async () => { try { await navigator.clipboard.writeText(fmtCode(FR.me.uid)); toast('Friend code copied'); } catch (e) {} } })),
+    el('div', { class: 'row', style: 'margin-top:10px' },
+      el('input', { id: 'frAddIn', placeholder: 'Add a friend by their code', maxlength: '20', onkeydown: e => { if (e.key === 'Enter') $('#frAddBtn').click(); } }),
+      el('button', { class: 'primary', id: 'frAddBtn', text: 'Add', onclick: () => { addFriend($('#frAddIn').value); $('#frAddIn').value = ''; } })));
+  box.append(codeBox);
+  if (keep) $('#frAddIn').value = keep;
+  const inn = store.get('freqIn', {}), out = store.get('freqOut', {});
+  if (Object.keys(inn).length) {
+    box.append(el('h4', { class: 'fr-h', text: 'Friend requests' }));
+    Object.keys(inn).forEach(uid => box.append(el('div', { class: 'fr-row' },
+      paintAv(el('div', { class: 'av' }), inn[uid].card),
+      el('div', { class: 'fr-mid' }, el('b', { text: inn[uid].card.name || 'Someone' }), el('small', { text: '@' + (inn[uid].card.handle || '') })),
+      el('button', { class: 'primary sm', text: 'Accept', onclick: () => acceptReq(uid) }),
+      el('button', { class: 'ghost sm', text: '✕', title: 'Decline', onclick: () => declineReq(uid) }))));
+  }
+  const ids = Object.keys(friends).sort((a, b) => (FR.pres[b] ? 1 : 0) - (FR.pres[a] ? 1 : 0) || String(friends[a].card.name).localeCompare(friends[b].card.name));
+  box.append(el('h4', { class: 'fr-h', text: `Friends · ${ids.length}` }));
+  if (!ids.length) box.append(el('div', { class: 'empty', text: 'No friends yet. Add your partner with their code, or open their profile in a room and tap “Add friend”.' }));
+  const unread = store.get('dmUnread', {});
+  ids.forEach(uid => {
+    const f = friends[uid], p = presText(uid);
+    const av = paintAv(el('div', { class: 'av' }), f.card); av.onclick = () => openProfile(uid);
+    box.append(el('div', { class: 'fr-row' },
+      el('div', { class: 'av-wrap' }, av, el('span', { class: 'pdot ' + p.c })),
+      el('div', { class: 'fr-mid', onclick: () => openProfile(uid) }, el('b', { text: f.card.name || 'Friend' }), el('small', { class: p.c, text: p.t })),
+      el('button', { class: 'ghost sm', title: 'Message', onclick: () => { FR.thread = uid; frRender(); } }, '💬', unread[uid] ? el('span', { class: 'dot-n', text: unread[uid] }) : null),
+      inRoom ? el('button', { class: 'ghost sm', title: 'Invite to this room (no password needed)', text: '🎬', disabled: !FR.pres[uid], onclick: () => inviteFriend(uid) }) : null));
+  });
+  const pend = Object.keys(out).filter(id => !friends[id]);
+  if (pend.length) {
+    box.append(el('h4', { class: 'fr-h', text: 'Requests you sent' }));
+    pend.forEach(uid => box.append(el('div', { class: 'fr-row' }, el('div', { class: 'fr-mid' }, el('b', { text: fmtCode(uid) }), el('small', { text: 'Waiting for them to come online and accept' })),
+      el('button', { class: 'ghost sm', text: 'Cancel', onclick: () => { const o = store.get('freqOut', {}); delete o[uid]; store.set('freqOut', o); frRender(); } }))));
+  }
+}
+function renderThread(uid) {
+  const f = store.get('friends', {})[uid], box = $('#frBody');
+  const u = store.get('dmUnread', {}); if (u[uid]) { delete u[uid]; store.set('dmUnread', u); frBadge(); }
+  $('#frTitle').textContent = '';
+  const draftTxt = $('#dmIn') ? $('#dmIn').value : '';
+  box.innerHTML = '';
+  const p = presText(uid);
+  box.append(el('div', { class: 'dm-head' },
+    el('button', { class: 'ghost sm', text: '‹', title: 'Back', onclick: () => { FR.thread = null; frRender(); } }),
+    paintAv(el('div', { class: 'av', onclick: () => openProfile(uid) }), f.card),
+    el('div', { class: 'fr-mid', onclick: () => openProfile(uid) }, el('b', { text: f.card.name || 'Friend' }), el('small', { class: p.c, text: p.t })),
+    $('#room').classList.contains('active') ? el('button', { class: 'ghost sm', text: '🎬 Invite', disabled: !FR.pres[uid], onclick: () => inviteFriend(uid) }) : null));
+  const list = el('div', { class: 'dm-list' });
+  const msgs = store.get('dms', {})[uid] || [];
+  if (!msgs.length) list.append(el('div', { class: 'empty', text: `Say hi to ${f.card.name || 'your friend'} 👋` }));
+  let lastDay = '';
+  msgs.forEach(m => {
+    const d = new Date(m.at), day = d.toDateString();
+    if (day !== lastDay) { lastDay = day; list.append(el('div', { class: 'dm-day', text: day === new Date().toDateString() ? 'Today' : d.toLocaleDateString() })); }
+    list.append(el('div', { class: 'dm-m' + (m.me ? ' me' : '') }, el('div', { class: 'dm-b', dir: 'auto', text: m.text }),
+      el('small', { text: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (m.me ? (m.st === 'ok' ? ' ✓✓' : ' ✓') : '') })));
+  });
+  const inp = el('input', { id: 'dmIn', placeholder: FR.pres[uid] ? 'Message' : 'Message (delivered when they\'re online)', maxlength: '2000', dir: 'auto',
+    onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } } });
+  const go = () => { const t = inp.value; inp.value = ''; sendDm(uid, t); setTimeout(() => $('#dmIn') && $('#dmIn').focus(), 0); };
+  box.append(list, el('div', { class: 'dm-send' }, inp, el('button', { class: 'primary', text: 'Send', onclick: go })));
+  inp.value = draftTxt;
+  list.scrollTop = 1e9;
+}
+
+/* --- profile panel --- */
+function closeProfile() { $('#profPanel').hidden = true; FR.view = null; }
+$('#profClose').onclick = closeProfile;
+function fetchView(uid) {
+  return new Promise(res => {
+    const rid = randHex(8); FR.waits[rid] = res;
+    if (FR.conns[uid] && FR.conns[uid].__authed) frSend(uid, { t: 'getprof', rid });
+    else if (uid === S.peerUid && S.conn && S.conn.open) send({ type: 'getprof', rid });
+    else { delete FR.waits[rid]; return res(null); }
+    setTimeout(() => { if (FR.waits[rid]) { delete FR.waits[rid]; res(null); } }, 10000);
+  });
+}
+async function openProfile(uid, preview) {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $('#profPanel').hidden = false;
+  const mine = !uid || (FR.me && uid === FR.me.uid);
+  if (mine) { FR.view = { mine: true, preview: preview || null }; return renderProfile(); }
+  const fr = store.get('friends', {})[uid];
+  const card = fr ? fr.card : (uid === S.peerUid ? (S.peerCard || S.peerProfile) : {});
+  FR.view = { uid, v: { card: cleanCard(card) }, loading: true };
+  renderProfile();
+  const v = await fetchView(uid);
+  if (!FR.view || FR.view.uid !== uid) return;
+  FR.view.loading = false;
+  if (v) { v.card = v.card || cleanCard(card); FR.view.v = v; if (fr) { const all = store.get('friends', {}); if (all[uid]) { all[uid].card = v.card; store.set('friends', all); } } }
+  else FR.view.offline = true;
+  renderProfile();
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('.av-me, .av-peer, #lobbyAv');
+  if (!a) return;
+  if (a.classList.contains('av-peer')) { if (S.peerUid) openProfile(S.peerUid); else toast('Their profile shows up once they\'re on the newest version'); }
+  else openProfile();
+});
+function fmtHours(sec) { const h = sec / 3600; return h >= 10 ? Math.round(h) : h >= 1 ? h.toFixed(1).replace('.0', '') : (Math.round(sec / 60) + ' min'); }
+const hoursUnit = sec => sec >= 3600 ? (sec / 3600 >= 1.05 || sec / 3600 < 0.95 ? ' hours' : ' hour') : '';
+function renderProfile() {
+  const V = FR.view; if (!V) return;
+  const body = $('#profBody'); body.innerHTML = '';
+  const mine = V.mine, level = mine ? (V.preview || 'me') : null;
+  const v = mine ? profileView(level) : V.v;
+  const p = mine ? prof() : null, editing = mine && !V.preview;
+  const card = v.card || {};
+  // header
+  let status;
+  if (mine) status = { t: 'Online', c: 'on' };
+  else if (V.uid === S.peerUid && S.conn && S.conn.open) status = { t: 'In your room', c: 'room' };
+  else status = presText(V.uid);
+  const actions = el('div', { class: 'pf-actions' });
+  if (mine && !V.preview) actions.append(el('button', { class: 'pill', text: 'Edit', onclick: editProfile }));
+  if (!mine) {
+    const fr = isFriend(V.uid);
+    if (fr) {
+      actions.append(el('button', { class: 'pill', text: '💬 Message', onclick: () => { closeProfile(); openFriends(V.uid); } }));
+      if ($('#room').classList.contains('active') && !(V.uid === S.peerUid && S.conn)) actions.append(el('button', { class: 'pill', text: '🎬 Invite', onclick: () => inviteFriend(V.uid) }));
+      actions.append(el('button', { class: 'pill ghosty', title: 'Remove friend', text: '⋯', onclick: () => removeFriend(V.uid) }));
+    } else if (store.get('freqIn', {})[V.uid]) actions.append(el('button', { class: 'pill', text: 'Accept request', onclick: () => { acceptReq(V.uid); renderProfile(); } }));
+    else if (store.get('freqOut', {})[V.uid]) actions.append(el('button', { class: 'pill', text: 'Request sent', disabled: true }));
+    else actions.append(el('button', { class: 'pill', text: '＋ Add friend', onclick: () => { addFriend(V.uid); renderProfile(); } }));
+  }
+  const head = el('div', { class: 'pf-head' },
+    paintAv(el('div', { class: 'av pf-av' }), card),
+    el('div', { class: 'pf-id' }, el('b', { class: 'pf-name', text: card.name || 'Someone' }),
+      el('div', { class: 'pf-handle' }, card.handle ? '@' + card.handle : '', flagImg(card.flag)),
+      el('div', { class: 'pf-st ' + status.c }, el('span', { class: 'pdot ' + status.c }), status.t)),
+    actions);
+  $('#profHead').innerHTML = ''; $('#profHead').append(head);
+  if (V.preview) body.append(el('div', { class: 'pf-banner' }, `Previewing as ${V.preview === 'friend' ? 'a friend' : 'the public'}`, el('button', { class: 'pill', text: 'Done', onclick: () => { FR.view.preview = null; renderProfile(); } })));
+  if (mine && !V.preview) {
+    body.append(section(null, 'Preview your profile', '👁', el('div', { class: 'pf-list' },
+      el('button', { class: 'pf-li', onclick: () => { FR.view.preview = 'friend'; renderProfile(); } }, '👥', el('span', { text: 'View as friend' }), el('i', { text: '›' })),
+      el('button', { class: 'pf-li', onclick: () => { FR.view.preview = 'public'; renderProfile(); } }, '👁', el('span', { text: 'View as public' }), el('i', { text: '›' })))));
+  }
+  if (!mine && V.loading) body.append(el('div', { class: 'empty', text: 'Loading profile…' }));
+  if (!mine && V.offline) body.append(el('div', { class: 'empty', text: 'Their profile shows up when they\'re online.' }));
+  const order = (mine ? p.order : (v.order && v.order.length ? v.order : Object.keys(SECTIONS)));
+  order.forEach(k => {
+    const content = sectionContent(k, v, editing, p);
+    if (content) body.append(section(editing ? k : null, SECTIONS[k], SEC_ICON[k], content, p));
+  });
+}
+function eyeBtn(p, key, small) {
+  const v = visOf(p, key);
+  return el('button', { class: 'eye ' + v + (small ? ' sm' : ''), title: VIS_LABEL[v] + ' (tap to change)', text: v === 'me' ? '🚫' : v === 'friends' ? '👥' : '👁',
+    onclick: e => { e.stopPropagation(); const q = prof(); q.vis[key] = { all: 'friends', friends: 'me', me: 'all' }[v]; setProf(q); toast(VIS_LABEL[q.vis[key]]); renderProfile(); } });
+}
+function section(key, title, icon, content, p) {
+  const tools = el('span', { class: 'pf-tools' });
+  if (key) {
+    tools.append(eyeBtn(p, key));
+    const hdl = el('span', { class: 'drag', title: 'Drag to reorder', text: '═' });
+    hdl.onpointerdown = e => startDrag(e, key);
+    tools.append(hdl);
+  }
+  return el('div', { class: 'pf-sec', 'data-k': key || '' }, el('div', { class: 'pf-sh' }, el('span', { class: 'pf-ic', text: icon }), el('span', { text: title.toUpperCase() }), tools), content);
+}
+function startDrag(e, key) {
+  e.preventDefault();
+  const secEl = e.target.closest('.pf-sec'); secEl.classList.add('dragging');
+  const move = ev => {
+    const over = document.elementFromPoint(ev.clientX, ev.clientY), t = over && over.closest('.pf-sec[data-k]');
+    $$('.pf-sec.drop').forEach(x => x.classList.remove('drop')); if (t && t !== secEl) t.classList.add('drop');
+    const b = $('#profBody'), r = b.getBoundingClientRect();
+    if (ev.clientY < r.top + 40) b.scrollTop -= 12; else if (ev.clientY > r.bottom - 40) b.scrollTop += 12;
+  };
+  const up = ev => {
+    document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
+    const over = document.elementFromPoint(ev.clientX, ev.clientY), t = over && over.closest('.pf-sec[data-k]');
+    if (t && t.dataset.k && t.dataset.k !== key) { const q = prof(), o = q.order.filter(x => x !== key); o.splice(o.indexOf(t.dataset.k) + (q.order.indexOf(key) < q.order.indexOf(t.dataset.k) ? 1 : 0), 0, key); q.order = o; setProf(q); }
+    renderProfile();
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
+}
+function sectionContent(k, v, editing, p) {
+  if (k === 'bio') {
+    if (editing) {
+      const t = el('textarea', { class: 'pf-bio-in', placeholder: 'Enter your bio here…', maxlength: '500', dir: 'auto' }); t.value = p.bio || '';
+      t.onchange = () => { const q = prof(); q.bio = t.value.slice(0, 500); setProf(q); };
+      return t;
+    }
+    return v.bio ? el('div', { class: 'pf-bio', dir: 'auto', text: v.bio }) : null;
+  }
+  if (k === 'gallery') {
+    if (!v.gallery || (!editing && !v.gallery.length)) return null;
+    const g = el('div', { class: 'pf-gal' });
+    v.gallery.forEach((src, i) => {
+      const t = el('div', { class: 'pf-gi', style: `background-image:url("${src}")`, onclick: () => { $('#lightImg').src = src; $('#lightbox').hidden = false; } });
+      if (editing) t.append(el('button', { class: 'pf-x', text: '✕', title: 'Remove', onclick: e => { e.stopPropagation(); const q = prof(); q.gallery.splice(i, 1); setProf(q); renderProfile(); } }));
+      g.append(t);
+    });
+    if (editing && v.gallery.length < 6) g.append(el('button', { class: 'pf-gi add', text: '＋', title: 'Add a picture', onclick: () => $('#galFile').click() }));
+    return g;
+  }
+  if (k === 'stats') {
+    if (!v.stats) return null;
+    const s = v.stats, wrap = el('div');
+    const tile = (key, icon, label, val, unit) => key in s ? el('div', { class: 'pf-tile' }, el('span', { class: 'pf-ti', text: icon }),
+      el('div', {}, el('small', { text: label }), el('b', { text: val }, unit ? el('span', { class: 'u', text: unit }) : null)), editing ? eyeBtn(p, 'st.' + key, true) : null) : null;
+    const g = el('div', { class: 'pf-tiles' },
+      tile('time', '⏱', 'DriveWatch time', fmtHours(s.time), hoursUnit(s.time)),
+      tile('joined', '📅', 'Join date', new Date(s.joined).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })),
+      tile('friends', '👥', 'Friends', String(s.friends)),
+      tile('longest', '⏳', 'Longest session', fmtHours(s.longest), hoursUnit(s.longest)),
+      tile('largest', '🛋️', 'Largest room', String(s.largest), s.largest > 1 ? ' people' : ' person'),
+      tile('watched', '🎞️', 'Videos watched', String(s.watched)));
+    wrap.append(g);
+    if (v.days) wrap.append(chart(v.days, editing ? eyeBtn(p, 'st.chart', true) : null));
+    if (editing) wrap.append(el('div', { class: 'pf-row-vis' }, el('span', { text: 'Show friends what you\'re watching' }), eyeBtn(p, 'activity', true)));
+    return wrap;
+  }
+  if (k === 'friends') {
+    if (!v.friends) return null;
+    if (!v.friends.length) return editing ? el('div', { class: 'hint', style: 'padding:0 4px', text: 'Your friends show up here.' }) : null;
+    const g = el('div', { class: 'pf-friends' });
+    v.friends.forEach(f => g.append(el('div', { class: 'pf-fr', onclick: () => { if (f.uid && f.uid.length === 12) openProfile(f.uid); } }, paintAv(el('div', { class: 'av' }), f), el('small', { text: f.name || '' }))));
+    return g;
+  }
+  if (k === 'videos') {
+    if (!v.videos) return null;
+    const tabs = ['top', 'history', 'liked'].filter(t => t in v.videos || editing);
+    if (!tabs.length) return null;
+    FR.vtab = tabs.includes(FR.vtab) ? FR.vtab : tabs[0];
+    const bar = el('div', { class: 'pf-tabs' });
+    tabs.forEach(t => bar.append(el('span', { class: 'pf-tab' + (FR.vtab === t ? ' on' : '') },
+      el('button', { text: { top: 'Top', history: 'History', liked: 'Liked' }[t], onclick: () => { FR.vtab = t; renderProfile(); } }), editing ? eyeBtn(p, 'vid.' + t, true) : null)));
+    const list = v.videos[FR.vtab] || [];
+    const row = el('div', { class: 'pf-vids' });
+    if (!list.length) row.append(el('div', { class: 'hint', style: 'padding:8px', text: FR.vtab === 'liked' ? 'Tap ♡ in the player bar to like what you\'re watching.' : 'Nothing here yet.' }));
+    list.forEach(x => {
+      const th = el('div', { class: 'pf-vt' + (x.kind === 'yt' ? '' : ' drive'), style: x.kind === 'yt' ? `background-image:url("https://i.ytimg.com/vi/${x.id}/mqdefault.jpg")` : '' },
+        x.kind === 'yt' ? null : el('span', { class: 'pf-dr', text: '🎬' }),
+        x.sec ? el('span', { class: 'pf-vd', text: fmtHours(x.sec) + (x.sec >= 3600 ? 'h' : '') }) : null,
+        el('span', { class: 'pf-vk', text: x.kind === 'yt' ? '▶' : '△' }));
+      row.append(el('div', { class: 'pf-v', title: x.name, onclick: () => {
+        if (x.kind !== 'yt') return;
+        if (!$('#room').classList.contains('active')) return toast('Open a room to play this together');
+        closeProfile(); loadFile({ kind: 'yt', id: x.id, name: x.name }, true);
+      } }, th, el('div', { class: 'pf-vn', dir: 'auto', text: x.name })));
+    });
+    return el('div', {}, bar, row);
+  }
+  if (k === 'socials') {
+    if (!v.socials || (!editing && !v.socials.length)) return null;
+    const wrap = el('div');
+    v.socials.forEach((u, i) => {
+      const host = new URL(u).hostname.replace(/^www\./, '');
+      wrap.append(el('div', { class: 'pf-soc' },
+        el('img', { src: `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}`, alt: '' }),
+        el('a', { href: '#', text: host, title: u, onclick: e => { e.preventDefault(); openOut(u); } }),
+        editing ? el('button', { class: 'pf-x inline', text: '✕', onclick: () => { const q = prof(); q.socials.splice(i, 1); setProf(q); renderProfile(); } }) : null));
+    });
+    if (editing && v.socials.length < 10) {
+      const inp = el('input', { placeholder: 'Enter a URL', onkeydown: e => { if (e.key === 'Enter') add(); } });
+      const add = () => { let u = inp.value.trim(); if (!u) return; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; const s = safeUrl(u); if (!s) return toast('That link doesn\'t look right'); const q = prof(); q.socials.push(s); setProf(q); renderProfile(); };
+      wrap.append(el('div', { class: 'row', style: 'margin-top:6px' }, inp, el('button', { class: 'ghost', text: 'Add', onclick: add })));
+    }
+    return wrap;
+  }
+  if (k === 'interests') {
+    if (!v.sites) return null;
+    const yt = v.sites.yt || 0, dr = v.sites.drive || 0, tot = yt + dr;
+    if (!tot) return editing ? el('div', { class: 'hint', style: 'padding:0 4px', text: 'Fills in as you watch.' }) : null;
+    const a = Math.round(yt / tot * 360);
+    return el('div', { class: 'pf-int' },
+      el('div', { class: 'donut', style: `background:conic-gradient(#e85d5d 0 ${a}deg,#5fb4a8 ${a}deg 360deg)` }, el('div', { class: 'hole', text: 'Sites' })),
+      el('div', { class: 'legend' },
+        yt ? el('div', {}, el('i', { style: 'background:#e85d5d' }), 'YouTube', el('small', { text: Math.round(yt / tot * 100) + '%' })) : null,
+        dr ? el('div', {}, el('i', { style: 'background:#5fb4a8' }), 'Google Drive', el('small', { text: Math.round(dr / tot * 100) + '%' })) : null));
+  }
+  return null;
+}
+function openOut(u) {
+  if (/Android/i.test(navigator.userAgent)) { const x = new URL(u); x.searchParams.set('browser', '1'); location.href = x.href; }
+  else window.open(u, '_blank', 'noopener');
+}
+// watch time chart: Day / Month / Year
+FR.chart = { mode: 'day', off: 0 };
+function chart(days, eye) {
+  const C = FR.chart, now = new Date();
+  let buckets = [];
+  if (C.mode === 'day') {
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - C.off * 35);
+    for (let i = 34; i >= 0; i--) { const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i); buckets.push({ k: today(d), label: d.getDate(), date: d, v: days[today(d)] || 0 }); }
+  } else if (C.mode === 'month') {
+    for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear() - C.off, now.getMonth() - i, 1), pre = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      buckets.push({ label: d.toLocaleDateString(undefined, { month: 'short' }), date: d, v: Object.keys(days).filter(k => k.startsWith(pre)).reduce((s, k) => s + days[k], 0) }); }
+  } else {
+    for (let i = 5; i >= 0; i--) { const y = now.getFullYear() - C.off * 6 - i; buckets.push({ label: String(y), v: Object.keys(days).filter(k => k.startsWith(y + '-')).reduce((s, k) => s + days[k], 0) }); }
+  }
+  const total = buckets.reduce((s, b) => s + b.v, 0), max = Math.max(3600, ...buckets.map(b => b.v));
+  const range = C.mode === 'day' ? `${buckets[0].date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${buckets[buckets.length - 1].date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+    : C.mode === 'month' ? `${buckets[0].date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })} – ${buckets[11].date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}` : `${buckets[0].label} – ${buckets[5].label}`;
+  const seg = el('div', { class: 'seg' });
+  ['day', 'month', 'year'].forEach(m => seg.append(el('button', { class: C.mode === m ? 'on' : '', text: m[0].toUpperCase() + m.slice(1), onclick: () => { C.mode = m; C.off = 0; renderProfile(); } })));
+  const W = 440, H = 140, bw = W / buckets.length;
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H + 18}`); svg.setAttribute('class', 'pf-chart');
+  [0.5, 1].forEach(f => { const y = H - H * f * 0.92, l = document.createElementNS(ns, 'line'); l.setAttribute('x1', 0); l.setAttribute('x2', W); l.setAttribute('y1', y); l.setAttribute('y2', y); l.setAttribute('class', 'grid'); svg.append(l);
+    const t = document.createElementNS(ns, 'text'); t.setAttribute('x', 2); t.setAttribute('y', y - 3); t.setAttribute('class', 'gl'); t.textContent = fmtHours(max * f) + (max * f >= 3600 ? 'h' : ''); svg.append(t); });
+  buckets.forEach((b, i) => {
+    const h = b.v / max * H * 0.92, r = document.createElementNS(ns, 'rect');
+    r.setAttribute('x', i * bw + bw * 0.18); r.setAttribute('width', bw * 0.64); r.setAttribute('y', H - h); r.setAttribute('height', Math.max(h, b.v ? 2 : 0)); r.setAttribute('rx', 2);
+    r.setAttribute('class', 'bar' + (i === buckets.length - 1 && C.off === 0 ? ' now' : ''));
+    const tt = document.createElementNS(ns, 'title'); tt.textContent = (b.date ? b.date.toLocaleDateString() : b.label) + ': ' + fmtHours(b.v) + (b.v >= 3600 ? ' hours' : ''); r.append(tt);
+    svg.append(r);
+    const every = C.mode === 'day' ? 4 : 1;
+    if ((buckets.length - 1 - i) % every === 0) { const t = document.createElementNS(ns, 'text'); t.setAttribute('x', i * bw + bw / 2); t.setAttribute('y', H + 14); t.setAttribute('class', 'xl'); t.textContent = b.label; svg.append(t); }
+  });
+  return el('div', { class: 'pf-chartbox' },
+    el('div', { class: 'pf-chartbar' }, seg,
+      el('button', { class: 'nav', text: '‹', onclick: () => { C.off++; renderProfile(); } }),
+      el('span', { class: 'rng', text: range }),
+      el('button', { class: 'nav', text: '›', disabled: C.off === 0, onclick: () => { C.off = Math.max(0, C.off - 1); renderProfile(); } }),
+      el('b', { class: 'tot', text: fmtHours(total) }, el('span', { class: 'u', text: total >= 3600 ? ' hours' : '' })), eye),
+    svg);
+}
+$('#galFile').onchange = () => {
+  const f = $('#galFile').files[0]; $('#galFile').value = ''; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const m = 640, s = Math.min(1, m / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(url);
+    const q = prof(); if (q.gallery.length >= 6) return;
+    q.gallery.push(cv.toDataURL('image/jpeg', 0.72)); setProf(q); renderProfile();
+  };
+  img.onerror = () => toast('Could not read that image');
+  img.src = url;
+};
+$('#lightbox').onclick = () => { $('#lightbox').hidden = true; };
+function editProfile() {
+  const p = prof(), box = $('#editProf');
+  $('#epHandle').value = p.handle;
+  const sel = $('#epFlag');
+  if (!sel.options.length) {
+    const dn = new Intl.DisplayNames(['en'], { type: 'region' }), list = [];
+    for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+      const cc = String.fromCharCode(a, b);
+      try { const n = dn.of(cc); if (n && n !== cc && !/Unknown|Pseudo|Outlying|European|United Nations|Eurozone/i.test(n) && !['XA', 'XB', 'QO', 'ZZ', 'EU', 'EZ', 'UN'].includes(cc)) list.push([cc, n]); } catch (e) {}
+    }
+    sel.append(el('option', { value: '', text: 'No flag' }));
+    list.sort((x, y) => x[1].localeCompare(y[1])).forEach(([cc, n]) => sel.append(el('option', { value: cc, text: n })));
+  }
+  sel.value = p.flag || '';
+  box.hidden = false;
+}
+$('#epCancel').onclick = () => { $('#editProf').hidden = true; };
+$('#epPic').onclick = () => { $('#editProf').hidden = true; closeProfile(); if ($('#room').classList.contains('active')) openRoomSettings(); else { fillSetup(); show('setup'); } };
+$('#epSave').onclick = () => {
+  const h = $('#epHandle').value.trim().replace(/^@/, '').replace(/[^\w.]/g, '').slice(0, 20);
+  if (h.length < 3) return toast('Your @name needs at least 3 letters or numbers');
+  const q = prof(); q.handle = h; q.flag = $('#epFlag').value; setProf(q);
+  $('#editProf').hidden = true; renderProfile(); toast('Profile saved');
+};
+
+initIdentity().then(() => { frPeerStart(); frBadge(); }).catch(e => console.warn('identity', e));
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
