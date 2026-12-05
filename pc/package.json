@@ -10,7 +10,7 @@
     "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
-    "electron": "github:castlabs/electron-releases#v39.8.10+wvcus",
+    "electron": "^33.2.0",
     "electron-builder": "^25.1.8"
   },
   "build": {
@@ -19,7 +19,6 @@
     "files": [
       "main.js",
       "preload.js",
-      "nfpreload.js",
       "icon.png",
       "app/**/*"
     ],
@@ -43,11 +42,7 @@
         "owner": "Hitari311",
         "repo": "testravetogether"
       }
-    ],
-    "electronDownload": {
-      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
-    },
-    "afterPack": "./evs-sign.js"
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.3.9"

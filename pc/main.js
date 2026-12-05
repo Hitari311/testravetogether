@@ -1,6 +1,4 @@
-const electron = require('electron');
-const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage, powerSaveBlocker, WebContentsView } = electron;
-const components = electron.components; // castLabs DRM build only: installs the Widevine module Netflix needs
+const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage, powerSaveBlocker } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -25,9 +23,8 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
-let mainWin = null;
 function createWindow() {
-  const win = mainWin = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 640,
@@ -171,60 +168,7 @@ ipcMain.handle('dw-http', async (e, url, body, headers) => {
   return text;
 });
 
-/* ---------- Netflix panel: Netflix's own player, signed into your own account ---------- */
-const NF_UA = app.userAgentFallback.replace(/\s?Electron\/\S+/, '').replace(/\s?drivewatch\/\S+/i, '');
-const isNetflix = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)netflix\.com$/i.test(x.hostname); } catch (e) { return false; } };
-let nfView = null, nfVisible = false, nfBounds = null, nfFull = false, nfScript = '';
-function nfInject() { if (nfView && nfScript) nfView.webContents.executeJavaScript(nfScript).catch(() => {}); }
-function ensureNf() {
-  if (nfView) return nfView;
-  nfView = new WebContentsView({ webPreferences: { partition: 'persist:netflix', preload: path.join(__dirname, 'nfpreload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
-  const wc = nfView.webContents;
-  wc.setUserAgent(NF_UA);
-  wc.session.setPermissionRequestHandler((w, perm, cb) => cb(perm === 'mediaKeySystem' || perm === 'fullscreen'));
-  wc.setWindowOpenHandler(({ url }) => { if (isNetflix(url)) wc.loadURL(url); else shell.openExternal(url); return { action: 'deny' }; });
-  wc.on('will-navigate', (e, url) => { if (!isNetflix(url) && !/^https:\/\/([\w-]+\.)*(nflx\w*\.(com|net)|netflix\.net)\//i.test(url)) { e.preventDefault(); shell.openExternal(url); } });
-  wc.on('dom-ready', nfInject);
-  wc.on('did-navigate-in-page', nfInject);
-  wc.on('enter-html-full-screen', () => { nfFull = true; layoutNf(); });
-  wc.on('leave-html-full-screen', () => { nfFull = false; layoutNf(); });
-  mainWin.contentView.addChildView(nfView);
-  mainWin.on('resize', layoutNf);
-  nfView.setVisible(false);
-  return nfView;
-}
-function layoutNf() {
-  if (!nfView || !mainWin) return;
-  if (nfFull) { const [w, h] = mainWin.getContentSize(); nfView.setBounds({ x: 0, y: 0, width: w, height: h }); nfView.setVisible(true); return; }
-  if (nfBounds) nfView.setBounds(nfBounds);
-  nfView.setVisible(nfVisible);
-}
-const fromApp = e => e.sender === (mainWin && mainWin.webContents);
-ipcMain.handle('nf-open', (e, url, script) => {
-  if (!fromApp(e) || !isNetflix(String(url))) return false;
-  nfScript = String(script || '').slice(0, 30000);
-  ensureNf().webContents.loadURL(String(url)).catch(() => {});
-  nfVisible = true; layoutNf(); return true;
-});
-ipcMain.handle('nf-bounds', (e, b) => {
-  if (!fromApp(e) || !b) return;
-  nfBounds = { x: Math.max(0, b.x | 0), y: Math.max(0, b.y | 0), width: Math.max(0, b.w | 0), height: Math.max(0, b.h | 0) };
-  nfVisible = !!b.visible; layoutNf();
-});
-ipcMain.handle('nf-cmd', (e, c) => {
-  if (!fromApp(e) || !nfView) return;
-  nfView.webContents.executeJavaScript(`window.__dwnfCmd && window.__dwnfCmd(${JSON.stringify(c || {})})`).catch(() => {});
-});
-ipcMain.handle('nf-close', e => {
-  if (!fromApp(e) || !nfView) return;
-  nfView.webContents.executeJavaScript('window.__dwnfCmd && window.__dwnfCmd({play:false})').catch(() => {});
-  nfVisible = false; nfFull = false; layoutNf();
-});
-ipcMain.on('nf-state', (e, s) => { if (nfView && e.sender === nfView.webContents && mainWin) mainWin.webContents.send('nf-state', String(s)); });
-setInterval(nfInject, 5000); // the script ignores repeat runs; this covers Netflix's in-page navigation
-
-app.whenReady().then(async () => {
-  if (components) { try { await components.whenReady(); } catch (e) { console.log('DRM module not ready:', e); } }
+app.whenReady().then(() => {
   createWindow();
   // New versions are published to GitHub Releases; download them in the background.
   if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {});

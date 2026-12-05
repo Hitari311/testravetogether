@@ -62,6 +62,7 @@ The **YouTube** tab searches YouTube or takes a pasted link. Instead of embeddin
 
 - **How it plays:** the app asks YouTube for the same segmented stream its own player uses and feeds it to the app player over one timeline, so sound and picture stay locked together and the picture quality adapts. Browser tabs use a public mirror instead; the apps are the good experience.
 - **Quality:** the picker in the player bar is per person. *Auto* picks by your line, starting around 720p and adjusting itself; exact heights and *Max* are there too.
+- **Audio tracks:** when a video has several (YouTube's AI dubs, for example), a track menu appears next to the quality menu and the **original/default track is selected automatically** — dubs never win by themselves. Your pick applies to you only, and stays for that video.
 - **If it still misbehaves:** Settings → **YouTube playback** → *Compatible* switches to a single plain 360p file (least moving parts), or *YouTube's own player* hands the video to YouTube's embed (ads come back).
 - **Fallback:** if a video can't be pulled (age-restricted, live, members-only, or YouTube is blocking), the app quietly switches to YouTube's own player for that video, with a note. Those videos may show ads.
 - **Browser version:** a normal browser tab can't talk to YouTube directly, so the page goes through public mirrors. They cap out around 360p and can be slow. For full quality in a browser, deploy your own helper (below); the Android and Windows apps always get the full quality.
@@ -88,10 +89,3 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Sound cutting out?** On a current build it shouldn't: sound and picture are one stream. If it does, update the app, and as a last resort use Settings → YouTube playback → *Compatible* or *YouTube's own player*.
 - **Can't connect?** The apps connect directly to each other. This works on most Wi-Fi networks, but some mobile-data networks block direct connections. If joining keeps retrying, try Wi-Fi on both sides.
 - Keep the host's app open while watching. If the host closes it, she reconnects automatically when the host starts the room again.
-
-## Netflix (experimental)
-
-The **Netflix** tab runs Netflix's own player inside the apps, the way Rave does, and keeps it in sync. Each of you signs into **your own Netflix account** in the app (Netflix only allows sharing an account inside one household).
-
-- **Windows** needs the app's DRM engine to be signed by castLabs (free): install Python, run `pip install castlabs-evs`, then `python -m castlabs_evs.account signup` once. In your GitHub repo add two secrets (Settings → Secrets and variables → Actions): `EVS_ACCOUNT_NAME` and `EVS_PASSWD`. Every build after that is signed automatically.
-- **Android** uses the phone's built-in DRM. Netflix may still refuse to play in some apps or devices.
