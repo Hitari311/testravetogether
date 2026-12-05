@@ -22,6 +22,11 @@ jobs:
         run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
       - name: Stamp the web build number
         run: sed -i "s/__WEB_BUILD__/${{ github.run_number }}/" web/index.html
+      - name: Add the GIF search key (repo secret GIPHY_KEY), if set
+        env:
+          GIPHY_KEY: ${{ secrets.GIPHY_KEY }}
+        run: |
+          if [ -n "$GIPHY_KEY" ]; then python3 -c "import os;p='web/index.html';h=open(p).read();open(p,'w').write(h.replace('__GIPHY_KEY__',os.environ['GIPHY_KEY'].strip()))"; fi
       - name: Add the connection relay address (repo secret METERED_TURN_URL), if set
         env:
           TURN_URL: ${{ secrets.METERED_TURN_URL }}

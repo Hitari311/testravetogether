@@ -1058,7 +1058,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <input type="file" id="galFile" accept="image/*" hidden>
 <div id="vmenu" hidden></div>
 <div id="gifPop" hidden><div class="row" style="gap:6px"><input id="gifQ" placeholder="Search GIFs" autocomplete="off"><div class="seg" id="gifTabs"><button data-k="gif" class="on">GIFs</button><button data-k="sticker">Stickers</button></div></div>
-  <div id="gifGrid"></div><div class="gif-by">Powered by Tenor</div></div>
+  <div id="gifGrid"></div><div class="gif-by">Powered by GIPHY</div></div>
 <div id="imgAsk" class="modal" hidden><div class="card" style="max-width:420px;text-align:center"><b style="font-size:16px" id="imgAskT">Send this picture?</b>
   <div id="imgAskList" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0"></div>
   <div class="row" style="justify-content:center;gap:8px"><button class="ghost" id="imgAskNo">Cancel</button><button class="primary" id="imgAskYes">Send</button></div></div></div>
@@ -6141,30 +6141,28 @@ function wlOpenVideo(x) {
   return items;
 }; })();
 
-/* GIFs and stickers in chat (Tenor, using the same Google API key as YouTube) */
+/* GIFs and stickers in chat (GIPHY; GitHub fills GIPHY_KEY in from the repo secret GIPHY_KEY) */
+const GIPHY_KEY = '__GIPHY_KEY__';
 const GIF = { kind: 'gif', seq: 0 };
-const okGifUrl = u => { const s = safeUrl(u); return s && /^https:\/\/media\d*\.tenor\.com\//.test(s) ? s : null; };
+const okGifUrl = u => { const s = safeUrl(u); return s && /^https:\/\/(media\d*\.giphy\.com|i\.giphy\.com|media\d*\.tenor\.com)\//.test(s) ? s : null; };
 async function gifLoad() {
   const q = $('#gifQ').value.trim(), grid = $('#gifGrid'), seq = ++GIF.seq;
-  if (!cfg.apiKey) { grid.innerHTML = ''; grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'GIFs need the host\'s Google API key (it arrives when you join a room).' })); return; }
-  const p = new URLSearchParams({ key: cfg.apiKey, client_key: 'drivewatch', limit: '30', media_filter: 'tinygif,gif,tinygif_transparent,gif_transparent', contentfilter: 'medium' });
-  if (GIF.kind === 'sticker') p.set('searchfilter', 'sticker,-static');
+  if (!/^\w{20,40}$/.test(GIPHY_KEY)) { grid.innerHTML = ''; grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'GIFs aren\'t set up yet: the GIPHY key is missing.' })); return; }
+  const p = new URLSearchParams({ api_key: GIPHY_KEY, limit: '30', rating: 'pg-13', bundle: 'messaging_non_clips' });
   if (q) p.set('q', q);
+  const kind = GIF.kind === 'sticker' ? 'stickers' : 'gifs';
   if (!grid.children.length) grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'Loading…' }));
   try {
-    const r = await fetch(`https://tenor.googleapis.com/v2/${q ? 'search' : 'featured'}?${p}`, { credentials: 'omit' });
+    const r = await fetch(`https://api.giphy.com/v1/${kind}/${q ? 'search' : 'trending'}?${p}`, { credentials: 'omit' });
     const j = await r.json();
     if (seq !== GIF.seq) return;
     grid.innerHTML = '';
-    if (!r.ok) {
-      grid.append(el('div', { class: 'hint', style: 'padding:14px', text: /not been used|disabled|not enabled/i.test((j.error && j.error.message) || '') ? 'GIFs need the “Tenor API” turned on for the host\'s Google API key (Google Cloud Console → APIs → Tenor API → Enable).' : 'GIFs aren\'t available right now.' }));
-      return;
-    }
-    (j.results || []).forEach(g => {
-      const f = g.media_formats || {}, small = (f.tinygif_transparent || f.tinygif || {}).url, big = (f.gif_transparent || f.gif || f.tinygif || {}).url;
+    if (!r.ok) { grid.append(el('div', { class: 'hint', style: 'padding:14px', text: r.status === 429 ? 'Too many GIF searches this hour. Try again in a bit.' : 'GIFs aren\'t available right now.' })); return; }
+    (j.data || []).forEach(g => {
+      const im = g.images || {}, small = (im.fixed_width_small || im.fixed_width || {}).url, big = (im.fixed_width || im.downsized || {}).url;
       const s = okGifUrl(small), b = okGifUrl(big) || s; if (!s) return;
-      grid.append(el('button', { class: 'gif-i' + (GIF.kind === 'sticker' ? ' st' : ''), title: g.content_description || '', onclick: () => { closeGif(); sendGif(b, GIF.kind === 'sticker'); } },
-        el('img', { src: s, alt: g.content_description || 'GIF', loading: 'lazy' })));
+      grid.append(el('button', { class: 'gif-i' + (GIF.kind === 'sticker' ? ' st' : ''), title: g.title || '', onclick: () => { closeGif(); sendGif(b, GIF.kind === 'sticker'); } },
+        el('img', { src: s, alt: g.title || 'GIF', loading: 'lazy' })));
     });
     if (!grid.children.length) grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'Nothing found.' }));
   } catch (e) { if (seq === GIF.seq) { grid.innerHTML = ''; grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'GIFs aren\'t reachable right now.' })); } }
