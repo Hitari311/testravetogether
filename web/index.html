@@ -158,6 +158,11 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+.msg .edited{font-size:11px;color:var(--muted);margin-left:6px;font-style:italic}
+.msg .deleted{font-style:italic;color:var(--muted)}
+#picker .reply.del{color:#ff8a8a}
+.mrow.me .msg .edited,.mrow.me .msg .deleted{color:rgba(255,255,255,.82)}
+#picker .more{font-size:18px}
 img.aemo{width:1.3em;height:1.3em;vertical-align:-0.3em;margin:0 1px;display:inline-block}
 .msg.emo-only img.aemo{width:46px;height:46px;vertical-align:middle}
 .mreacts img.aemo{width:26px;height:26px;vertical-align:middle}
@@ -996,6 +1001,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <div id="lightbox" hidden><img id="lightImg" alt=""></div>
 <input type="file" id="galFile" accept="image/*" hidden>
 <div id="vmenu" hidden></div>
+<div id="imgAsk" class="modal" hidden><div class="card" style="max-width:420px;text-align:center"><b style="font-size:16px" id="imgAskT">Send this picture?</b>
+  <div id="imgAskList" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0"></div>
+  <div class="row" style="justify-content:center;gap:8px"><button class="ghost" id="imgAskNo">Cancel</button><button class="primary" id="imgAskYes">Send</button></div></div></div>
 <div id="wlModal" class="modal" hidden><div class="card" id="wlCard" style="max-width:460px;max-height:86vh;overflow:auto"></div></div>
 <div id="rollModal" class="modal" hidden><div class="roll"><div class="roll-t">🎲 Tonight we're watching…</div><div id="rollPoster" class="wl-poster xl"></div><b id="rollName"></b><div id="rollActs" class="row" style="gap:8px;justify-content:center" hidden></div></div></div>
 <div id="toast"></div>
@@ -5454,12 +5462,12 @@ $('#imgBtn').onclick = () => $('#imgFile').click();
 $('#imgFile').onchange = () => { const f = $('#imgFile').files[0]; $('#imgFile').value = ''; sendImage(f); };
 ['#chatIn', '#fsChat'].forEach(s => $(s).addEventListener('paste', e => {
   const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(i => i.kind === 'file' && /^image\//.test(i.type));
-  if (it) { e.preventDefault(); sendImage(it.getAsFile()); }
+  if (it) { e.preventDefault(); confirmImages([it.getAsFile()]); }
 }));
 ['dragover', 'drop'].forEach(ev => $('#pane-chat').addEventListener(ev, e => {
   const files = e.dataTransfer && [...e.dataTransfer.files].filter(f => /^image\//.test(f.type));
   if (ev === 'dragover') { if (e.dataTransfer && [...e.dataTransfer.items].some(i => i.kind === 'file')) e.preventDefault(); return; }
-  if (files && files.length) { e.preventDefault(); files.slice(0, 5).forEach(sendImage); }
+  if (files && files.length) { e.preventDefault(); confirmImages(files.slice(0, 5)); }
 }));
 (() => { const o = handle; handle = async d => {
   if (d && d.type === 'chatimg' && (S.isHost || S.welcomed)) {
@@ -5542,6 +5550,112 @@ setInterval(() => {
   S.routeKept = want;
   try { nb.keepMediaRoute(want); } catch (e) {}
 }, 1000);
+
+/* ask before sending a pasted or dropped picture */
+function confirmImages(files) {
+  files = files.filter(f => f && /^image\//.test(f.type)); if (!files.length) return;
+  const box = $('#imgAskList'); box.innerHTML = '';
+  const urls = files.map(f => URL.createObjectURL(f));
+  urls.forEach(u => box.append(el('img', { src: u, style: `max-width:${files.length > 1 ? 120 : 360}px;max-height:${files.length > 1 ? 120 : 300}px;border-radius:10px;object-fit:cover` })));
+  $('#imgAskT').textContent = files.length > 1 ? `Send these ${files.length} pictures?` : 'Send this picture?';
+  $('#imgAsk').hidden = false;
+  const done = send => {
+    $('#imgAsk').hidden = true; document.removeEventListener('keydown', key, true);
+    setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 1000);
+    if (send) files.forEach(sendImage);
+    const inp = document.fullscreenElement ? $('#fsChat') : $('#chatIn'); try { inp.focus(); } catch (e) {}
+  };
+  const key = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+  document.addEventListener('keydown', key, true);
+  $('#imgAskYes').onclick = () => done(true); $('#imgAskNo').onclick = () => done(false);
+  $('#imgAsk').onclick = e => { if (e.target.id === 'imgAsk') done(false); };
+  setTimeout(() => $('#imgAskYes').focus(), 0);
+}
+
+/* edit and delete your own messages; react with any emoji */
+function msgRow(id) { return $(`.mrow[data-id="${CSS.escape(id)}"]`); }
+function msgBody(row) { const msg = row && row.querySelector('.msg'); return msg && [...msg.querySelectorAll(':scope > span')].find(s => !s.classList.contains('who') && !s.classList.contains('tm') && !s.classList.contains('quote') && !s.classList.contains('edited')); }
+function fillBody(body, text) {
+  body.textContent = '';
+  text.split(/(https?:\/\/[^\s<>"']+)/gi).forEach((part, i) => {
+    if (i % 2) { const u = safeUrl(part.replace(/[).,!?]+$/, '')); if (u) { body.append(el('a', { href: '#', class: 'chat-link', text: part, onclick: e => { e.preventDefault(); e.stopPropagation(); openOut(u); } })); return; } }
+    body.append(part);
+  });
+  animateEmojis(body);
+}
+function applyEdit(id, text) {
+  const row = msgRow(id), body = msgBody(row); if (!body || row.dataset.deleted) return;
+  if (S.msgs[id]) S.msgs[id].text = text;
+  fillBody(body, text);
+  const msg = row.querySelector('.msg');
+  msg.classList.toggle('emo-only', !!(emoSeg && [...emoSeg.segment(text.trim())].every(s => EMO_RE.test(s.segment) || /^\s+$/.test(s.segment)) && [...emoSeg.segment(text.trim())].filter(s => EMO_RE.test(s.segment)).length <= 3));
+  if (!msg.querySelector('.edited')) msg.querySelector('.tm').before(el('span', { class: 'edited', text: 'edited' }));
+}
+function applyDelete(id) {
+  const row = msgRow(id), body = msgBody(row); if (!body) return;
+  row.dataset.deleted = '1';
+  if (S.msgs[id]) S.msgs[id].text = 'Deleted message';
+  body.textContent = '🚫 This message was deleted'; body.className = 'deleted';
+  const ed = row.querySelector('.edited'); if (ed) ed.remove();
+  const rx = row.querySelector('.mreacts'); if (rx) rx.innerHTML = '';
+  delete S.reacts[id];
+}
+function startEdit(id) {
+  const row = msgRow(id), m = S.msgs[id]; if (!row || !m) return;
+  cancelReply();
+  S.editing = id;
+  const t = $('#replyTxt'); t.innerHTML = ''; t.append('✏️ Editing your message');
+  $('#replyBar').classList.add('show');
+  const fs = !!document.fullscreenElement, inp = fs ? $('#fsChat') : $('#chatIn');
+  if (!fs) document.querySelector('[data-tab=chat]').click();
+  inp.value = m.text; inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+}
+(() => { const o = cancelReply; cancelReply = () => { if (S.editing) { S.editing = null; $('#chatIn').value = ''; $('#fsChat').value = ''; } return o(); }; })();
+(() => { const o = sendChat; sendChat = input => {
+  if (!S.editing) return o(input);
+  const id = S.editing, t = input.value.trim().slice(0, 300);
+  if (!t) return toast('Type something, or use Delete to remove the message');
+  S.editing = null; input.value = ''; cancelReply();
+  if (S.msgs[id] && S.msgs[id].text === t) return;
+  applyEdit(id, t); send({ type: 'medit', id, text: t });
+}; })();
+function deleteMsg(id) {
+  if (!confirm('Delete this message for both of you?')) return;
+  if (S.editing === id) cancelReply();
+  applyDelete(id); send({ type: 'mdel', id });
+}
+(() => { const o = handle; handle = async d => {
+  if (d && (d.type === 'medit' || d.type === 'mdel') && (S.isHost || S.welcomed)) {
+    const id = str(d.id, 20), row = msgRow(id);
+    if (!row || row.classList.contains('me')) return; // only their own messages
+    if (d.type === 'medit') { const t = str(d.text, 1000).trim(); if (t && !row.querySelector('img.chat-img')) applyEdit(id, t); }
+    else applyDelete(id);
+    return;
+  }
+  return o(d);
+}; })();
+(() => { const o = openPicker; openPicker = (id, x, y) => {
+  o(id, x, y);
+  const pk = $('#picker'), row = msgRow(id);
+  if (!row) return;
+  if (row.dataset.deleted) { pk.innerHTML = ''; closePicker(); return; }
+  const guard = fn => ev => { ev.stopPropagation(); if (Date.now() - S.pickerAt < 350) return; fn(); };
+  const plus = el('button', { class: 'more', title: 'Any emoji', text: '＋', onclick: guard(() => { S.mreactFor = id; closePicker(); openEmojiPop(row.querySelector('.msg'), 'mreact'); }) });
+  const reply = pk.querySelector('.reply'); if (reply) reply.before(plus); else pk.append(plus);
+  if (row.classList.contains('me')) {
+    if (!row.querySelector('img.chat-img')) pk.append(el('button', { class: 'reply', text: '✏️ Edit', onclick: guard(() => { closePicker(); startEdit(id); }) }));
+    pk.append(el('button', { class: 'reply del', text: '🗑 Delete', onclick: guard(() => { closePicker(); deleteMsg(id); }) }));
+  }
+  const w = pk.offsetWidth, hh = pk.offsetHeight;
+  pk.style.left = Math.max(6, Math.min(x - w / 2, innerWidth - w - 6)) + 'px';
+  pk.style.top = Math.max(6, y - hh - 12) + 'px';
+}; })();
+(() => { const o = pickEmoji; pickEmoji = e => {
+  if (emojiMode !== 'mreact') return o(e);
+  const id = S.mreactFor; closeEmojiPop(); if (!id || !msgRow(id)) return;
+  const cur = (S.reacts[id] || {}).me, val = e === cur ? null : e;
+  setReact(id, 'me', val); send({ type: 'mreact', id, emoji: val }); if (val) countEmoji(val);
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
