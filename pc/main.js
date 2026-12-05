@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage, powerSaveBlocker, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage, powerSaveBlocker } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -23,9 +23,8 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
-let mainWin = null;
 function createWindow() {
-  const win = mainWin = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 640,
@@ -169,56 +168,8 @@ ipcMain.handle('dw-http', async (e, url, body, headers) => {
   return text;
 });
 
-/* ---------- message pop-ups (bottom-right, gone after ~3 s) and the red count on the taskbar icon ---------- */
-let toastWin = null, toastTimer = null;
-const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function showToast(title, text, avatar) {
-  const W = 340, H = 78, area = screen.getPrimaryDisplay().workArea;
-  if (!toastWin || toastWin.isDestroyed()) {
-    toastWin = new BrowserWindow({
-      width: W, height: H, x: area.x + area.width - W - 14, y: area.y + area.height - H - 14,
-      frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
-      alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, hasShadow: false,
-      webPreferences: { contextIsolation: true, sandbox: true, javascript: false }
-    });
-    toastWin.setAlwaysOnTop(true, 'screen-saver');
-    toastWin.webContents.on('will-navigate', (e, url) => {
-      e.preventDefault();
-      if (url.startsWith('dw://open')) { hideToast(); if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); mainWin.webContents.executeJavaScript("(function(){var b=document.querySelector('[data-tab=chat]');if(b)b.click();})()").catch(() => {}); } }
-    });
-  }
-  const av = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar || '') && avatar.length < 400000 ? avatar : '';
-  const html = `<!doctype html><meta charset="utf-8"><style>
-    html,body{margin:0;background:transparent;font:14px "Segoe UI",system-ui,sans-serif;color:#eeedf4;overflow:hidden;user-select:none}
-    a{display:flex;gap:12px;align-items:center;box-sizing:border-box;width:${W}px;height:${H}px;padding:12px 14px;border-radius:14px;text-decoration:none;color:inherit;
-      background:rgba(28,25,40,.97);border:1px solid rgba(255,255,255,.12);animation:in .22s ease-out,out .35s ease-in 2.75s forwards}
-    @keyframes in{from{transform:translateX(30px);opacity:0}} @keyframes out{to{transform:translateX(30px);opacity:0}}
-    .av{width:44px;height:44px;border-radius:50%;flex:none;background:linear-gradient(135deg,#ff5d8f,#8b6cff) center/cover;display:flex;align-items:center;justify-content:center;font-size:20px}
-    .m{min-width:0;flex:1} b{display:block;font-size:13.5px;margin-bottom:2px}
-    span.t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#cfcbe0;font-size:13px;line-height:1.3}
-  </style><a href="dw://open"><div class="av" style="${av ? `background-image:url('${av}')` : ''}">${av ? '' : '💬'}</div><div class="m"><b>${esc(title)}</b><span class="t" dir="auto">${esc(text)}</span></div></a>`;
-  toastWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-  toastWin.showInactive();
-  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 3200);
-}
-function hideToast() { clearTimeout(toastTimer); if (toastWin && !toastWin.isDestroyed()) toastWin.hide(); }
-ipcMain.handle('dw-notify', (e, title, text, avatar) => {
-  if (!trusted(e) || !mainWin || mainWin.isFocused()) return;
-  showToast(String(title || '').slice(0, 60), String(text || '').slice(0, 200), String(avatar || ''));
-  mainWin.flashFrame(true);
-});
-ipcMain.handle('dw-badge', (e, count, png) => {
-  if (!trusted(e) || !mainWin) return;
-  const n = Math.max(0, Math.min(999, Number(count) || 0));
-  if (!n) { mainWin.setOverlayIcon(null, ''); mainWin.flashFrame(false); return; }
-  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png || '')) return;
-  mainWin.setOverlayIcon(nativeImage.createFromDataURL(png), n === 1 ? '1 new message' : `${n} new messages`);
-});
-
 app.whenReady().then(() => {
   createWindow();
-  mainWin.on('focus', () => { hideToast(); mainWin.flashFrame(false); });
-  mainWin.on('closed', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy(); mainWin = null; });
   // New versions are published to GitHub Releases; download them in the background.
   if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {});
 });
