@@ -158,6 +158,19 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#gifPop{position:fixed;z-index:62;width:min(380px,94vw);padding:10px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.6)}
+#gifPop input{flex:1;min-width:0}
+#gifTabs button{padding:5px 10px;font-size:12.5px}
+#gifGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-height:min(360px,55vh);overflow-y:auto;margin-top:8px}
+.gif-i{padding:0;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.04);aspect-ratio:1}
+.gif-i img{width:100%;height:100%;object-fit:cover;display:block}
+.gif-i.st img{object-fit:contain}
+.gif-i:hover{outline:2px solid var(--accent2)}
+.gif-by{font-size:10.5px;color:var(--muted);text-align:right;margin-top:6px}
+.chat-img.gif{cursor:default;max-width:min(220px,100%)}
+.chat-img.sticker{background:transparent;max-width:140px;border-radius:0}
+.msg.sticker-msg{background:transparent!important;box-shadow:none!important;border-color:transparent!important}
+.wl-vid{aspect-ratio:16/9;border-radius:12px;background:center/cover no-repeat #222}
 #picker{max-width:96vw;flex-wrap:wrap;justify-content:center}
 @media (max-width:600px){#picker{border-radius:18px}#picker button{font-size:20px;padding:4px 5px}#picker .reply{font-size:13px;padding:4px 8px}}
 #netInfo{color:var(--muted);font-size:12px;white-space:nowrap}#netInfo.slow{color:var(--wait)}
@@ -941,6 +954,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <div id="replyBar"><span id="replyTxt"></span><button class="icon" id="replyX" title="Cancel reply">✕</button></div>
         <div class="chatbar">
           <input id="chatIn" placeholder="Say something…" maxlength="300">
+          <button class="icon" id="gifBtn" title="GIFs and stickers" type="button"><b style="font-size:11px;letter-spacing:.02em">GIF</b></button>
           <button class="icon" id="imgBtn" title="Send a picture (or paste / drop one)" type="button">🖼️</button><input type="file" id="imgFile" accept="image/*" hidden>
           <button class="icon" id="emojiBtn" title="Add emoji to your message" type="button">😊</button>
           <button class="primary" id="chatSend" title="Send">➤</button>
@@ -1043,6 +1057,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <div id="lightbox" hidden><img id="lightImg" alt=""></div>
 <input type="file" id="galFile" accept="image/*" hidden>
 <div id="vmenu" hidden></div>
+<div id="gifPop" hidden><div class="row" style="gap:6px"><input id="gifQ" placeholder="Search GIFs" autocomplete="off"><div class="seg" id="gifTabs"><button data-k="gif" class="on">GIFs</button><button data-k="sticker">Stickers</button></div></div>
+  <div id="gifGrid"></div><div class="gif-by">Powered by Tenor</div></div>
 <div id="imgAsk" class="modal" hidden><div class="card" style="max-width:420px;text-align:center"><b style="font-size:16px" id="imgAskT">Send this picture?</b>
   <div id="imgAskList" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0"></div>
   <div class="row" style="justify-content:center;gap:8px"><button class="ghost" id="imgAskNo">Cancel</button><button class="primary" id="imgAskYes">Send</button></div></div></div>
@@ -5368,7 +5384,7 @@ function wlSave(all, tell) { store.set('watchlist', all); if (tell !== false) se
 function cleanWl(x) {
   x = x || {}; const id = str(String(x.id || ''), 40); if (!/^[\w:-]{1,40}$/.test(id)) return null;
   return { id, name: str(x.name, 120) || 'Show', year: str(String(x.year || ''), 4), img: safeUrl(x.img) || '', genres: str(x.genres, 80),
-    rating: num(x.rating, 10), kind: x.kind === 'Movie' ? 'Movie' : x.kind === 'Series' ? 'Series' : '', status: ['want', 'watching', 'done'].includes(x.status) ? x.status : 'want', by: str(x.by, 24),
+    rating: num(x.rating, 10), kind: ['Movie', 'Series', 'Video'].includes(x.kind) ? x.kind : '', vid: x.vid && typeof x.vid === 'object' ? cleanFile(x.vid) : null, status: ['want', 'watching', 'done'].includes(x.status) ? x.status : 'want', by: str(x.by, 24),
     added: num(x.added, 1e13), upd: num(x.upd, 1e13), removed: x.removed ? num(x.removed, 1e13) : 0 };
 }
 // both lists merge: the newest change to each show wins (removals included)
@@ -5469,6 +5485,7 @@ async function findInDrive(x) {
 }
 async function wlOpen(id) {
   const x = wlAll()[id]; if (!x) return;
+  if (x.vid) return wlOpenVideo(x);
   const m = $('#wlModal'), c = $('#wlCard'); c.innerHTML = '';
   c.append(el('div', { class: 'wlm-top' },
     el('div', { class: 'wl-poster lg', style: x.img ? `background-image:url("${x.img}")` : '' }, x.img ? null : '📺'),
@@ -6097,6 +6114,107 @@ setInterval(async () => {
     box.title = (relay ? 'Connected through the relay server (a direct connection was blocked, e.g. by a VPN)' : 'Connected directly') + (ms !== null ? `. Round trip: ${ms} ms` : '');
   } catch (e) {}
 }, 5000);
+
+/* "watch later": put a YouTube video or Drive file on your shared ⭐ List */
+function addVideoToList(f) {
+  f = cleanFile(f); if (!f) return;
+  const id = (f.kind === 'yt' ? 'yt:' : 'dr:') + f.id;
+  wlAdd({ id: id.slice(0, 40), name: displayName(f).slice(0, 120), year: '', genres: f.kind === 'yt' ? 'YouTube' : 'Google Drive', rating: 0, kind: 'Video', vid: f,
+    img: f.kind === 'yt' ? `https://i.ytimg.com/vi/${f.id}/hqdefault.jpg` : `https://drive.google.com/thumbnail?id=${f.id}&sz=w400` });
+}
+function wlOpenVideo(x) {
+  const m = $('#wlModal'), c = $('#wlCard'); c.innerHTML = '';
+  c.append(el('div', { class: 'wl-vid', style: x.img ? `background-image:url("${x.img}")` : '' }),
+    el('b', { class: 'wlm-n', style: 'margin-top:10px', text: x.name }),
+    el('div', { class: 'hint', text: [x.genres, x.by ? 'added by ' + x.by : ''].filter(Boolean).join(' · ') }),
+    el('div', { class: 'wlm-act' },
+      el('button', { class: 'primary', text: '▶ Watch now', onclick: () => { closeWl(); wlSet(x.id, { status: 'done' }); loadFile(x.vid, true); } }),
+      el('button', { class: 'ghost', text: '＋ Queue', onclick: () => { closeWl(); addToQueue(x.vid); } }),
+      el('button', { class: 'ghost', text: '🗑 Remove', onclick: () => { wlSet(x.id, { removed: Date.now() }); closeWl(); toast('Removed from your list'); } })));
+  m.hidden = false;
+}
+(() => { const o = videoMenuItems; videoMenuItems = f => {
+  const items = o(f), on = (wlAll()[((f.kind === 'yt' ? 'yt:' : 'dr:') + f.id).slice(0, 40)] || {});
+  const it = on.id && !on.removed ? { i: '⭐', t: 'On your list', off: true, fn: () => {} } : { i: '⭐', t: 'Watch later (add to our list)', fn: () => addVideoToList(f) };
+  const k = items.findIndex(i => i && i.t && /Like|Unlike/.test(i.t));
+  items.splice(k >= 0 ? k : items.length, 0, it);
+  return items;
+}; })();
+
+/* GIFs and stickers in chat (Tenor, using the same Google API key as YouTube) */
+const GIF = { kind: 'gif', seq: 0 };
+const okGifUrl = u => { const s = safeUrl(u); return s && /^https:\/\/media\d*\.tenor\.com\//.test(s) ? s : null; };
+async function gifLoad() {
+  const q = $('#gifQ').value.trim(), grid = $('#gifGrid'), seq = ++GIF.seq;
+  if (!cfg.apiKey) { grid.innerHTML = ''; grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'GIFs need the host\'s Google API key (it arrives when you join a room).' })); return; }
+  const p = new URLSearchParams({ key: cfg.apiKey, client_key: 'drivewatch', limit: '30', media_filter: 'tinygif,gif,tinygif_transparent,gif_transparent', contentfilter: 'medium' });
+  if (GIF.kind === 'sticker') p.set('searchfilter', 'sticker,-static');
+  if (q) p.set('q', q);
+  if (!grid.children.length) grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'Loading…' }));
+  try {
+    const r = await fetch(`https://tenor.googleapis.com/v2/${q ? 'search' : 'featured'}?${p}`, { credentials: 'omit' });
+    const j = await r.json();
+    if (seq !== GIF.seq) return;
+    grid.innerHTML = '';
+    if (!r.ok) {
+      grid.append(el('div', { class: 'hint', style: 'padding:14px', text: /not been used|disabled|not enabled/i.test((j.error && j.error.message) || '') ? 'GIFs need the “Tenor API” turned on for the host\'s Google API key (Google Cloud Console → APIs → Tenor API → Enable).' : 'GIFs aren\'t available right now.' }));
+      return;
+    }
+    (j.results || []).forEach(g => {
+      const f = g.media_formats || {}, small = (f.tinygif_transparent || f.tinygif || {}).url, big = (f.gif_transparent || f.gif || f.tinygif || {}).url;
+      const s = okGifUrl(small), b = okGifUrl(big) || s; if (!s) return;
+      grid.append(el('button', { class: 'gif-i' + (GIF.kind === 'sticker' ? ' st' : ''), title: g.content_description || '', onclick: () => { closeGif(); sendGif(b, GIF.kind === 'sticker'); } },
+        el('img', { src: s, alt: g.content_description || 'GIF', loading: 'lazy' })));
+    });
+    if (!grid.children.length) grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'Nothing found.' }));
+  } catch (e) { if (seq === GIF.seq) { grid.innerHTML = ''; grid.append(el('div', { class: 'hint', style: 'padding:14px', text: 'GIFs aren\'t reachable right now.' })); } }
+}
+function openGif() {
+  const pop = $('#gifPop'), b = $('#gifBtn').getBoundingClientRect();
+  pop.hidden = false;
+  const w = pop.offsetWidth, hh = pop.offsetHeight;
+  pop.style.left = Math.max(6, Math.min(b.right - w, innerWidth - w - 6)) + 'px';
+  pop.style.top = Math.max(6, b.top - hh - 8) + 'px';
+  if (!$('#gifGrid').children.length) gifLoad();
+  if (matchMedia('(hover: hover)').matches) setTimeout(() => $('#gifQ').focus(), 0);
+}
+function closeGif() { $('#gifPop').hidden = true; }
+$('#gifBtn').onclick = e => { e.stopPropagation(); $('#gifPop').hidden ? openGif() : closeGif(); };
+$('#gifQ').addEventListener('input', () => { clearTimeout(GIF.t); GIF.t = setTimeout(gifLoad, 350); });
+$('#gifQ').addEventListener('keydown', e => { if (e.key === 'Escape') closeGif(); });
+$$('#gifTabs button').forEach(b => b.onclick = () => { GIF.kind = b.dataset.k; $$('#gifTabs button').forEach(x => x.classList.toggle('on', x === b)); $('#gifQ').placeholder = GIF.kind === 'sticker' ? 'Search stickers' : 'Search GIFs'; $('#gifGrid').innerHTML = ''; gifLoad(); });
+document.addEventListener('mousedown', e => { if (!$('#gifPop').hidden && !$('#gifPop').contains(e.target) && !$('#gifBtn').contains(e.target)) closeGif(); });
+function putGif(id, url, sticker) {
+  const row = msgRow(id), body = msgBody(row); if (!body) return;
+  body.textContent = '';
+  const im = el('img', { class: 'chat-img gif' + (sticker ? ' sticker' : ''), src: url, alt: sticker ? 'Sticker' : 'GIF' });
+  im.onload = () => { if (chatNearEnd(400)) $('#msgs').scrollTop = 1e9; };
+  body.append(im);
+  if (sticker) row.querySelector('.msg').classList.add('sticker-msg');
+}
+function sendGif(url, sticker) {
+  const reply = S.replyTo; cancelReply();
+  const id = addMsg(cfg.name, sticker ? '🌟 Sticker' : '🎞️ GIF', true, null, reply);
+  putGif(id, url, sticker); logUpdate(id, { gif: url, sticker: !!sticker });
+  send({ type: 'chatgif', id, name: cfg.name, url, sticker: !!sticker, reply });
+  if (!S.conn || !S.conn.open) toast('Your partner isn\'t connected; they won\'t get this');
+}
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'chatgif' && (S.isHost || S.welcomed)) {
+    const url = okGifUrl(d.url); if (!url) return;
+    hideTyping();
+    const id = addMsg(str(d.name, 24) || S.peerName, d.sticker ? '🌟 Sticker' : '🎞️ GIF', false, str(d.id, 20) || null,
+      d.reply && typeof d.reply === 'object' ? { id: str(d.reply.id, 20), name: str(d.reply.name, 24), text: str(d.reply.text, 120) } : null);
+    putGif(id, url, !!d.sticker); logUpdate(id, { gif: url, sticker: !!d.sticker });
+    return;
+  }
+  return o(d);
+}; })();
+// GIFs come back in the chat history too
+(() => { const o = replayChat; replayChat = () => {
+  o();
+  store.get(chatLogKey(), []).forEach(m => { if (m.gif && !m.deleted) { const u = okGifUrl(m.gif); if (u) putGif(m.id, u, m.sticker); } });
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
