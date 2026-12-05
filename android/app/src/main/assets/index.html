@@ -151,10 +151,20 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#skipTop{position:absolute;top:12px;right:12px;z-index:5;display:none;align-items:center;gap:6px;max-width:min(320px,45%);padding:7px 14px;border-radius:999px;background:rgba(15,13,22,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+#skipTop:hover{background:rgba(255,93,143,.85)}
+#stage.has-media #skipTop{display:inline-flex}
+#stage.idle #skipTop{opacity:0;pointer-events:none}
+.main:fullscreen #stage.locked #skipTop{opacity:0;pointer-events:none}
+.main:fullscreen.chat-hidden #skipTop{top:56px}
 #vmenu{position:fixed;z-index:96;min-width:200px;max-width:280px;padding:6px;border-radius:12px;background:rgba(30,27,42,.98);border:1px solid rgba(255,255,255,.1);box-shadow:0 14px 40px rgba(0,0,0,.6);display:flex;flex-direction:column}
 #vmenu .vm-t{font-size:12px;color:var(--muted);padding:4px 10px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vmenu button{background:transparent;text-align:left;padding:9px 10px;border-radius:8px;font-size:14px}
 #vmenu button:hover{background:rgba(255,255,255,.08)}
+#vmenu button{display:flex;align-items:center;gap:10px}
+#vmenu button:disabled{opacity:.4}
+.vm-i{width:18px;text-align:center;flex:none}
+.vm-sep{height:1px;background:rgba(255,255,255,.08);margin:4px 6px}
 /* suggestions when nothing is playing */
 #suggest{position:absolute;inset:0;z-index:3;overflow-y:auto;background:#09080d;padding:0 0 20px;scrollbar-width:thin}
 #sgBody{padding:0 12px}
@@ -703,6 +713,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div id="ytWrap" hidden><div id="yt"></div></div>
       <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
       <div id="musicCover"><div id="mcBg"></div><div id="mcArt"></div><div id="mcTitle" dir="auto"></div><div id="mcSub"></div><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div>
+      <button id="skipTop" title="Skip">Skip ⏭</button>
       <div id="suggest" hidden><div class="sg-top"><b>What should we watch?</b><button class="ghost sm" id="sgRefresh" title="Refresh">↻</button></div><div id="sgBody"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
@@ -4347,11 +4358,12 @@ function sectionContent(k, v, editing, p) {
         x.kind === 'yt' ? null : el('span', { class: 'pf-dr', text: '🎬' }),
         x.sec ? el('span', { class: 'pf-vd', text: fmtHours(x.sec) + (x.sec >= 3600 ? 'h' : '') }) : null,
         el('span', { class: 'pf-vk', text: x.kind === 'yt' ? '▶' : '△' }));
-      row.append(el('div', { class: 'pf-v', title: x.name, onclick: () => {
+      const pv = el('div', { class: 'pf-v', title: x.name, onclick: () => {
         if (x.kind !== 'yt') return;
         if (!$('#room').classList.contains('active')) return toast('Open a room to play this together');
         closeProfile(); loadFile({ kind: 'yt', id: x.id, name: x.name }, true);
-      } }, th, el('div', { class: 'pf-vn', dir: 'auto', text: x.name })));
+      } }, th, el('div', { class: 'pf-vn', dir: 'auto', text: x.name }));
+      pv.__file = { kind: x.kind, id: x.id, name: x.name }; row.append(pv);
     });
     return el('div', {}, bar, row);
   }
@@ -4506,10 +4518,12 @@ function skipNext(broadcast) {
   } else stopPlayback(broadcast !== false);
 }
 $('#skipBtn').onclick = () => { if (!S.current && !S.queue.length) return; skipNext(true); };
+$('#skipTop').onclick = e => { e.stopPropagation(); $('#skipBtn').click(); };
 function renderQueueBits() {
   const b = $('#skipBtn'), n = S.queue[0];
   b.title = n ? `Skip to “${displayName(n)}” (${S.queue.length} in queue)` : 'Stop and pick something else';
   b.classList.toggle('has-q', !!n);
+  const t = $('#skipTop'); t.textContent = n ? `Next: ${displayName(n)} ⏭` : 'Skip ⏭'; t.title = b.title;
   if (!$('#suggest').hidden) renderQueueSection();
 }
 // when a video finishes: the host (or whoever is alone) moves on to the next one in the queue
@@ -4614,10 +4628,10 @@ async function renderSuggest() {
   const body = $('#sgBody');
   if (!body.children.length) body.append(el('div', { class: 'sg-loading', text: 'Finding something to watch…' }));
   const st = stats(), pos = store.get('pos', {});
-  const watched = new Set(Object.values(st.vids).map(v => v.id));
+  const watched = new Set(Object.values(st.vids).map(v => v.id)), hidden = new Set(store.get('sgHide', []));
   const parts = [];
   // continue watching (anything you stopped part-way)
-  const contIds = Object.keys(pos).filter(id => pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8);
+  const contIds = Object.keys(pos).filter(id => !hidden.has(id) && pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8);
   const names = {}, driveSet = new Set();
   try { (await driveCrawl()).forEach(f => { names[f.id] = f.name; driveSet.add(f.id); }); } catch (e) {}
   const ytNeed = contIds.filter(id => isYtId(id) && !driveSet.has(id) && !(st.vids['yt:' + id] || {}).name);
@@ -4642,11 +4656,11 @@ async function renderSuggest() {
     const f = drive.find(x => x.id === v.id); if (!f || usedFolders.has(f.folder)) return;
     usedFolders.add(f.folder);
     const nx = (byFolder[f.folder] || []).slice(f.idx + 1).find(x => !watched.has(x.id));
-    if (nx && !shown.has(nx.id) && nextEp.length < 8) { shown.add(nx.id); nextEp.push(nx); }
+    if (nx && !shown.has(nx.id) && !hidden.has(nx.id) && nextEp.length < 8) { shown.add(nx.id); nextEp.push(nx); }
   });
   const driveCard = (f, sub) => sgCard({ file: { kind: 'drive', id: f.id, name: f.name }, thumb: `https://drive.google.com/thumbnail?id=${f.id}&sz=w480`, title: prettyName(f.name), sub });
   parts.push(sgSection('Next episode', nextEp.map(f => driveCard(f, f.folderName ? `${f.folderName} · ${f.idx + 1} of ${f.siblings}` : ''))));
-  const fresh = drive.filter(f => !watched.has(f.id) && !shown.has(f.id));
+  const fresh = drive.filter(f => !watched.has(f.id) && !shown.has(f.id) && !hidden.has(f.id));
   // one starting point per folder you haven't touched, newest uploads first
   const starts = [], seenF = new Set();
   fresh.slice().sort((a, b) => b.created - a.created).forEach(f => { if (usedFolders.has(f.folder) || seenF.has(f.folder)) return; seenF.add(f.folder); const first = byFolder[f.folder].find(x => !watched.has(x.id)) || f; starts.push(first); });
@@ -4669,7 +4683,7 @@ async function renderSuggest() {
       const mix = [];
       const lists = [fromCh.slice(0, 16), ytShuffle(away), trend.filter(v => !skip.has(v.id))];
       for (let i = 0; mix.length < 24 && i < 30; i++) lists.forEach(l => { if (l[i] && !mix.some(m => m.id === l[i].id)) mix.push(l[i]); });
-      ytCards = mix.slice(0, 24).map(v => sgCard({ file: { kind: 'yt', id: v.id, name: decodeHtml(v.snippet.title || '') },
+      ytCards = mix.filter(v => !hidden.has(v.id)).slice(0, 24).map(v => sgCard({ file: { kind: 'yt', id: v.id, name: decodeHtml(v.snippet.title || '') },
         thumb: ((v.snippet.thumbnails || {}).high || (v.snippet.thumbnails || {}).medium || {}).url, dur: ytDur(v.contentDetails && v.contentDetails.duration),
         title: decodeHtml(v.snippet.title || ''), sub: decodeHtml(v.snippet.channelTitle || '') }));
     } catch (e) {}
@@ -4774,23 +4788,82 @@ function fileFromEl(it) {
   return it.closest('#ytList') ? { kind: 'yt', id, name } : { kind: 'drive', id, name };
 }
 function closeVmenu() { $('#vmenu').hidden = true; }
-document.addEventListener('contextmenu', e => {
-  const it = e.target.closest && e.target.closest('.sg-c, .ytc, #libList .item[data-id], #ytList .item[data-id]');
-  if (!it) return;
-  const f = cleanFile(fileFromEl(it)); if (!f) return;
-  e.preventDefault();
+function openVmenu(x, y, title, items) {
+  S.vmXY = [x, y];
   const m = $('#vmenu'); m.innerHTML = '';
-  const inQ = S.queue.findIndex(x => x.id === f.id);
-  m.append(el('div', { class: 'vm-t', dir: 'auto', text: displayName(f) }));
-  const item = (t, fn) => m.append(el('button', { text: t, onclick: () => { closeVmenu(); fn(); } }));
-  item('▶ Play now', () => loadFile(f, true));
-  if (S.current) item('⏭ Play next', () => { S.queue = S.queue.filter(x => x.id !== f.id); S.queue.unshift(f); syncQueue(); toast('Plays next'); });
-  if (inQ < 0) item('＋ Add to queue', () => addToQueue(f));
-  else item('✕ Remove from queue', () => { S.queue.splice(inQ, 1); syncQueue(); toast('Removed from the queue'); });
+  if (title) m.append(el('div', { class: 'vm-t', dir: 'auto', text: title }));
+  items.filter(Boolean).forEach(i => {
+    if (i === '-') { if (m.lastChild && !m.lastChild.classList.contains('vm-sep') && !m.lastChild.classList.contains('vm-t')) m.append(el('div', { class: 'vm-sep' })); return; }
+    m.append(el('button', { disabled: i.off || null, onclick: () => { closeVmenu(); i.fn(); } }, el('span', { class: 'vm-i', text: i.i || '' }), el('span', { text: i.t })));
+  });
+  if (m.lastChild && m.lastChild.classList.contains('vm-sep')) m.lastChild.remove();
   m.hidden = false;
   const r = m.getBoundingClientRect();
-  m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+}
+const vKey = f => (f.kind === 'yt' ? 'yt' : 'drive') + ':' + f.id;
+const vLink = f => f.kind === 'yt' ? 'https://www.youtube.com/watch?v=' + f.id : 'https://drive.google.com/file/d/' + f.id + '/view';
+async function copyTxt(t, msg) { try { await navigator.clipboard.writeText(t); toast(msg || 'Copied'); } catch (e) { toast('Couldn\'t copy'); } }
+function toggleLikeFile(f) {
+  const st = stats(), k = vKey(f);
+  if (st.liked[k]) { delete st.liked[k]; toast('Removed from your liked videos'); }
+  else { st.liked[k] = { kind: f.kind === 'yt' ? 'yt' : 'drive', id: f.id, name: str(f.name, 200), at: Date.now() }; toast('Added to your liked videos ♥'); }
+  store.set('stats', st); syncLike();
+}
+function videoMenuItems(f) {
+  const inQ = S.queue.findIndex(x => x.id === f.id), isCur = S.current && S.current.id === f.id;
+  const hasPos = !!(store.get('pos', {})[f.id]), liked = !!stats().liked[vKey(f)];
+  const friendsOn = Object.keys(store.get('friends', {})).filter(id => FR.pres[id]);
+  return [
+    isCur ? { i: P.paused() ? '▶' : '⏸', t: P.paused() ? 'Play' : 'Pause', fn: () => userPlayPause() } : { i: '▶', t: hasPos ? 'Resume' : 'Play now', fn: () => loadFile(f, true) },
+    !isCur && hasPos ? { i: '⟲', t: 'Play from the beginning', fn: () => { const a = store.get('pos', {}); delete a[f.id]; store.set('pos', a); loadFile(f, true); } } : null,
+    !isCur ? { i: '🎵', t: 'Play as music (just the sound)', fn: () => { setMusic(true); loadFile(f, true); } } : null,
+    '-',
+    S.current && !isCur ? { i: '⏭', t: 'Play next', fn: () => { S.queue = S.queue.filter(x => x.id !== f.id); S.queue.unshift(f); syncQueue(); toast('Plays next'); } } : null,
+    !isCur ? (inQ < 0 ? { i: '＋', t: 'Add to queue', fn: () => addToQueue(f) } : { i: '✕', t: 'Remove from queue', fn: () => { S.queue.splice(inQ, 1); syncQueue(); toast('Removed from the queue'); } }) : null,
+    '-',
+    { i: liked ? '♥' : '♡', t: liked ? 'Unlike' : 'Like', fn: () => toggleLikeFile(f) },
+    hasPos && !isCur ? { i: '✓', t: 'Remove from Continue watching', fn: () => { const a = store.get('pos', {}); delete a[f.id]; store.set('pos', a); renderSuggest(); } } : null,
+    !isCur ? { i: '🚫', t: 'Hide from suggestions', fn: () => { const hd = store.get('sgHide', []); if (!hd.includes(f.id)) hd.push(f.id); store.set('sgHide', hd.slice(-500)); renderSuggest(); toast('Hidden from suggestions'); } } : null,
+    '-',
+    { i: '🔗', t: f.kind === 'yt' ? 'Copy YouTube link' : 'Copy Drive link', fn: () => copyTxt(vLink(f), 'Link copied') },
+    { i: '↗', t: f.kind === 'yt' ? 'Open on YouTube' : 'Open in Google Drive', fn: () => openOut(vLink(f)) },
+    f.kind === 'yt' && friendsOn.length ? { i: '💬', t: 'Send to a friend', fn: () => {
+      const fr = store.get('friends', {});
+      openVmenu(S.vmXY[0], S.vmXY[1], 'Send to…', friendsOn.map(id => ({ i: '👤', t: fr[id].card.name || 'Friend', fn: () => { sendDm(id, '🎬 ' + displayName(f) + '\n' + vLink(f)); toast('Sent to ' + (fr[id].card.name || 'your friend')); } })));
+    } } : null
+  ];
+}
+document.addEventListener('contextmenu', e => {
+  const it = e.target.closest && e.target.closest('.sg-c, .ytc, #libList .item[data-id], #ytList .item[data-id], .pf-v');
+  if (it) {
+    const f = cleanFile(fileFromEl(it)); if (!f) return;
+    e.preventDefault(); openVmenu(e.clientX, e.clientY, displayName(f), videoMenuItems(f));
+    return;
+  }
+  // right-click on the player itself
+  const stg = e.target.closest && e.target.closest('#stage');
+  if (!stg || e.target.closest('#suggest') || !S.current) return;
+  e.preventDefault();
+  const f = S.current, liked = !!stats().liked[vKey(f)], fs = !!document.fullscreenElement;
+  openVmenu(e.clientX, e.clientY, displayName(f), [
+    { i: P.paused() ? '▶' : '⏸', t: P.paused() ? 'Play' : 'Pause', fn: () => userPlayPause() },
+    { i: '⟲', t: 'Back 10 seconds', fn: () => $('#back10').click() },
+    { i: '⟳', t: 'Forward 10 seconds', fn: () => $('#fwd10').click() },
+    { i: '⏭', t: S.queue.length ? 'Skip to next in queue' : 'Stop and pick something else', fn: () => skipNext(true) },
+    '-',
+    { i: '🎵', t: S.music ? 'Show the video again' : 'Music mode (just the sound)', fn: () => $('#musicBtn').click() },
+    !$('#ccBtn').hidden ? { i: '💬', t: 'Subtitles…', fn: () => $('#ccBtn').click() } : null,
+    { i: liked ? '♥' : '♡', t: liked ? 'Unlike' : 'Like', fn: () => toggleLikeFile(f) },
+    '-',
+    !$('#pipBtn').hidden ? { i: '⧉', t: 'Picture in picture', fn: () => $('#pipBtn').click() } : null,
+    { i: '⛶', t: fs ? 'Exit fullscreen' : 'Fullscreen', fn: () => $('#fsBtn').click() },
+    fs ? { i: S.barLock ? '🔓' : '🔒', t: S.barLock ? 'Unlock the player bar' : 'Lock the player bar', fn: () => $('#fsLockBtn').click() } : null,
+    '-',
+    { i: '🔗', t: f.kind === 'yt' ? 'Copy YouTube link' : 'Copy Drive link', fn: () => copyTxt(vLink(f), 'Link copied') },
+    { i: '↗', t: f.kind === 'yt' ? 'Open on YouTube' : 'Open in Google Drive', fn: () => { if (!P.paused()) userPlayPause(); openOut(vLink(f)); } }
+  ]);
 });
 document.addEventListener('mousedown', e => { if (!$('#vmenu').hidden && !$('#vmenu').contains(e.target)) closeVmenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVmenu(); });
