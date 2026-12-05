@@ -4342,13 +4342,20 @@ $('#profShade').onclick = () => closeProfile();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#profPanel').hidden && $('#lightbox').hidden && $('#editProf').hidden) closeProfile(); });
 $('#profClose').onclick = closeProfile;
 function fetchView(uid) {
+  // ask over every line we have to them (friend connection and the room); the first answer wins
   return new Promise(res => {
-    const rid = randHex(8); FR.waits[rid] = res;
-    if (FR.conns[uid] && FR.conns[uid].__authed) frSend(uid, { t: 'getprof', rid });
-    else if (uid === S.peerUid && S.conn && S.conn.open) send({ type: 'getprof', rid });
-    else { delete FR.waits[rid]; return res(null); }
-    setTimeout(() => { if (FR.waits[rid]) { delete FR.waits[rid]; res(null); } }, 10000);
+    const rid = randHex(8); let asked = false;
+    FR.waits[rid] = v => { clearTimeout(t); res(v); };
+    if (FR.conns[uid] && FR.conns[uid].__authed && frSend(uid, { t: 'getprof', rid })) asked = true;
+    else if (isFriend(uid)) frConnect(uid);
+    if (uid === S.peerUid && S.conn && S.conn.open) { send({ type: 'getprof', rid }); asked = true; }
+    const t = setTimeout(() => { if (FR.waits[rid]) { delete FR.waits[rid]; res(null); } }, asked ? 12000 : 6000);
+    // a friend who just came online: try again once the connection is up
+    if (!asked) setTimeout(() => { if (FR.waits[rid] && FR.conns[uid] && FR.conns[uid].__authed) frSend(uid, { t: 'getprof', rid }); }, 3000);
   });
+}
+function cacheView(uid, v) {
+  try { const all = store.get('profCache', {}); const c = Object.assign({}, v); delete c.gallery; all[uid] = { at: Date.now(), v: c }; store.set('profCache', all); } catch (e) {}
 }
 async function openProfile(uid, preview) {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -4362,7 +4369,8 @@ async function openProfile(uid, preview) {
   const v = await fetchView(uid);
   if (!FR.view || FR.view.uid !== uid) return;
   FR.view.loading = false;
-  if (v) { v.card = v.card || cleanCard(card); FR.view.v = v; if (fr) { const all = store.get('friends', {}); if (all[uid]) { all[uid].card = v.card; store.set('friends', all); } } }
+  if (!v) { const c = store.get('profCache', {})[uid]; if (c && c.v) { FR.view.v = cleanView(c.v); FR.view.stale = c.at; FR.view.loading = false; return renderProfile(); } }
+  if (v) { cacheView(uid, v); v.card = v.card || cleanCard(card); FR.view.v = v; if (fr) { const all = store.get('friends', {}); if (all[uid]) { all[uid].card = v.card; store.set('friends', all); } } }
   else FR.view.offline = true;
   renderProfile();
 }
@@ -4414,7 +4422,8 @@ function renderProfile() {
       el('button', { class: 'pf-li', onclick: () => { FR.view.preview = 'public'; renderProfile(); } }, '👁', el('span', { text: 'View as public' }), el('i', { text: '›' })))));
   }
   if (!mine && V.loading) body.append(el('div', { class: 'empty', text: 'Loading profile…' }));
-  if (!mine && V.offline) body.append(el('div', { class: 'empty', text: 'Their profile shows up when they\'re online.' }));
+  if (!mine && V.offline) body.append(el('div', { class: 'empty', text: 'Couldn\'t load their profile right now. It shows up when you\'re both online.' }, el('br'), el('button', { class: 'pill', style: 'margin-top:10px', text: '↻ Try again', onclick: () => openProfile(V.uid) })));
+  if (!mine && V.stale) body.append(el('div', { class: 'hint', style: 'text-align:center', text: 'Saved copy from ' + new Date(V.stale).toLocaleDateString() + ' (they\'re offline)' }));
   const order = (mine ? p.order : (v.order && v.order.length ? v.order : Object.keys(SECTIONS)));
   order.forEach(k => {
     const content = sectionContent(k, v, editing, p);
