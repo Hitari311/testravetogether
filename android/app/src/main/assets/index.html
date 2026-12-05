@@ -6047,6 +6047,8 @@ window.addEventListener('focus', () => setTimeout(markSeenSoon, 300));
 }; })();
 // Android picture-in-picture: show only the video in the small window
 window.__dwPip = on => { document.body.classList.toggle('pipmode', !!on); };
+// once the host's library details arrive, refresh the suggestions (they were empty before)
+(() => { const o = handle; handle = async d => { const r = await o(d); if (d && d.type === 'welcome' && S.welcomed) { DRV.at = 0; DRV.files = []; S.sgAt = 0; YTF.at = 0; } return r; }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
