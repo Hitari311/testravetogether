@@ -151,6 +151,64 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+/* history, picks, countdown, reaction marks, watchlist */
+.h-top{padding:4px 0 2px}
+.h-day{margin:16px 6px 6px;font-size:13px;color:#d8d4e6;letter-spacing:.03em}
+.hrow{display:flex;gap:12px;align-items:center;padding:8px;border-radius:12px;cursor:pointer}
+.hrow:hover{background:rgba(255,255,255,.05)}
+.h-th{width:150px;flex:none;aspect-ratio:16/9;border-radius:8px;background:center/cover no-repeat #1a1824}
+.h-th.drive:not(.img){background:linear-gradient(135deg,#2c5364,#203a43,#0f2027)}
+.h-mid{min-width:0;flex:1}.h-mid b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.h-mid small{color:var(--muted)}
+.h-badges{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.hb{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.1)}
+.hb.both{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.tick{color:var(--ok);font-weight:800}.tick.both{color:#ffd84d}
+#cdOverlay{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;font-size:min(30vh,220px);font-weight:900;color:#fff;text-shadow:0 8px 40px rgba(0,0,0,.8);background:rgba(0,0,0,.35);pointer-events:none}
+#cdOverlay.pop{animation:cdPop 1s ease}
+@keyframes cdPop{0%{transform:scale(1.6);opacity:0}25%{transform:scale(1);opacity:1}85%{opacity:1}100%{transform:scale(.8);opacity:.2}}
+#pickBar{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;width:min(520px,70%);padding:8px 10px;border-radius:14px;background:rgba(15,13,22,.85);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14)}
+#pickBar .av{width:34px;height:34px;font-size:18px}
+.pk-mid{flex:1;min-width:0}.pk-t{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-bar{position:relative;height:16px;margin-top:4px;border-radius:999px;background:rgba(255,255,255,.15);overflow:hidden}
+.pk-bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));animation:pkFill linear forwards}
+.pk-bar span{position:relative;display:block;text-align:center;font-size:11px;font-weight:800;line-height:16px}
+@keyframes pkFill{to{width:100%}}
+.pk-bar.on-card{position:absolute;left:8px;right:8px;bottom:8px;margin:0}
+.pk-av{position:absolute;left:8px;top:30px}.pk-av .av{width:36px;height:36px;font-size:19px;border:2px solid #fff}
+.sg-c.picked .sg-th{box-shadow:0 0 0 3px var(--accent)}
+.sg-c.picked .sg-title{bottom:24px}
+.sg-c.rolling .sg-th{box-shadow:0 0 0 4px #ffd84d,0 0 30px rgba(255,216,77,.6);transform:scale(1.04)}
+#rxMarks{position:relative;height:0;margin:0 4px}
+.rxm{position:absolute;bottom:2px;transform:translateX(-50%);padding:0;background:transparent;font-size:18px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.8));animation:rxIn .3s ease}
+.rxm:hover{transform:translateX(-50%) scale(1.3)}
+@keyframes rxIn{from{transform:translateX(-50%) translateY(6px);opacity:0}}
+.wl-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 4px;flex-wrap:wrap}
+.wl-head .seg button{padding:5px 10px;font-size:12.5px}
+#wlList{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px;padding:10px}
+.wl-card{cursor:pointer;min-width:0}
+.wl-card b{display:block;font-size:13px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wl-card small{color:var(--muted);font-size:11px}
+.wl-poster{position:relative;aspect-ratio:2/3;border-radius:10px;background:center/cover no-repeat #221f2e;display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.wl-card:hover .wl-poster{transform:translateY(-3px);transition:transform .15s}
+.wl-poster.sm{width:44px;flex:none;font-size:18px;border-radius:6px}
+.wl-poster.lg{width:120px;flex:none}
+.wl-poster.xl{width:min(220px,50vw);margin:10px auto}
+.wl-st{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.75)}
+.wl-st.watching{background:var(--accent2)}.wl-st.done{background:#2e9e6e}
+.wl-res{display:flex;align-items:center;gap:10px;padding:6px 2px}
+.wl-mid{flex:1;min-width:0}.wl-mid b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wl-mid small{color:var(--muted)}
+.wlm-top{display:flex;gap:14px}.wlm-n{font-size:19px;display:block}
+.wlm-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#wlMatches{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.wl-file{text-align:left;font-size:13px;padding:8px 10px}
+.roll{text-align:center;padding:20px}
+.roll-t{font-size:16px;color:#ddd}
+#rollName{display:block;font-size:22px;margin:4px 0 14px;min-height:30px}
+#rollPoster.flip{animation:rflip .12s ease}
+#rollPoster.won{box-shadow:0 0 0 4px #ffd84d,0 0 60px rgba(255,216,77,.6);animation:rwin .5s ease}
+@keyframes rflip{from{transform:rotateY(70deg)}}
+@keyframes rwin{50%{transform:scale(1.08)}}
+
 .setdet{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:0 12px}
 .setdet summary{cursor:pointer;padding:12px 0;font-weight:700;font-size:14px;list-style:none}
 .setdet summary::-webkit-details-marker{display:none}
@@ -668,9 +726,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <option value="480">480p</option><option value="360">360p</option><option value="240">240p</option>
       <option value="best">Best available</option>
     </select>
-    <label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
+    <div hidden><label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
     <input id="fYtProxy" placeholder="https://your-proxy.example/?url=" autocomplete="off">
-    <p class="hint">In the apps YouTube plays ad-free from the raw stream at full quality. A normal browser is limited by mirrors (about 360p); a helper address fixes that and is worth setting up (see the README).</p>
+    <p class="hint">In the apps YouTube plays ad-free from the raw stream at full quality. A normal browser is limited by mirrors (about 360p); a helper address fixes that and is worth setting up (see the README).</p></div>
     </details>
     <div class="row" style="margin-top:18px">
       <button class="primary full" id="saveSetup">Save</button>
@@ -725,7 +783,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
       <div id="musicCover"><div id="mcBg"></div><div id="mcArt"></div><div id="mcTitle" dir="auto"></div><div id="mcSub"></div><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div>
       <button id="skipTop" title="Skip">Skip ⏭</button>
-      <div id="suggest" hidden><div class="sg-top"><b>What should we watch?</b><button class="ghost sm" id="sgRefresh" title="Refresh">↻</button></div><div id="sgBody"></div></div>
+      <div id="pickBar" hidden></div>
+      <div id="cdOverlay" hidden>3</div>
+      <div id="suggest" hidden><div class="sg-top"><b>What should we watch?</b><span class="row" style="gap:6px"><button class="ghost sm" id="sgRoll" title="Pick something at random">🎲 Surprise us</button><button class="ghost sm" id="sgHist" title="What you've watched">🕘 History</button><button class="ghost sm" id="sgRefresh" title="Refresh">↻</button></span></div><div id="sgBody"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
       <div id="bubbles"></div>
@@ -740,6 +800,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <input id="fsChat" placeholder="Message…" maxlength="300">
       </div>
       <div id="ctl">
+        <div id="rxMarks"></div>
         <div id="seek"><div class="rail"><div class="buf"></div><div class="fill"></div></div><div class="knob"></div><div id="seekTip">0:00</div></div>
         <div class="ctlrow">
           <button id="playBtn" title="Play (Space)">▶</button>
@@ -775,6 +836,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div class="tabs">
         <button class="on" data-tab="lib">Drive</button>
         <button data-tab="yt">YouTube</button>
+        <button data-tab="wl">⭐ List</button>
         <button data-tab="chat">Chat<span class="badge" id="chatBadge"></span></button>
       </div>
       <div class="pane on" id="pane-lib">
@@ -788,9 +850,17 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         </div>
         <div class="ytchips"><button class="ythome" id="ytHome" title="Home">⌂</button><div id="ytChips"></div></div>
         <div class="hint" id="browserHint" style="padding:6px 12px;margin:0;border-bottom:1px solid var(--line)">
-          Plays straight from YouTube, with no ads or interruptions. If a video can't be fetched, the app falls back to YouTube's own player. <a href="#" id="openBrowser" style="color:var(--accent)">Open in your browser</a>
+          Plays straight from YouTube, with no ads or interruptions. If a video can't be fetched, the app falls back to YouTube's own player. <a href="#" id="openBrowser" hidden>Open in your browser</a>
         </div>
         <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
+      </div>
+      <div class="pane" id="pane-wl">
+        <div class="ytbar"><input id="wlQ" placeholder="Search for a show to add"><button class="primary" id="wlGo">Search</button></div>
+        <div id="wlResults" style="padding:0 8px"></div>
+        <div class="wl-head"><div class="seg" id="wlTabs"><button data-f="all" class="on">All</button><button data-f="want">To watch</button><button data-f="watching">Watching</button><button data-f="done">Finished</button></div>
+          <button class="primary sm" id="wlRoll" title="Pick a show at random">🎲 Pick for us</button></div>
+        <div class="hint" id="wlCount" style="padding:0 12px"></div>
+        <div id="wlList"></div>
       </div>
       <div class="pane" id="pane-chat">
         <div id="chatFx"></div>
@@ -904,6 +974,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <div id="lightbox" hidden><img id="lightImg" alt=""></div>
 <input type="file" id="galFile" accept="image/*" hidden>
 <div id="vmenu" hidden></div>
+<div id="wlModal" class="modal" hidden><div class="card" id="wlCard" style="max-width:460px;max-height:86vh;overflow:auto"></div></div>
+<div id="rollModal" class="modal" hidden><div class="roll"><div class="roll-t">🎲 Tonight we're watching…</div><div id="rollPoster" class="wl-poster xl"></div><b id="rollName"></b><div id="rollActs" class="row" style="gap:8px;justify-content:center" hidden></div></div></div>
 <div id="toast"></div>
 
 <script>
@@ -2914,6 +2986,7 @@ $('#soGo').onclick = subdlSearch;
 // user actions (these get synced to your partner like any other play/pause/seek)
 function userPlayPause() {
   if (!S.current) return;
+  if (typeof maybeCountdown === 'function' && maybeCountdown()) return;
   if (P.embed()) { if (!P.ok()) return; S.ytExpect = null; P.paused() ? P.yt.playVideo() : P.yt.pauseVideo(); }
   else video.paused ? video.play().catch(() => $('#tapToPlay').classList.add('show')) : video.pause();
 }
@@ -4847,7 +4920,7 @@ function videoMenuItems(f) {
   ];
 }
 document.addEventListener('contextmenu', e => {
-  const it = e.target.closest && e.target.closest('.sg-c, .ytc, #libList .item[data-id], #ytList .item[data-id], .pf-v');
+  const it = e.target.closest && e.target.closest('.sg-c, .ytc, #libList .item[data-id], #ytList .item[data-id], .pf-v, .hrow');
   if (it) {
     const f = cleanFile(fileFromEl(it)); if (!f) return;
     e.preventDefault(); openVmenu(e.clientX, e.clientY, displayName(f), videoMenuItems(f));
@@ -4879,6 +4952,408 @@ document.addEventListener('contextmenu', e => {
 document.addEventListener('mousedown', e => { if (!$('#vmenu').hidden && !$('#vmenu').contains(e.target)) closeVmenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVmenu(); });
 document.addEventListener('scroll', closeVmenu, true);
+
+/* ---------- watching together: shared history, picks (1/2 votes), countdown start, reaction marks ---------- */
+const partnerHere = () => !!(S.conn && S.conn.open && (S.isHost || S.welcomed));
+
+/* --- shared watch history --- */
+function whist() { return store.get('whist', {}); }
+function histTouch(f) {
+  if (!f || !f.id) return;
+  const all = whist(), k = vKey(f), e = all[k] || { kind: f.kind === 'yt' ? 'yt' : 'drive', id: f.id, name: str(f.name, 200), first: Date.now(), with: [] };
+  e.last = Date.now(); e.name = str(f.name, 200) || e.name;
+  if (partnerHere() && S.peerName && !e.with.includes(S.peerName)) e.with.push(S.peerName);
+  all[k] = e;
+  const keys = Object.keys(all);
+  if (keys.length > 600) keys.sort((a, b) => all[a].last - all[b].last).slice(0, keys.length - 600).forEach(x => delete all[x]);
+  store.set('whist', all);
+}
+function histDone(f, who) {
+  const all = whist(), k = vKey(f);
+  if (!all[k]) { all[k] = { kind: f.kind === 'yt' ? 'yt' : 'drive', id: f.id, name: str(f.name, 200), first: Date.now(), last: Date.now(), with: [] }; }
+  if (who === 'me') all[k].meDone = Date.now(); else { all[k].peerDone = Date.now(); if (S.peerName && !all[k].with.includes(S.peerName)) all[k].with.push(S.peerName); }
+  store.set('whist', all);
+}
+// you count as having finished once you're past ~93% (or into the last minute)
+setInterval(() => {
+  if (!S.current || S.doneFor === S.current.id) return;
+  let t = 0, d = 0; try { t = P.time(); d = duration(); } catch (e) {}
+  if (d > 60 && (t >= d - 60 || t / d > 0.93)) {
+    S.doneFor = S.current.id; histDone(S.current, 'me');
+    send({ type: 'hdone', f: S.current });
+    if ((whist()[vKey(S.current)] || {}).peerDone) sysMsg(`✓✓ You both finished “${displayName(S.current)}”`);
+  }
+}, 3000);
+function doneMark(id, kind) {
+  const e = whist()[(kind === 'yt' ? 'yt' : 'drive') + ':' + id]; if (!e) return '';
+  return e.meDone && e.peerDone ? '✓✓' : e.meDone ? '✓' : '';
+}
+function renderHistory() {
+  S.sgSeq = (S.sgSeq || 0) + 1; // stop a suggestions refresh that's still loading from drawing over this
+  $('#suggest').hidden = !!S.current;
+  const body = $('#sgBody'); body.innerHTML = '';
+  const all = Object.values(whist()).sort((a, b) => b.last - a.last);
+  body.append(el('div', { class: 'h-top' }, el('button', { class: 'ghost sm', text: '‹ Back to suggestions', onclick: () => { S.sgView = null; $('#sgBody').innerHTML = ''; renderSuggest(); } })));
+  if (!all.length) { body.append(el('div', { class: 'sg-loading', text: 'Nothing yet. What you two watch shows up here.' })); return; }
+  let day = '';
+  all.forEach(e => {
+    const d = new Date(e.last), lbl = d.toDateString() === new Date().toDateString() ? 'Today' : d.toDateString() === new Date(Date.now() - 864e5).toDateString() ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    if (lbl !== day) { day = lbl; body.append(el('h3', { class: 'h-day', text: lbl })); }
+    const file = { kind: e.kind, id: e.id, name: e.name };
+    const th = el('div', { class: 'h-th' + (e.kind === 'yt' ? '' : ' drive') });
+    const img = new Image(); img.onload = () => { th.style.backgroundImage = `url("${img.src}")`; th.classList.add('img'); };
+    img.src = e.kind === 'yt' ? `https://i.ytimg.com/vi/${e.id}/mqdefault.jpg` : `https://drive.google.com/thumbnail?id=${e.id}&sz=w320`;
+    const who = e.with && e.with.length ? `Watched together with ${e.with.join(', ')}` : 'Watched on your own';
+    const badges = el('div', { class: 'h-badges' });
+    if (e.meDone && e.peerDone) badges.append(el('span', { class: 'hb both', text: '✓✓ You both finished' }));
+    else { if (e.meDone) badges.append(el('span', { class: 'hb', text: '✓ You finished' })); if (e.peerDone) badges.append(el('span', { class: 'hb', text: `✓ ${(e.with && e.with[0]) || 'Partner'} finished` })); }
+    const row = el('div', { class: 'hrow', title: e.name, onclick: () => loadFile(file, true) }, th,
+      el('div', { class: 'h-mid' }, el('b', { dir: 'auto', text: displayName(file) }), el('small', { text: who + ' · ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }), badges));
+    row.__file = file; body.append(row);
+  });
+}
+// ticks on Drive episodes: ✓ you finished, ✓✓ you both did
+new MutationObserver(() => {
+  $$('#libList .item[data-id]:not(.tk)').forEach(it => {
+    it.classList.add('tk'); const m = doneMark(it.dataset.id, 'drive'); if (!m) return;
+    const n = it.querySelector('.name'); if (n) n.prepend(el('span', { class: 'tick' + (m === '✓✓' ? ' both' : ''), title: m === '✓✓' ? 'You both finished this' : 'You finished this', text: m + ' ' }));
+  });
+}).observe($('#libList'), { childList: true, subtree: true });
+
+/* --- countdown start: 3, 2, 1 on both screens --- */
+S.cdFor = null;
+function showCountdown() {
+  const o = $('#cdOverlay'); let n = 3;
+  o.hidden = false; o.textContent = n;
+  clearInterval(S.cdT);
+  S.cdT = setInterval(() => { n--; if (n <= 0) { clearInterval(S.cdT); o.hidden = true; return; } o.textContent = n; o.classList.remove('pop'); void o.offsetWidth; o.classList.add('pop'); }, 1000);
+  o.classList.add('pop');
+}
+function startCountdown() {
+  if (!S.current || S.counting) return;
+  const id = S.current.id; S.cdFor = id; S.counting = true;
+  send({ type: 'cd', id }); showCountdown();
+  setTimeout(() => {
+    S.counting = false;
+    if (!S.current || S.current.id !== id || !P.paused()) return;
+    userPlayPause();
+  }, 3000);
+}
+// the first press of play on something new counts down for both of you
+function maybeCountdown() {
+  if (S.counting) return true;
+  if (!S.current || !partnerHere() || S.cdFor === S.current.id) return false;
+  let paused = false; try { paused = P.paused(); } catch (e) {}
+  if (!paused) return false;
+  startCountdown(); return true;
+}
+(() => { const o = loadFile; loadFile = (f, b) => { S.cdFor = null; S.counting = false; $('#cdOverlay').hidden = true; try { histTouch(f); } catch (e) {} return o(f, b); }; })();
+
+/* --- reaction marks on the seek bar (only where you both reacted a lot) --- */
+function rxAll() { return store.get('rxTl', {}); }
+function rxRecord(emoji) {
+  if (!S.current || !emoji) return;
+  let t = 0; try { t = P.time(); } catch (e) {} if (!(t >= 0)) return;
+  const all = rxAll(), k = vKey(S.current), l = all[k] || (all[k] = []);
+  l.push([Math.round(t * 10) / 10, emoji]); if (l.length > 3000) l.splice(0, l.length - 3000);
+  const keys = Object.keys(all); if (keys.length > 150) delete all[keys[0]];
+  store.set('rxTl', all); S.rxDirty = true;
+}
+(() => { const o = sendReaction; sendReaction = (e, b) => { rxRecord(e); return o(e, b); }; })();
+const RX_WINDOW = 20, RX_NEEDED = 12; // 12+ reactions within 20 seconds makes a mark
+function renderRxMarks() {
+  const box = $('#rxMarks'); if (!box) return;
+  const d = (() => { try { return duration(); } catch (e) { return 0; } })();
+  const key = S.current ? vKey(S.current) + '|' + Math.round(d) : '';
+  if (!S.rxDirty && key === S.rxKey) return;
+  S.rxDirty = false; S.rxKey = key; box.innerHTML = '';
+  if (!S.current || !d) return;
+  const l = (rxAll()[vKey(S.current)] || []).slice().sort((a, b) => a[0] - b[0]);
+  let i = 0;
+  while (i < l.length) {
+    let j = i; while (j < l.length && l[j][0] - l[i][0] <= RX_WINDOW) j++;
+    if (j - i >= RX_NEEDED) {
+      const grp = l.slice(i, j), cnt = {};
+      grp.forEach(x => cnt[x[1]] = (cnt[x[1]] || 0) + 1);
+      const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+      const t = grp.reduce((s, x) => s + x[0], 0) / grp.length;
+      const m = el('button', { class: 'rxm', title: `${grp.length} reactions around ${fmtTime(t)} (tap to jump there)`, text: top, style: `left:${Math.min(99, t / d * 100)}%`,
+        onclick: e => { e.stopPropagation(); userSeek(Math.max(0, grp[0][0] - 5)); } });
+      m.onpointerdown = e => e.stopPropagation();
+      box.append(m); i = j;
+    } else i++;
+  }
+}
+setInterval(renderRxMarks, 2000);
+
+/* --- picks: tap a video, it waits 5 seconds (1/2) or starts right away if your partner taps it too --- */
+S.pick = null;
+const PICK_MS = 5000;
+function pickAv(by) { return paintAv(el('div', { class: 'av ' + (by === 'me' ? 'av-me' : 'av-peer') }), by === 'me' ? myProfile() : S.peerProfile); }
+function proposePick(f) {
+  f = cleanFile(f); if (!f) return;
+  if (S.current && S.current.id === f.id) return;
+  if (S.pick && S.pick.by === 'peer' && S.pick.f.id === f.id) return acceptPick();
+  S.pick = { f, by: 'me', start: Date.now() };
+  send({ type: 'pick', f });
+  const mine = S.pick;
+  clearTimeout(S.pickT); S.pickT = setTimeout(() => { if (S.pick === mine) playPick(); }, PICK_MS);
+  renderPick();
+}
+function acceptPick() { if (!S.pick) return; send({ type: 'pickYes', id: S.pick.f.id }); playPick(); }
+function cancelPick(tell) { if (!S.pick) return; if (tell) send({ type: 'pickNo', id: S.pick.f.id }); S.pick = null; clearTimeout(S.pickT); renderPick(); }
+function playPick() {
+  const p = S.pick; if (!p) return;
+  S.pick = null; clearTimeout(S.pickT); renderPick();
+  S.bypassPick = true; try { loadFile(p.f, true); } finally { S.bypassPick = false; }
+  autoStart(p.f.id);
+}
+// once the video is ready, count down and start it for both of you
+function autoStart(id) {
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    if (!S.current || S.current.id !== id || Date.now() - t0 > 20000) return clearInterval(iv);
+    let ok = false; try { ok = P.ok() && duration() > 0; } catch (e) {}
+    if (!ok) return;
+    clearInterval(iv);
+    if (partnerHere()) startCountdown(); else if (P.paused()) userPlayPause();
+  }, 400);
+}
+function renderPick() {
+  const bar = $('#pickBar');
+  // on the suggestions screen it sits first in the queue row; while something plays it's a bar on top
+  renderQueueBits();
+  const p = S.pick;
+  if (!p || !$('#suggest').hidden) { bar.hidden = true; return; }
+  bar.innerHTML = '';
+  const name = p.by === 'me' ? 'You' : (S.peerName || 'Your partner');
+  bar.append(pickAv(p.by), el('div', { class: 'pk-mid' },
+    el('div', { class: 'pk-t', dir: 'auto' }, `${name} picked `, el('b', { text: displayName(p.f) })),
+    el('div', { class: 'pk-bar' }, el('i', { style: `animation-duration:${Math.max(0, PICK_MS - (Date.now() - p.start))}ms` }), el('span', { text: '1/2' }))),
+    p.by === 'peer' ? el('button', { class: 'primary sm', text: '▶ Watch now', onclick: acceptPick }) : null,
+    el('button', { class: 'ghost sm', text: '✕', title: p.by === 'me' ? 'Cancel' : 'Not now', onclick: () => cancelPick(true) }));
+  bar.hidden = false;
+}
+setInterval(() => { const want = !!S.pick && $('#suggest').hidden; if (want !== !$('#pickBar').hidden) renderPick(); }, 500);
+// the pick card shown first in the "Up next" row
+(() => { const o = renderQueueSection; renderQueueSection = () => {
+  o();
+  if (!S.pick) return;
+  const p = S.pick, c = sgCard({ file: p.f, thumb: p.f.kind === 'yt' ? `https://i.ytimg.com/vi/${p.f.id}/hqdefault.jpg` : `https://drive.google.com/thumbnail?id=${p.f.id}&sz=w480`, title: displayName(p.f) });
+  c.classList.add('picked');
+  c.onclick = () => { if (p.by === 'peer') acceptPick(); };
+  const th = c.querySelector('.sg-th');
+  th.append(el('div', { class: 'pk-av' }, pickAv(p.by)), el('div', { class: 'pk-bar on-card' }, el('i', { style: `animation-duration:${Math.max(0, PICK_MS - (Date.now() - p.start))}ms` }), el('span', { text: '1/2' })));
+  const q = th.querySelector('.qadd'); if (q) { q.textContent = '✕'; q.title = 'Cancel'; q.onclick = e => { e.stopPropagation(); cancelPick(true); }; }
+  let sec = $('#sgQueue');
+  if (!sec) { sec = sgSection('Up next', [c], 'sgQueue'); $('#sgBody').prepend(sec); }
+  else sec.querySelector('.sg-grid').prepend(c);
+  sec.querySelector('h3').textContent = 'Up next';
+}; })();
+// picking a video while your partner is in the room makes it a pick instead of playing it at once
+(() => { const o = loadFile; loadFile = (f, b) => {
+  if (b === true && !S.bypassPick && partnerHere()) { proposePick(f); return Promise.resolve(); }
+  if (S.pick && f && S.pick.f.id === f.id) { S.pick = null; clearTimeout(S.pickT); renderPick(); }
+  return o(f, b);
+}; })();
+(() => { const o = skipNext; skipNext = b => { S.bypassPick = true; try { return o(b); } finally { S.bypassPick = false; } }; })();
+// network messages for all of the above
+(() => { const o = handle; handle = async d => {
+  if (d && typeof d === 'object' && (S.isHost || S.welcomed)) {
+    switch (d.type) {
+      case 'pick': {
+        const f = cleanFile(d.f); if (!f) return;
+        if (S.pick && S.pick.by === 'me' && S.pick.f.id === f.id) { if (S.isHost) playPick(); return; } // you both picked it
+        clearTimeout(S.pickT);
+        S.pick = { f, by: 'peer', start: Date.now() };
+        if ($('#suggest').hidden === false) renderSuggestQueueOnly(); renderPick();
+        return;
+      }
+      case 'pickYes': if (S.pick && S.pick.by === 'me' && S.pick.f.id === d.id) playPick(); return;
+      case 'pickNo': if (S.pick && S.pick.f.id === d.id) { S.pick = null; clearTimeout(S.pickT); renderPick(); } return;
+      case 'cd': if (S.current && S.current.id === d.id) { S.cdFor = d.id; showCountdown(); } return;
+      case 'hdone': { const f = cleanFile(d.f); if (!f) return; histDone(f, 'peer'); if ((whist()[vKey(f)] || {}).meDone) sysMsg(`✓✓ You both finished “${displayName(f)}”`); return; }
+      case 'react': rxRecord(d.emoji); break;
+      case 'play': if (S.current) S.cdFor = S.current.id; break;
+      case 'load': S.pick = null; clearTimeout(S.pickT); setTimeout(renderPick, 0); break;
+    }
+  }
+  return o(d);
+}; })();
+function renderSuggestQueueOnly() { try { renderQueueSection(); } catch (e) {} }
+// History button on the suggestions screen
+$('#sgHist').onclick = () => { S.sgView = S.sgView === 'hist' ? null : 'hist'; if (S.sgView) renderHistory(); else { $('#sgBody').innerHTML = ''; renderSuggest(); } };
+(() => { const o = renderSuggest; renderSuggest = async () => { if (S.sgView === 'hist') { $('#suggest').hidden = !!S.current; return renderHistory(); } return o(); }; })();
+
+/* ---------- shared watchlist of shows (search via TVmaze) and a random pick ---------- */
+function wlAll() { return store.get('watchlist', {}); }
+function wlLive() { return Object.values(wlAll()).filter(x => !x.removed).sort((a, b) => b.added - a.added); }
+function wlSave(all, tell) { store.set('watchlist', all); if (tell !== false) send({ type: 'wl', all }); renderWl(); }
+function cleanWl(x) {
+  x = x || {}; const id = str(String(x.id || ''), 40); if (!/^[\w:-]{1,40}$/.test(id)) return null;
+  return { id, name: str(x.name, 120) || 'Show', year: str(String(x.year || ''), 4), img: safeUrl(x.img) || '', genres: str(x.genres, 80),
+    rating: num(x.rating, 10), status: ['want', 'watching', 'done'].includes(x.status) ? x.status : 'want', by: str(x.by, 24),
+    added: num(x.added, 1e13), upd: num(x.upd, 1e13), removed: x.removed ? num(x.removed, 1e13) : 0 };
+}
+// both lists merge: the newest change to each show wins (removals included)
+function wlMerge(remote) {
+  const all = wlAll(); let changed = false;
+  Object.values(remote && typeof remote === 'object' ? remote : {}).slice(0, 500).forEach(r => {
+    r = cleanWl(r); if (!r) return;
+    const mine = all[r.id];
+    if (!mine || (r.upd || 0) > (mine.upd || 0)) { all[r.id] = r; changed = true; }
+  });
+  if (changed) { store.set('watchlist', all); renderWl(); }
+}
+function wlAdd(show) {
+  const all = wlAll(), now = Date.now();
+  if (all[show.id] && !all[show.id].removed) return toast('Already on your list');
+  all[show.id] = Object.assign({}, show, { status: 'want', by: cfg.name, added: now, upd: now, removed: 0 });
+  wlSave(all); toast(`Added “${show.name}” to your list ⭐`);
+}
+function wlSet(id, patch) { const all = wlAll(); if (!all[id]) return; Object.assign(all[id], patch, { upd: Date.now() }); wlSave(all); }
+(() => { const o = handle; handle = async d => {
+  if (d && typeof d === 'object' && d.type === 'wl' && (S.isHost || S.welcomed)) { wlMerge(d.all); return; }
+  return o(d);
+}; })();
+(() => { const o = sendIdent; sendIdent = () => { o(); send({ type: 'wl', all: wlAll() }); }; })();
+(() => { const o = handle; handle = async d => { const r = await o(d); if (d && d.type === 'welcome' && S.welcomed) send({ type: 'wl', all: wlAll() }); return r; }; })();
+
+async function wlSearch() {
+  const q = $('#wlQ').value.trim(), box = $('#wlResults');
+  if (!q) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="empty">Searching…</div>';
+  try {
+    const r = await fetch('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(q), { credentials: 'omit' });
+    const j = await r.json();
+    box.innerHTML = '';
+    const have = wlAll();
+    (Array.isArray(j) ? j : []).slice(0, 12).forEach(({ show }) => {
+      if (!show) return;
+      const s = cleanWl({ id: 'tvm:' + show.id, name: show.name, year: (show.premiered || '').slice(0, 4), img: show.image && (show.image.medium || show.image.original),
+        genres: (show.genres || []).slice(0, 3).join(', '), rating: show.rating && show.rating.average });
+      if (!s) return;
+      const on = have[s.id] && !have[s.id].removed;
+      box.append(el('div', { class: 'wl-res' },
+        el('div', { class: 'wl-poster sm', style: s.img ? `background-image:url("${s.img}")` : '' }, s.img ? null : '📺'),
+        el('div', { class: 'wl-mid' }, el('b', { text: s.name }), el('small', { text: [s.year, s.genres, s.rating ? '★ ' + s.rating : ''].filter(Boolean).join(' · ') })),
+        el('button', { class: on ? 'ghost sm' : 'primary sm', text: on ? '✓ On list' : '＋ Add', disabled: on || null, onclick: e => { wlAdd(s); e.target.textContent = '✓ On list'; e.target.disabled = true; e.target.className = 'ghost sm'; } })));
+    });
+    box.append(el('button', { class: 'ghost full', style: 'margin-top:6px', text: `＋ Add “${q}” as it is`, onclick: () => wlAdd({ id: 'own:' + randHex(6), name: q.slice(0, 120), year: '', img: '', genres: '', rating: 0 }) }));
+  } catch (e) {
+    box.innerHTML = '';
+    box.append(el('div', { class: 'empty', text: 'Show search isn\'t reachable right now.' }),
+      el('button', { class: 'ghost full', text: `＋ Add “${q}” anyway`, onclick: () => wlAdd({ id: 'own:' + randHex(6), name: q.slice(0, 120), year: '', img: '', genres: '', rating: 0 }) }));
+  }
+}
+$('#wlGo').onclick = wlSearch;
+$('#wlQ').addEventListener('keydown', e => { if (e.key === 'Enter') wlSearch(); });
+$('#wlQ').addEventListener('input', () => { if (!$('#wlQ').value.trim()) $('#wlResults').innerHTML = ''; });
+const WL_ST = { want: 'Want to watch', watching: 'Watching', done: 'Finished' };
+function renderWl() {
+  const box = $('#wlList'); if (!box) return;
+  const f = S.wlFilter || 'all', live = wlLive(), list = live.filter(x => f === 'all' || x.status === f);
+  $$('#wlTabs button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+  $('#wlCount').textContent = live.length ? `${live.length} on your list` : '';
+  box.innerHTML = '';
+  if (!list.length) { box.append(el('div', { class: 'empty', text: live.length ? 'Nothing here.' : 'Search for a show above and add it. Your partner sees the same list.' })); return; }
+  list.forEach(x => {
+    const card = el('div', { class: 'wl-card' },
+      el('div', { class: 'wl-poster', style: x.img ? `background-image:url("${x.img}")` : '' }, x.img ? null : '📺', el('span', { class: 'wl-st ' + x.status, text: WL_ST[x.status] })),
+      el('b', { class: 'wl-n', text: x.name }), el('small', { text: [x.year, x.by ? 'added by ' + x.by : ''].filter(Boolean).join(' · ') }));
+    card.onclick = () => wlOpen(x.id);
+    box.append(card);
+  });
+}
+$$('#wlTabs button').forEach(b => b.onclick = () => { S.wlFilter = b.dataset.f; renderWl(); });
+// what you can do with a show: find it in Drive, watch the trailer, change status
+async function findInDrive(x) {
+  const files = await driveCrawl().catch(() => []);
+  const words = x.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(w => w.length > 1);
+  if (!words.length) return [];
+  const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+  return files.filter(f => { const hay = norm(f.name + ' ' + (f.folderName || '')); return words.every(w => hay.includes(w)); });
+}
+async function wlOpen(id) {
+  const x = wlAll()[id]; if (!x) return;
+  const m = $('#wlModal'), c = $('#wlCard'); c.innerHTML = '';
+  c.append(el('div', { class: 'wlm-top' },
+    el('div', { class: 'wl-poster lg', style: x.img ? `background-image:url("${x.img}")` : '' }, x.img ? null : '📺'),
+    el('div', { style: 'flex:1;min-width:0' }, el('b', { class: 'wlm-n', text: x.name }),
+      el('div', { class: 'hint', text: [x.year, x.genres, x.rating ? '★ ' + x.rating : ''].filter(Boolean).join(' · ') }),
+      el('div', { class: 'seg', style: 'margin-top:10px;width:max-content' }, ...Object.keys(WL_ST).map(s => el('button', { class: x.status === s ? 'on' : '', text: WL_ST[s], onclick: () => { wlSet(id, { status: s }); wlOpen(id); } }))))));
+  const actions = el('div', { class: 'wlm-act' });
+  c.append(actions, el('div', { id: 'wlMatches' }));
+  actions.append(
+    el('button', { class: 'primary', text: '🎬 Find it in our Drive', onclick: async () => {
+      const box = $('#wlMatches'); box.innerHTML = '<div class="hint">Looking through your Drive…</div>';
+      const hits = await findInDrive(x);
+      box.innerHTML = '';
+      if (!hits.length) { box.append(el('div', { class: 'hint', text: 'Not in your Drive library yet.' })); return; }
+      const watched = new Set(Object.values(stats().vids).map(v => v.id));
+      const next = hits.find(h => !watched.has(h.id)) || hits[0];
+      box.append(el('div', { class: 'hint', text: `${hits.length} file${hits.length > 1 ? 's' : ''} found` }),
+        el('button', { class: 'primary full', text: `▶ ${prettyName(next.name)}`, onclick: () => { closeWl(); if (x.status === 'want') wlSet(id, { status: 'watching' }); loadFile({ kind: 'drive', id: next.id, name: next.name }, true); } }));
+      hits.slice(0, 30).forEach(h => { if (h !== next) box.append(el('button', { class: 'ghost full wl-file', text: prettyName(h.name) + (watched.has(h.id) ? '  ✓' : ''), onclick: () => { closeWl(); loadFile({ kind: 'drive', id: h.id, name: h.name }, true); } })); });
+    } }),
+    el('button', { class: 'ghost', text: '▶ Trailer', onclick: async () => {
+      if (!cfg.apiKey) return toast('YouTube search needs the host\'s API key');
+      try {
+        const j = await ytApi('search', { part: 'snippet', type: 'video', maxResults: '1', q: x.name + ' ' + (x.year || '') + ' trailer' });
+        const v = (j.items || [])[0]; if (!v) return toast('No trailer found');
+        closeWl(); loadFile({ kind: 'yt', id: v.id.videoId, name: decodeHtml(v.snippet.title || x.name + ' trailer') }, true);
+      } catch (e) { toast('YouTube search failed'); }
+    } }),
+    el('button', { class: 'ghost', text: '🗑 Remove', onclick: () => { wlSet(id, { removed: Date.now() }); closeWl(); toast('Removed from your list'); } }));
+  m.hidden = false;
+}
+function closeWl() { $('#wlModal').hidden = true; }
+$('#wlModal').onclick = e => { if (e.target.id === 'wlModal') closeWl(); };
+// 🎲 pick something for us
+function rollPick(from) {
+  const pool = from || wlLive().filter(x => x.status !== 'done');
+  if (!pool.length) return toast('Add some shows to your list first');
+  const m = $('#rollModal'), poster = $('#rollPoster'), name = $('#rollName'), acts = $('#rollActs');
+  m.hidden = false; acts.innerHTML = ''; acts.hidden = true;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  let delay = 60, n = 0;
+  const step = () => {
+    const x = n >= 14 ? pick : pool[Math.floor(Math.random() * pool.length)];
+    poster.style.backgroundImage = x.img ? `url("${x.img}")` : 'none'; poster.textContent = x.img ? '' : '📺'; name.textContent = x.name;
+    poster.classList.remove('flip'); void poster.offsetWidth; poster.classList.add('flip');
+    if (n++ < 14) { delay *= 1.18; setTimeout(step, delay); return; }
+    poster.classList.add('won');
+    send({ type: 'roll', id: pick.id, name: pick.name });
+    acts.hidden = false;
+    acts.append(el('button', { class: 'primary', text: 'Open', onclick: () => { m.hidden = true; poster.classList.remove('won'); wlOpen(pick.id); } }),
+      el('button', { class: 'ghost', text: '🎲 Again', onclick: () => { poster.classList.remove('won'); rollPick(pool); } }),
+      el('button', { class: 'ghost', text: 'Close', onclick: () => { m.hidden = true; poster.classList.remove('won'); } }));
+  };
+  step();
+}
+$('#wlRoll').onclick = () => rollPick();
+$('#rollModal').onclick = e => { if (e.target.id === 'rollModal') { $('#rollModal').hidden = true; } };
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'roll' && (S.isHost || S.welcomed)) { sysMsg(`🎲 ${S.peerName || 'Your partner'} rolled: “${str(d.name, 120)}”`); return; }
+  return o(d);
+}; })();
+// 🎲 on the suggestions screen: surprise us with one of the suggestions
+$('#sgRoll').onclick = () => {
+  const cards = $$('#sgBody .sg-c').filter(c => c.__file && !c.classList.contains('picked'));
+  if (!cards.length) return toast('Nothing to pick from yet');
+  cards.forEach(c => c.classList.remove('rolling'));
+  let n = 0, delay = 70, cur = null;
+  const step = () => {
+    if (cur) cur.classList.remove('rolling');
+    cur = cards[Math.floor(Math.random() * cards.length)]; cur.classList.add('rolling');
+    if (n === 0) cur.scrollIntoView({ block: 'nearest' });
+    if (n++ < 16) { delay *= 1.15; setTimeout(step, delay); return; }
+    cur.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(() => { cur.classList.remove('rolling'); loadFile(cur.__file, true); }, 900);
+  };
+  step();
+};
+renderWl();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
