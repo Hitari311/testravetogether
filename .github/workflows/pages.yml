@@ -22,6 +22,11 @@ jobs:
         run: if [ -d DriveWatch ]; then cp -r DriveWatch/. . ; fi
       - name: Stamp the web build number
         run: sed -i "s/__WEB_BUILD__/${{ github.run_number }}/" web/index.html
+      - name: Add the connection relay address (repo secret METERED_TURN_URL), if set
+        env:
+          TURN_URL: ${{ secrets.METERED_TURN_URL }}
+        run: |
+          if [ -n "$TURN_URL" ]; then python3 -c "import os;p='web/index.html';h=open(p).read();open(p,'w').write(h.replace('__TURN_URL__',os.environ['TURN_URL'].strip()))"; fi
       - name: Add the connection library (from npm, integrity-checked)
         run: |
           npm pack peerjs@1.5.4 --silent

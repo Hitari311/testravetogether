@@ -1271,10 +1271,23 @@ function askToJoin(d) {
    Paste the "ICE Servers Array" from your free Metered dashboard (dashboard.metered.ca) between the [ ]. */
 const TURN_SERVERS = [
 ];
+// A relay for when a direct connection is impossible (VPNs, strict mobile networks).
+// GitHub fills TURN_URL in from the repo secret METERED_TURN_URL when it publishes the site.
+const TURN_URL = '__TURN_URL__';
+async function loadTurn() {
+  if (!/^https:\/\/[\w.-]+\.metered\.(live|ca)\/api\/v1\/turn\/credentials\?apiKey=[\w-]+$/.test(TURN_URL)) return;
+  let list = store.get('turnCache', null);
+  if (!list || Date.now() - list.at > 12 * 3600e3) {
+    try { const r = await fetch(TURN_URL, { credentials: 'omit' }); const j = await r.json(); if (Array.isArray(j) && j.length) { list = { at: Date.now(), s: j.slice(0, 8) }; store.set('turnCache', list); } } catch (e) {}
+  }
+  if (!list) return;
+  list.s.forEach(x => { if (x && x.urls && !PEER_OPTS.config.iceServers.some(y => JSON.stringify(y.urls) === JSON.stringify(x.urls))) PEER_OPTS.config.iceServers.push({ urls: x.urls, username: str(x.username, 200), credential: str(x.credential, 200) }); });
+}
 const PEER_OPTS = { debug: 1, config: { iceServers: [
   { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' },
   ...TURN_SERVERS
 ] } };
+S.turnP = loadTurn().catch(() => {});
 
 function createPeer(id, onOpen) {
   const p = id ? new Peer(id, PEER_OPTS) : new Peer(PEER_OPTS);
@@ -1373,7 +1386,7 @@ function connectToHost() {
     if (c.open || S.conn !== c) return;
     try { c.close(); } catch (e) {}
     S.conn = null;
-    setStatus(TURN_SERVERS.length
+    setStatus(PEER_OPTS.config.iceServers.some(x => /^turns?:/.test(String(x.urls)))
       ? 'Still can\'t reach your partner. Retrying…'
       : 'Found the room but can\'t connect directly (network is blocking it). Try Wi-Fi on both sides. Retrying…', 'bad');
     scheduleRejoin();
@@ -4576,7 +4589,7 @@ $('#epSave').onclick = () => {
   $('#editProf').hidden = true; renderProfile(); toast('Profile saved');
 };
 
-initIdentity().then(() => { frPeerStart(); frBadge(); }).catch(e => console.warn('identity', e));
+Promise.all([initIdentity(), S.turnP]).then(() => { frPeerStart(); frBadge(); }).catch(e => console.warn('identity', e));
 
 /* ---------- queue, skip, and "what to watch" when nothing is playing ---------- */
 S.queue = [];
@@ -5372,6 +5385,7 @@ renderWl();
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   if (ios && !standalone && !window.DWiOS) $('#iosHint').hidden = false;
 })();
+(() => { const j = joinRoom, s = startHost; joinRoom = c => S.turnP.then(() => j(c)); startHost = c => S.turnP.then(() => s(c)); })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
