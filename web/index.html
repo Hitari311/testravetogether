@@ -158,6 +158,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#picker{max-width:96vw;flex-wrap:wrap;justify-content:center}
+@media (max-width:600px){#picker{border-radius:18px}#picker button{font-size:20px;padding:4px 5px}#picker .reply{font-size:13px;padding:4px 8px}}
 #netInfo{color:var(--muted);font-size:12px;white-space:nowrap}#netInfo.slow{color:var(--wait)}
 body.pipmode header,body.pipmode .side,body.pipmode #ctl,body.pipmode #skipTop,body.pipmode #pickBar,body.pipmode #sleepChip,body.pipmode #fsIcons,body.pipmode #bubbles,body.pipmode #floaters,body.pipmode #toast,body.pipmode #notif{display:none!important}
 body.pipmode #room .main{display:block!important;height:100vh}
