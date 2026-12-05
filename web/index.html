@@ -158,6 +158,19 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+/* phones: a compact two-row header and icon-only buttons on the suggestions bar */
+@media (max-width:600px){
+  header{gap:6px;padding:6px 8px;row-gap:4px}
+  header .logo{font-size:15px}
+  header .status{order:10;flex-basis:100%;font-size:12px}
+  header button.ghost{padding:5px 8px!important;font-size:13px}
+  #micBtn .lbl,#leaveBtn .lbl{display:none}
+  .sg-top{gap:6px}
+  .sg-top b{font-size:15px}
+  .sg-top .sgl{display:none}
+  .sg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+
 #emojiGrid button.emo-hit{outline:2px solid var(--accent2);border-radius:8px}
 #chatDown{position:absolute;right:16px;bottom:150px;z-index:3;width:38px;height:38px;padding:0;border-radius:50%;background:rgba(40,37,52,.95);border:1px solid rgba(255,255,255,.15);font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 #chatDown.new{background:linear-gradient(135deg,var(--accent),var(--accent2))}
@@ -805,10 +818,10 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <span class="people" id="people"></span>
     <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span></span>
     <span class="spacer"></span>
-    <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇 Mic off</button>
+    <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇<span class="lbl"> Mic off</span></button>
     <button class="ghost openFriends" title="Friends &amp; messages" style="padding:6px 10px;position:relative">👥<span class="frBadge" hidden></span></button>
     <button class="ghost" id="roomSettingsBtn" title="Settings" style="padding:6px 10px">⚙️</button>
-    <button class="ghost" id="leaveBtn" style="padding:6px 12px">Leave</button>
+    <button class="ghost" id="leaveBtn" style="padding:6px 12px" title="Leave the room">🚪<span class="lbl"> Leave</span></button>
   </header>
   <div class="main">
     <div id="stage">
@@ -821,7 +834,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <button id="lockFloat" title="Locked: taps won't pause. Tap here to unlock">🔒</button>
       <div id="pickBar" hidden></div>
       <div id="cdOverlay" hidden>3</div>
-      <div id="suggest" hidden><div class="sg-top"><b>What should we watch?</b><span class="row" style="gap:6px"><button class="ghost sm" id="sgRoll" title="Pick something at random">🎲 Surprise us</button><button class="ghost sm" id="sgHist" title="What you've watched">🕘 History</button><button class="ghost sm" id="sgRefresh" title="Refresh">↻</button></span></div><div id="sgBody"></div></div>
+      <div id="suggest" hidden><div class="sg-top"><b>What should we watch?</b><span class="row" style="gap:6px"><button class="ghost sm" id="sgRoll" title="Pick something at random">🎲<span class="sgl"> Surprise us</span></button><button class="ghost sm" id="sgHist" title="What you've watched">🕘<span class="sgl"> History</span></button><button class="ghost sm" id="sgRefresh" title="Refresh">↻</button></span></div><div id="sgBody"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
       <div id="bubbles"></div>
@@ -3285,7 +3298,7 @@ function micOff(silent) {
 }
 function renderMic() {
   const on = S.mic.on;
-  $('#micBtn').textContent = on ? '🎙️ Mic on' : '🔇 Mic off';
+  $('#micBtn').innerHTML = on ? '🎙️<span class="lbl"> Mic on</span>' : '🔇<span class="lbl"> Mic off</span>';
   $('#micBtn').classList.toggle('on', on);
   $('#fsMic').textContent = on ? '🎙️' : '🔇';
   $('#fsMicBtn').textContent = on ? '🎙️' : '🔇'; $('#fsMicBtn').classList.toggle('on', on);
