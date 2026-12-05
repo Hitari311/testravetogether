@@ -1374,12 +1374,22 @@ function renderTrack() {
     if (!tr.track) return;
     tr.track.mode = 'hidden'; // we draw subtitles ourselves so they can be styled and moved
     tr.track.oncuechange = drawSubs;
+    tr.addEventListener('load', drawSubs);
   }, 50);
 }
 function drawSubs() {
   const box = $('#subBox'); box.innerHTML = '';
   const tr = video.querySelector('track');
   const cues = tr && tr.track && tr.track.activeCues ? [...tr.track.activeCues] : [];
+  if (!cues.length && S.subPreview) {
+    // while styling, show the real subtitle line nearest to where you are
+    const all = tr && tr.track && tr.track.cues ? [...tr.track.cues] : [];
+    if (all.length) {
+      const now = video.currentTime || 0; let near = null;
+      for (const c of all) { if (c.startTime <= now) near = c; else { if (!near) near = c; break; } }
+      if (near) cues.push(near);
+    }
+  }
   if (!cues.length && S.subPreview) {
     ['This is how your subtitles will look', 'هكذا ستظهر الترجمة'].forEach((t, i) => {
       if (i) box.append(document.createElement('br'));
@@ -2280,7 +2290,7 @@ $('#ytQ').addEventListener('keydown', e => { if (e.key === 'Enter') ytSearch(); 
 /* ---------- subtitles picker ---------- */
 function updateCc() { $('#ccBtn').classList.toggle('on', !!S.subText); }
 $('#ccBtn').onclick = async () => {
-  if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) {} }
+  // stays in fullscreen: the subtitle window opens inside it
   S.subPath = S.path.length ? S.path.slice() : [{ id: parseFolderId(cfg.folder), name: 'Library' }];
   $('#subModal').hidden = false; showOff(); renderSubs();
   if (S.current && $('#soTitle').dataset.for !== S.current.id) {
@@ -2626,7 +2636,8 @@ function chatOnScreen() {
   if (fs) return fs.classList.contains('main') && !fs.classList.contains('chat-hidden');
   return $('#pane-chat').classList.contains('on');
 }
-const FLOATING = ['#emojiPop', '#picker', '#joinAsk', '#toast'];
+const FLOATING = ['#emojiPop', '#picker', '#joinAsk', '#toast', '#subModal'];
+video.addEventListener('seeked', () => { if (S.subPreview) drawSubs(); });
 function syncFsChatBtn() {
   const hidden = $('.main').classList.contains('chat-hidden');
   $('#fsChatBtn').textContent = hidden ? '💬' : '⇥';
