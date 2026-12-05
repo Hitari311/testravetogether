@@ -158,6 +158,12 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#sleepChip{position:absolute;left:62px;top:16px;z-index:6;padding:5px 12px;border-radius:999px;background:rgba(15,13,22,.72);border:1px solid rgba(255,255,255,.18);font-size:13px;font-weight:700;cursor:pointer}
+#stage:not(.locked) #sleepChip{left:12px}
+#keysHelp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;min-width:280px;padding:16px 18px;border-radius:16px;background:rgba(20,18,28,.96);border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:8px}
+#keysHelp .kh{display:flex;gap:12px;align-items:center;font-size:14px}
+#keysHelp kbd{min-width:96px;font:600 12px ui-monospace,Consolas,monospace;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.1);text-align:center}
+#keysHelp small{color:var(--muted);text-align:center;margin-top:4px}
 /* phones: a compact two-row header and icon-only buttons on the suggestions bar */
 @media (max-width:600px){
   header{gap:6px;padding:6px 8px;row-gap:4px}
@@ -833,6 +839,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
       <div id="musicCover"><div id="mcBg"></div><div id="mcArt"></div><div id="mcTitle" dir="auto"></div><div id="mcSub"></div><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div>
       <button id="skipTop" title="Skip">Skip ⏭</button>
+      <div id="sleepChip" hidden></div>
+      <div id="keysHelp" hidden></div>
       <button id="lockFloat" title="Locked: taps won't pause. Tap here to unlock">🔒</button>
       <div id="pickBar" hidden></div>
       <div id="cdOverlay" hidden>3</div>
@@ -4774,6 +4782,7 @@ setInterval(() => {
   if (!ended) { S.endedFor = null; return; }
   if (S.endedFor === S.current.id) return;
   S.endedFor = S.current.id;
+  if (S.sleep && S.sleep.end) { sleepFire(); return; }
   if (S.isHost || !S.conn || !S.conn.open) {
     if (S.queue.length) { sysMsg('⏭ Playing the next one in the queue'); skipNext(true); }
     else stopPlayback(true);
@@ -5883,6 +5892,67 @@ async function cleanMic(raw) {
   try { if (S.mic.ctx) S.mic.ctx.close(); } catch (e) {}
   S.mic.raw = S.mic.ctx = S.mic.nsNode = null;
 }; })();
+
+/* sleep timer: pause for both of you after a while, or when this video ends */
+S.sleep = null;
+function setSleep(mins, tell = true) {
+  clearTimeout(S.sleepT);
+  if (mins === null) { S.sleep = null; renderSleep(); if (tell) { send({ type: 'sleep', off: true }); sysMsg('😴 Sleep timer off'); } return; }
+  S.sleep = mins === 'end' ? { end: true } : { at: Date.now() + mins * 60e3 };
+  if (!S.sleep.end) S.sleepT = setTimeout(sleepFire, mins * 60e3);
+  renderSleep();
+  if (tell) { send({ type: 'sleep', mins }); sysMsg(mins === 'end' ? '😴 Sleep timer: stopping when this video ends' : `😴 Sleep timer: pausing in ${mins} minutes`); }
+}
+function sleepFire() {
+  const was = S.sleep; S.sleep = null; clearTimeout(S.sleepT); renderSleep();
+  if (!was) return;
+  let playing = false; try { playing = !!S.current && !P.paused(); } catch (e) {}
+  if (playing) { markLocal(); try { P.pause(); } catch (e) {} send({ type: 'pause', t: P.time() }); }
+  sysMsg('😴 Sleep timer: paused. Good night!');
+  toast('😴 Paused by the sleep timer', 5000);
+}
+function renderSleep() {
+  const c = $('#sleepChip'), s = S.sleep;
+  if (!s) { c.hidden = true; return; }
+  c.hidden = false;
+  c.textContent = s.end ? '😴 after this video' : '😴 ' + Math.max(1, Math.ceil((s.at - Date.now()) / 60e3)) + ' min';
+  c.title = 'Sleep timer (right-click the video to change it)';
+}
+setInterval(() => { if (S.sleep && !S.sleep.end && !document.hidden) renderSleep(); }, 30000);
+$('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'sleep' && (S.isHost || S.welcomed)) {
+    if (d.off) { setSleep(null, false); sysMsg(`😴 ${S.peerName || 'Partner'} turned the sleep timer off`); }
+    else { const m = d.mins === 'end' ? 'end' : Math.min(600, Math.max(1, Number(d.mins) || 0)); setSleep(m, false); sysMsg(`😴 ${S.peerName || 'Partner'} set a sleep timer (${m === 'end' ? 'after this video' : m + ' min'})`); }
+    return;
+  }
+  return o(d);
+}; })();
+// add it to the player's right-click menu
+(() => { const o = openVmenu; openVmenu = (x, y, title, items) => {
+  if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+    const pick = () => openVmenu(S.vmXY[0], S.vmXY[1], 'Sleep timer', [
+      { i: '🎬', t: 'When this video ends', fn: () => setSleep('end') },
+      { i: '⏲', t: '15 minutes', fn: () => setSleep(15) }, { i: '⏲', t: '30 minutes', fn: () => setSleep(30) },
+      { i: '⏲', t: '45 minutes', fn: () => setSleep(45) }, { i: '⏲', t: '1 hour', fn: () => setSleep(60) },
+      S.sleep ? { i: '✕', t: 'Turn off', fn: () => setSleep(null) } : null]);
+    items = items.concat(['-', { i: '😴', t: S.sleep ? 'Sleep timer (on)…' : 'Sleep timer…', fn: pick }, { i: '⌨', t: 'Keyboard shortcuts', fn: () => showKeys() }]);
+  }
+  return o(x, y, title, items);
+}; })();
+/* keyboard shortcuts help (press ?) */
+function showKeys() {
+  const k = $('#keysHelp'); k.innerHTML = '';
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds'], ['F', 'Fullscreen'], ['M', 'Mute'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
+  k.hidden = false;
+  setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
+}
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (e.key === '?' && tag !== 'input' && tag !== 'textarea' && $('#room').classList.contains('active')) { e.preventDefault(); $('#keysHelp').hidden ? showKeys() : ($('#keysHelp').hidden = true); }
+  else if (e.key === 'Escape') $('#keysHelp').hidden = true;
+});
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
