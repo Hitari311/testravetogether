@@ -71,6 +71,7 @@ header .logo{font-size:18px;margin:0}
 .main{flex:1;display:grid;grid-template-columns:1fr 350px;min-height:0}
 #stage{position:relative;background:#000;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
 #stage:fullscreen{width:100vw;height:100vh}
+.main:fullscreen #ccBtn{right:140px}
 video{width:100%;height:100%;background:#000;display:block}
 video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 .side{display:flex;flex-direction:column;border-left:1px solid var(--line);background:rgba(23,21,33,.82);min-height:0}
@@ -242,7 +243,36 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 #rateSel{position:absolute;top:8px;right:58px;width:auto;padding:7px 8px;background:rgba(20,18,28,.75);border:0;border-radius:10px;color:var(--text);font-weight:600;opacity:.8;cursor:pointer}
 #rateSel:hover,#fsBtn:hover{opacity:1}
 #fsBar{position:absolute;top:8px;left:8px;right:190px;display:none;gap:6px;align-items:center;opacity:0;transition:opacity .25s}
-#stage:fullscreen #fsBar{display:flex}
+/* fullscreen: full video with a floating see-through chat at the bottom right (Hyperbeam-style) */
+.main:fullscreen{display:block;position:relative;width:100vw;height:100vh;background:#000}
+.main:fullscreen #stage{aspect-ratio:auto;width:100vw;height:100vh}
+.main:fullscreen .side{position:absolute;right:62px;bottom:64px;width:min(340px,42vw);max-height:72vh;display:flex;flex-direction:column;justify-content:flex-end;background:transparent;border:0;z-index:5;pointer-events:none}
+.main:fullscreen .side > *{pointer-events:auto}
+.main:fullscreen .tabs,.main:fullscreen #chatFx,.main:fullscreen #fxBtn,.main:fullscreen #fxPop{display:none!important}
+.main:fullscreen .pane{display:none}
+.main:fullscreen #pane-chat{display:flex;flex-direction:column;flex:1;min-height:0;pointer-events:none}
+.main:fullscreen #pane-chat > *{pointer-events:auto}
+.main:fullscreen #msgs{padding:6px 2px;justify-content:flex-end;max-height:46vh;background:none;gap:6px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 40px);mask-image:linear-gradient(to bottom,transparent 0,#000 40px)}
+.main:fullscreen #msgs > :first-child{margin-top:auto}
+.main:fullscreen #msgs .av{width:32px;height:32px;font-size:17px;box-shadow:none}
+.main:fullscreen .msg{font-size:14px;background:rgba(40,37,52,.88);border-color:rgba(255,255,255,.06)}
+.main:fullscreen .mrow.me .msg{box-shadow:none}
+.main:fullscreen .sys{background:rgba(40,37,52,.8)}
+.main:fullscreen .typing{background:transparent;min-height:0;padding:2px 6px;text-shadow:0 1px 3px #000}
+.main:fullscreen .reacts{border:0;background:rgba(40,37,52,.88);border-radius:14px;margin-top:6px;padding:2px 4px}
+.main:fullscreen .reacts button{font-size:18px;padding:2px 5px}
+.main:fullscreen #reactBar .more{width:30px;height:30px;font-size:15px}
+.main:fullscreen #replyBar{background:rgba(40,37,52,.92);border-radius:12px 12px 0 0;margin-top:6px}
+.main:fullscreen .chatbar{border:0;background:rgba(40,37,52,.92);border-radius:14px;margin-top:6px;padding:8px}
+.main:fullscreen .chatbar input{background:transparent;border:0;padding:8px 6px}
+.main:fullscreen .chatbar #chatSend{width:36px;height:36px;font-size:15px;box-shadow:none}
+.main:fullscreen.chat-hidden .side{display:none}
+.main:fullscreen.chat-hidden #fsBar{display:flex}
+#fsIcons{position:absolute;right:12px;bottom:64px;display:none;flex-direction:column;gap:8px;z-index:6}
+.main:fullscreen #fsIcons{display:flex}
+#fsIcons button{width:40px;height:40px;padding:0;border-radius:10px;background:rgba(40,37,52,.88);font-size:17px;border:1px solid rgba(255,255,255,.06)}
+#fsIcons button.on{background:linear-gradient(135deg,var(--accent),var(--accent2))}
 #stage.ui #fsBar{opacity:1}
 #fsBar input{max-width:280px;background:rgba(10,9,16,.85);padding:7px 10px}
 #fsBar button{background:rgba(20,18,28,.75);font-size:20px;padding:4px 8px}
@@ -411,6 +441,10 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       </select>
       <button class="icon" id="fsBtn" title="Fullscreen">⛶</button>
       <div id="tapToPlay"><button class="primary">▶ Tap to start playing</button></div>
+    </div>
+    <div id="fsIcons">
+      <button id="fsChatBtn" title="Hide chat">⇥</button>
+      <button id="fsMicBtn" title="Microphone">🔇</button>
     </div>
     <div class="side">
       <div class="tabs">
@@ -1787,8 +1821,25 @@ $('#soGo').onclick = subdlSearch;
 ['#soTitle', '#soSeason', '#soEp'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') subdlSearch(); }));
 
 /* fullscreen */
+// Is the chat visible on screen right now? (pop-up messages on the video only show when it isn't)
+function chatOnScreen() {
+  const fs = document.fullscreenElement;
+  if (fs) return fs.classList.contains('main') && !fs.classList.contains('chat-hidden');
+  return $('#pane-chat').classList.contains('on');
+}
+const FLOATING = ['#emojiPop', '#picker', '#joinAsk', '#toast'];
+function syncFsChatBtn() {
+  const hidden = $('.main').classList.contains('chat-hidden');
+  $('#fsChatBtn').textContent = hidden ? '💬' : '⇥';
+  $('#fsChatBtn').title = hidden ? 'Show chat' : 'Hide chat';
+}
+$('#fsMicBtn').onclick = () => toggleMic();
+$('#fsChatBtn').onclick = () => {
+  const m = $('.main'); m.classList.toggle('chat-hidden'); syncFsChatBtn();
+  if (!m.classList.contains('chat-hidden')) { $('#chatBadge').classList.remove('show'); $('#msgs').scrollTop = 1e9; $$('#bubbles .bubble').forEach(b => b.remove()); $('#typingNote').classList.remove('show'); }
+};
 $('#fsBtn').onclick = async () => {
-  const st = $('#stage');
+  const st = $('.main');
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else {
@@ -1797,7 +1848,23 @@ $('#fsBtn').onclick = async () => {
     }
   } catch (e) {}
 };
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation.unlock(); } catch (e) {} } });
+document.addEventListener('fullscreenchange', () => {
+  const fs = document.fullscreenElement, m = $('.main');
+  // pop-ups must live inside the fullscreen area to be visible
+  FLOATING.forEach(s => { const el = $(s); if (el) (fs || document.body).append(el); });
+  if (fs === m) {
+    S.tabBeforeFs = ($$('.tabs button').find(b => b.classList.contains('on')) || {}).dataset;
+    S.tabBeforeFs = S.tabBeforeFs && S.tabBeforeFs.tab;
+    m.classList.toggle('chat-hidden', innerWidth < 700);
+    syncFsChatBtn();
+    $('#msgs').scrollTop = 1e9;
+  } else if (!fs) {
+    try { screen.orientation.unlock(); } catch (e) {}
+    m.classList.remove('chat-hidden');
+    if (S.tabBeforeFs) { const b = $(`.tabs button[data-tab="${S.tabBeforeFs}"]`); if (b) b.click(); }
+  }
+  sizeSubs();
+});
 ['mousemove', 'touchstart'].forEach(ev => $('#stage').addEventListener(ev, () => {
   const st = $('#stage'); st.classList.add('ui'); clearTimeout(S.uiT);
   S.uiT = setTimeout(() => { if (document.activeElement !== $('#fsChat')) st.classList.remove('ui'); }, 3000);
@@ -1835,6 +1902,7 @@ function renderMic() {
   $('#micBtn').textContent = on ? '🎙️ Mic on' : '🔇 Mic off';
   $('#micBtn').classList.toggle('on', on);
   $('#fsMic').textContent = on ? '🎙️' : '🔇';
+  $('#fsMicBtn').textContent = on ? '🎙️' : '🔇'; $('#fsMicBtn').classList.toggle('on', on);
 }
 $('#micBtn').onclick = toggleMic;
 $('#fsMic').onclick = toggleMic;
@@ -1870,7 +1938,7 @@ function addMsg(name, text, me, id, reply) {
     pressT = setTimeout(() => openPicker(id, t.clientX, t.clientY), 450);
   }, { passive: true });
   ['touchend', 'touchmove', 'touchcancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(pressT), { passive: true }));
-  const chatVisible = $('#pane-chat').classList.contains('on') && !document.fullscreenElement;
+  const chatVisible = chatOnScreen();
   if (!me && !chatVisible) {
     const b = document.createElement('div'); b.className = 'bubble';
     const t = document.createElement('span'); t.textContent = `${name}: ${text}`;
@@ -1922,7 +1990,7 @@ function sysMsg(t) { S.lastWho = null; const el = document.createElement('div');
 function showTyping() {
   const who = (S.peerName || 'Partner') + ' is typing';
   $('#typing').innerHTML = ''; $('#typing').append(who, ...['.', '.', '.'].map(d => { const s = document.createElement('span'); s.textContent = d; return s; }));
-  const chatVisible = $('#pane-chat').classList.contains('on') && !document.fullscreenElement;
+  const chatVisible = chatOnScreen();
   $('#typingNote').textContent = '✍️ ' + who + '…';
   $('#typingNote').classList.toggle('show', !chatVisible);
   clearTimeout(S.typingT); S.typingT = setTimeout(hideTyping, 3500);
