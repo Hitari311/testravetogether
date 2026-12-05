@@ -183,7 +183,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    // While your mic is on, keep the sound going to Bluetooth headphones in full quality (the PUBG trick):
+    // the mic stays the phone's own and Android is kept out of "call mode", which would move the
+    // sound to the phone or switch the headphones to their low-quality call mode.
+    private final android.os.Handler routeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean keepRoute = false;
+    private final Runnable routeTick = new Runnable() {
+        @Override public void run() {
+            if (!keepRoute) return;
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
+                if (am.isBluetoothScoOn()) { am.stopBluetoothSco(); am.setBluetoothScoOn(false); }
+                if (am.isSpeakerphoneOn()) am.setSpeakerphoneOn(false);
+                if (am.getMode() != android.media.AudioManager.MODE_NORMAL) am.setMode(android.media.AudioManager.MODE_NORMAL);
+            } catch (Exception ignored) { }
+            routeHandler.postDelayed(this, 1500);
+        }
+    };
+
     private class NativeBridge {
+        @JavascriptInterface
+        public void keepMediaRoute(final boolean on) {
+            runOnUiThread(() -> {
+                keepRoute = on;
+                routeHandler.removeCallbacks(routeTick);
+                if (on) { routeHandler.postDelayed(routeTick, 300); }
+                else {
+                    try { ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).setMode(android.media.AudioManager.MODE_NORMAL); } catch (Exception ignored) { }
+                }
+            });
+        }
         // keep playing (and stay connected) while the app is in the background
         @JavascriptInterface
         public void bgPlay(final boolean on, final String title) {

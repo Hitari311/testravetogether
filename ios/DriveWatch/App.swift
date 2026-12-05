@@ -19,6 +19,18 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     static let siteHost = "hitari311.github.io"
     private var web: WKWebView!
     private var usedFallback = false
+    private var routeTimer: Timer?
+
+    // mic from the phone, sound to Bluetooth headphones in full quality (no call mode)
+    private func applyRoute() {
+        let s = AVAudioSession.sharedInstance()
+        if s.category != .playAndRecord || s.categoryOptions.contains(.allowBluetooth) || !s.categoryOptions.contains(.allowBluetoothA2DP) {
+            try? s.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP, .defaultToSpeaker])
+        }
+        if let mic = s.availableInputs?.first(where: { $0.portType == .builtInMic }), s.preferredInput?.portType != .builtInMic {
+            try? s.setPreferredInput(mic)
+        }
+    }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -35,7 +47,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let bridge = """
         window.DWiOS = {
           bgPlay: function (on, title) { window.webkit.messageHandlers.dw.postMessage({ op: 'bgPlay', on: !!on, title: String(title || '') }); },
-          fetchBase64: function (url, id) { window.webkit.messageHandlers.dw.postMessage({ op: 'fetchBase64', url: String(url), id: String(id) }); }
+          fetchBase64: function (url, id) { window.webkit.messageHandlers.dw.postMessage({ op: 'fetchBase64', url: String(url), id: String(id) }); },
+          keepMediaRoute: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'route', on: !!on }); }
         };
         """
         ucc.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -117,6 +130,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let title = String((d["title"] as? String ?? "").prefix(120))
             try? AVAudioSession.sharedInstance().setActive(on, options: on ? [] : [.notifyOthersOnDeactivation])
             MPNowPlayingInfoCenter.default().nowPlayingInfo = on ? [MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: "DriveWatch"] : nil
+        case "route":
+            routeTimer?.invalidate(); routeTimer = nil
+            if d["on"] as? Bool ?? false {
+                applyRoute()
+                routeTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.applyRoute() }
+            } else {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            }
         case "fetchBase64":
             // subtitle downloads from subdl.com (the site blocks browsers)
             let id = (d["id"] as? String ?? "").filter { $0.isLetter || $0.isNumber }

@@ -5532,6 +5532,16 @@ function animateEmojis(root) {
   }
   return rid;
 }; })();
+
+// Bluetooth headphones: keep the film and your partner's voice in full quality on them while your mic is on
+setInterval(() => {
+  const nb = (window.DWNative && DWNative.keepMediaRoute) ? DWNative : (window.DWiOS && DWiOS.keepMediaRoute) ? DWiOS : null;
+  if (!nb) return;
+  const want = !!S.mic.on && (cfg.micSource || 'builtin') === 'builtin';
+  if (want === S.routeKept) return;
+  S.routeKept = want;
+  try { nb.keepMediaRoute(want); } catch (e) {}
+}, 1000);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
