@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#0b0a12">
 <meta name="theme-color" content="#0e0d14">
 <title>DriveWatch</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* wss: blob: data:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com https://cdn.jsdelivr.net https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* wss: blob: data:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <script>if (window.top !== window.self) { try { window.top.location = window.self.location; } catch (e) { document.documentElement.style.display = 'none'; } }</script>
 <script src="peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
@@ -726,6 +726,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <input type="file" id="avFile" accept="image/*" hidden>
     <label>Microphone</label>
     <select id="fMic" style="width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)"></select>
+    <label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px"><input type="checkbox" id="fNc" style="width:auto" checked> AI noise cancellation for your mic</label>
+    <p class="hint">Removes background noise (fans, typing, traffic) from your voice before your partner hears it.</p>
     <div id="bgRow" hidden><label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="fBg" style="width:auto"> Keep playing when DriveWatch is in the background</label>
     <p class="hint">A small “DriveWatch” notification stays while it plays, so your phone doesn't stop it. Music mode 🎵 always keeps playing.</p></div>
     <p class="hint">“Built-in mic” talks through your phone/PC microphone so AirPods and other Bluetooth headphones keep full sound quality (the same trick PUBG Mobile uses).</p>
@@ -5840,6 +5842,47 @@ setInterval(() => {
 }, 2000);
 // phones: the moving chat background stops while a video plays (it's behind the video anyway)
 document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
+
+/* AI noise cancellation for the mic (RNNoise, running on your device) */
+const NS_BASE = ['ns/', 'https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.4.2/dist/'];
+$('#fNc').checked = cfg.noiseCancel !== false;
+$('#fNc').onchange = () => {
+  cfg.noiseCancel = $('#fNc').checked; store.set('cfg', cfg);
+  if (S.mic.on) { micOff(true); toggleMic(); }
+};
+async function cleanMic(raw) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  let ok = false, wasm = null;
+  const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+  for (const base of NS_BASE) {
+    try {
+      await ctx.audioWorklet.addModule(base + 'rnnoise/workletProcessor.js');
+      const r = await fetch(base + (simd ? 'rnnoise_simd.wasm' : 'rnnoise.wasm'));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      wasm = await r.arrayBuffer(); ok = true; break;
+    } catch (e) {}
+  }
+  if (!ok) { ctx.close(); throw new Error('noise cancellation unavailable'); }
+  const node = new AudioWorkletNode(ctx, '@sapphi-red/web-noise-suppressor/rnnoise', { processorOptions: { maxChannels: 1, wasmBinary: wasm } });
+  const src = ctx.createMediaStreamSource(raw), dest = ctx.createMediaStreamDestination();
+  src.connect(node); node.connect(dest);
+  if (ctx.state === 'suspended') try { await ctx.resume(); } catch (e) {}
+  S.mic.raw = raw; S.mic.ctx = ctx; S.mic.nsNode = node;
+  return dest.stream;
+}
+(() => { const o = getMicStream; getMicStream = async () => {
+  const raw = await o();
+  if (cfg.noiseCancel === false || !window.AudioWorkletNode) return raw;
+  try { const s = await cleanMic(raw); sysMsg('🎧 Noise cancellation is on'); return s; }
+  catch (e) { return raw; }
+}; })();
+(() => { const o = micOff; micOff = silent => {
+  o(silent);
+  try { if (S.mic.nsNode) S.mic.nsNode.port.postMessage('destroy'); } catch (e) {}
+  try { if (S.mic.raw) S.mic.raw.getTracks().forEach(t => t.stop()); } catch (e) {}
+  try { if (S.mic.ctx) S.mic.ctx.close(); } catch (e) {}
+  S.mic.raw = S.mic.ctx = S.mic.nsNode = null;
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();

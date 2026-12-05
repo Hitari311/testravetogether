@@ -32,6 +32,13 @@ jobs:
           npm pack peerjs@1.5.4 --silent
           tar xzf peerjs-1.5.4.tgz
           cp package/dist/peerjs.min.js web/peerjs.min.js
+      - name: Add the mic noise cancellation (RNNoise, from npm)
+        run: |
+          npm pack @sapphi-red/web-noise-suppressor@0.4.2 --silent
+          mkdir -p ns && tar xzf sapphi-red-web-noise-suppressor-0.4.2.tgz -C ns
+          mkdir -p web/ns/rnnoise
+          cp ns/package/dist/rnnoise/workletProcessor.js web/ns/rnnoise/
+          cp ns/package/dist/rnnoise.wasm ns/package/dist/rnnoise_simd.wasm web/ns/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
