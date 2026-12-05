@@ -5302,7 +5302,7 @@ async function wlSearchSources(q) {
   const seen = new Set(), films = [];
   [...p1, ...p2].forEach(pg => {
     const d = pg.description || '';
-    if (seen.has(pg.pageid) || !/\b(film|movie|television series|tv series|miniseries|anime|web series|sitcom|drama series|animated series)\b/i.test(d) || /soundtrack|album|single|song|episode|character|novel|video game|list of/i.test(d + ' ' + pg.title)) return;
+    if (seen.has(pg.pageid) || !/\b(film|movie|television series|tv series|miniseries|anime|web series|sitcom|drama series|animated series)\b/i.test(d) || (/soundtrack|album|single|song|episode|character|novel|video game|list of/i.test(d + ' ' + pg.title) || /\bseason \d|\(season|\bseries \d/i.test(pg.title))) return;
     seen.add(pg.pageid);
     const series = !/\bfilm\b|\bmovie\b/i.test(d);
     const name = pg.title.replace(/\s*\((\d{4} )?(film|movie|tv series|television series|miniseries|american tv series|[^)]*series)\)\s*$/i, '');
