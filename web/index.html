@@ -223,6 +223,8 @@ body.watching #chatFx{opacity:.45}
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .presets button{padding:6px 10px;font-size:12.5px;border-radius:999px}
 #joinAsk{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:80;width:min(380px,94vw);background:rgba(30,27,42,.98);border:1px solid var(--accent);border-radius:16px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6)}
+#ytCcBtn{font-size:12.5px!important;font-weight:800;letter-spacing:.5px;border:1.5px solid rgba(255,255,255,.7)!important;padding:4px 6px!important;margin:0 4px}
+#ytCcBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -480,6 +482,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <span class="txt" id="timeTxt">0:00 / 0:00</span>
           <span class="sp"></span>
           <select id="qSel" title="Quality" hidden></select>
+          <button id="ytCcBtn" title="YouTube captions" hidden>CC</button>
           <button id="ccBtn" title="Subtitles" hidden>CC</button>
           <select id="rateSel" title="Playback speed">
             <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
@@ -2672,6 +2675,30 @@ $('#gSignIn').onclick = async () => {
 };
 $('#gSignOut').onclick = async () => { try { await DWDesktop.signOut(); } catch (e) {} setAuthToken(null); toast('Signed out'); };
 if (window.DWDesktop) { refreshAuth(); setInterval(refreshAuth, 30 * 60 * 1000); }
+
+/* ---------- captions in YouTube's own player (on/off, just for you) ---------- */
+function ytCapsWanted() { return store.get('ytCaptions', false); }
+function applyYtCaptions() {
+  if (!P.embed() || !P.ok()) return;
+  try {
+    if (ytCapsWanted()) P.yt.loadModule('captions');
+    else { P.yt.setOption('captions', 'track', {}); P.yt.unloadModule('captions'); }
+  } catch (e) {}
+}
+function syncYtCcBtn() {
+  const b = $('#ytCcBtn'), on = ytCapsWanted();
+  b.hidden = !P.embed(); b.classList.toggle('on', on);
+  b.title = on ? 'Turn off YouTube captions' : 'Turn on YouTube captions';
+}
+$('#ytCcBtn').onclick = () => { store.set('ytCaptions', !ytCapsWanted()); applyYtCaptions(); syncYtCcBtn(); toast(ytCapsWanted() ? 'YouTube captions on' : 'YouTube captions off'); };
+setInterval(syncYtCcBtn, 500);
+// YouTube switches captions back on with each new video, so apply your choice once each video starts
+S.ytCapsFor = null;
+setInterval(() => {
+  if (!P.embed() || !P.ok()) return;
+  const id = S.current && S.current.id;
+  if (P.yt.getPlayerState() === 1 && S.ytCapsFor !== id) { S.ytCapsFor = id; applyYtCaptions(); }
+}, 700);
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
