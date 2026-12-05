@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+body.pipmode header,body.pipmode .side,body.pipmode #ctl,body.pipmode #skipTop,body.pipmode #pickBar,body.pipmode #sleepChip,body.pipmode #fsIcons,body.pipmode #bubbles,body.pipmode #floaters,body.pipmode #toast,body.pipmode #notif{display:none!important}
+body.pipmode #room .main{display:block!important;height:100vh}
+body.pipmode #stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;aspect-ratio:auto!important;z-index:999}
 .seen{font-size:11px;color:var(--muted);text-align:right;margin:2px 4px 0}
 #sleepChip{position:absolute;left:62px;top:16px;z-index:6;padding:5px 12px;border-radius:999px;background:rgba(15,13,22,.72);border:1px solid rgba(255,255,255,.18);font-size:13px;font-weight:700;cursor:pointer}
 #stage:not(.locked) #sleepChip{left:12px}
@@ -6042,6 +6045,8 @@ window.addEventListener('focus', () => setTimeout(markSeenSoon, 300));
   seen[uid] = Date.now();
   if (!(S.peerUid === uid && S.conn && S.conn.open)) { S.noWin = true; try { notify(fr.card, `🟢 ${fr.card.name || 'Your friend'} is online`, () => openFriends(uid)); } finally { S.noWin = false; } }
 }; })();
+// Android picture-in-picture: show only the video in the small window
+window.__dwPip = on => { document.body.classList.toggle('pipmode', !!on); };
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();

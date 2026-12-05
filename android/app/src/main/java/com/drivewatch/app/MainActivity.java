@@ -47,6 +47,25 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
     private boolean askedNotif = false;
+    private volatile boolean videoPlaying = false;
+
+    // Leaving the app while a video plays: keep watching in a small floating window
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (videoPlaying && Build.VERSION.SDK_INT >= 26) {
+            try {
+                enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(new android.util.Rational(16, 9)).build());
+            } catch (Exception ignored) { }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration newConfig) {
+        super.onPictureInPictureModeChanged(inPip, newConfig);
+        if (web != null) web.evaluateJavascript("window.__dwPip&&window.__dwPip(" + inPip + ")", null);
+    }
     // The app screen is loaded from here, so updates arrive without reinstalling.
     // Change this if your GitHub username or repository name is different.
     private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
@@ -205,6 +224,7 @@ public class MainActivity extends Activity {
     private class NativeBridge {
         @JavascriptInterface
         public void keepAwake(final boolean on) {
+            videoPlaying = on;
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
