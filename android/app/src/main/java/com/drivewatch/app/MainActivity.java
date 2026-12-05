@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.os.Message;
 import android.os.Environment;
 import android.provider.Settings;
 import android.content.Intent;
@@ -46,26 +47,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
-    private boolean askedNotif = false;
-    private volatile boolean videoPlaying = false;
-
-    // Leaving the app while a video plays: keep watching in a small floating window
-    @Override
-    protected void onUserLeaveHint() {
-        super.onUserLeaveHint();
-        if (videoPlaying && Build.VERSION.SDK_INT >= 26) {
-            try {
-                enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
-                        .setAspectRatio(new android.util.Rational(16, 9)).build());
-            } catch (Exception ignored) { }
-        }
-    }
-
-    @Override
-    public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration newConfig) {
-        super.onPictureInPictureModeChanged(inPip, newConfig);
-        if (web != null) web.evaluateJavascript("window.__dwPip&&window.__dwPip(" + inPip + ")", null);
-    }
     // The app screen is loaded from here, so updates arrive without reinstalling.
     // Change this if your GitHub username or repository name is different.
     private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
@@ -82,13 +63,14 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private WebChromeClient chrome;
+    private WebView popup;
     private PermissionRequest pendingMic;
     private static final int MIC_REQUEST = 7;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // the screen stays on only while a video plays (the page asks for it, see keepAwake)
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0e0d14"));
@@ -109,6 +91,14 @@ public class MainActivity extends Activity {
         // Let the YouTube player use your YouTube sign-in (needed for Premium = no ads).
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        // Google refuses to sign in from a WebView ("this browser may not be
+        // secure") because of the "; wv" marker in the stock user agent, so
+        // present as a normal Chrome. Also allow pop-ups for YouTube's own
+        // sign-in buttons.
+        String ua = s.getUserAgentString();
+        if (ua != null && ua.contains("; wv")) s.setUserAgentString(ua.replace("; wv", ""));
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
 
         // Lets the page download subtitle files from SubDL (the browser part can't, due to site rules).
         web.addJavascriptInterface(new NativeBridge(), "DWNative");
@@ -171,6 +161,36 @@ public class MainActivity extends Activity {
                 });
             }
 
+            // YouTube's sign-in buttons open a pop-up window. Run it in a second
+            // WebView (same cookie jar) and return to the app once it lands back
+            // on youtube.com.
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+                final WebView child = new WebView(MainActivity.this);
+                WebSettings cs = child.getSettings();
+                cs.setJavaScriptEnabled(true);
+                cs.setDomStorageEnabled(true);
+                cs.setUserAgentString(view.getSettings().getUserAgentString());
+                child.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView v, String url) {
+                        String host = url == null ? "" : String.valueOf(Uri.parse(url).getHost());
+                        if (host.endsWith("youtube.com") && !host.startsWith("accounts.")) {
+                            CookieManager.getInstance().flush();
+                            Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
+                            if (popup != null) { root.removeView(popup); popup.destroy(); popup = null; }
+                            web.loadUrl(REMOTE_URL + "?app=android&v=" + appVersion() + "&ytsignedin=1");
+                        }
+                    }
+                });
+                popup = child;
+                root.addView(popup, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(child);
+                resultMsg.sendToTarget();
+                return true;
+            }
+
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customView != null) { callback.onCustomViewHidden(); return; }
@@ -202,62 +222,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // While your mic is on, keep the sound going to Bluetooth headphones in full quality (the PUBG trick):
-    // the mic stays the phone's own and Android is kept out of "call mode", which would move the
-    // sound to the phone or switch the headphones to their low-quality call mode.
-    private final android.os.Handler routeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean keepRoute = false;
-    private final Runnable routeTick = new Runnable() {
-        @Override public void run() {
-            if (!keepRoute) return;
-            try {
-                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
-                if (am.isBluetoothScoOn()) { am.stopBluetoothSco(); am.setBluetoothScoOn(false); }
-                if (am.isSpeakerphoneOn()) am.setSpeakerphoneOn(false);
-                if (am.getMode() != android.media.AudioManager.MODE_NORMAL) am.setMode(android.media.AudioManager.MODE_NORMAL);
-            } catch (Exception ignored) { }
-            routeHandler.postDelayed(this, 1500);
-        }
-    };
-
     private class NativeBridge {
-        @JavascriptInterface
-        public void keepAwake(final boolean on) {
-            videoPlaying = on;
-            runOnUiThread(() -> {
-                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            });
-        }
-        @JavascriptInterface
-        public void keepMediaRoute(final boolean on) {
-            runOnUiThread(() -> {
-                keepRoute = on;
-                routeHandler.removeCallbacks(routeTick);
-                if (on) { routeHandler.postDelayed(routeTick, 300); }
-                else {
-                    try { ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).setMode(android.media.AudioManager.MODE_NORMAL); } catch (Exception ignored) { }
-                }
-            });
-        }
-        // keep playing (and stay connected) while the app is in the background
-        @JavascriptInterface
-        public void bgPlay(final boolean on, final String title) {
-            runOnUiThread(() -> {
-                Intent i = new Intent(MainActivity.this, PlaybackService.class);
-                try {
-                    if (on) {
-                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !askedNotif) {
-                            askedNotif = true;
-                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 77);
-                        }
-                        i.putExtra("title", title == null ? "" : title);
-                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
-                    } else stopService(i);
-                } catch (Exception ignored) { }
-            });
-        }
         @JavascriptInterface
         public void fetchBase64(final String url, final String callbackId) {
             final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
@@ -354,7 +319,16 @@ public class MainActivity extends Activity {
                         c.setReadTimeout(25000);
                         c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                         String cookie = CookieManager.getInstance().getCookie("https://www.youtube.com");
-                        if (cookie != null && !cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
+                        if (cookie != null && !cookie.isEmpty()) {
+                            c.setRequestProperty("Cookie", cookie);
+                            String sapisid = cookieValue(cookie, "SAPISID");
+                            if (sapisid == null) sapisid = cookieValue(cookie, "__Secure-3PAPISID");
+                            if (sapisid != null) {
+                                long ts = System.currentTimeMillis() / 1000;
+                                c.setRequestProperty("Authorization", "SAPISIDHASH " + ts + "_" + sha1(ts + " " + sapisid + " https://www.youtube.com"));
+                                c.setRequestProperty("X-Origin", "https://www.youtube.com");
+                            }
+                        }
                         try {
                             JSONArray arr = new JSONArray(headersJson == null ? "[]" : headersJson);
                             for (int i = 0; i < arr.length(); i++) {
@@ -381,6 +355,25 @@ public class MainActivity extends Activity {
                 web.post(() -> web.evaluateJavascript(js, null));
             }).start();
         }
+    }
+
+    // "name=value; other=..." -> value of one cookie
+    private static String cookieValue(String header, String name) {
+        for (String part : header.split(";")) {
+            String p = part.trim();
+            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
+        }
+        return null;
+    }
+
+    private static String sha1(String text) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            byte[] bytes = md.digest(text.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) { return ""; }
     }
 
     @SuppressWarnings("deprecation")
@@ -513,6 +506,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (popup != null) { root.removeView(popup); popup.destroy(); popup = null; return; }
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
@@ -520,7 +514,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) { }
         if (web != null) web.destroy();
         super.onDestroy();
     }
