@@ -226,6 +226,10 @@ body.watching #chatFx{opacity:.45}
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .presets button{padding:6px 10px;font-size:12.5px;border-radius:999px}
 #joinAsk{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:80;width:min(380px,94vw);background:rgba(30,27,42,.98);border:1px solid var(--accent);border-radius:16px;padding:14px;box-shadow:0 16px 50px rgba(0,0,0,.6)}
+#setup.overlay{display:flex;position:fixed;inset:0;z-index:75;background:rgba(5,4,10,.7);overflow:auto;align-items:flex-start;padding-top:30px}
+#ytCcBtn{font-size:12.5px!important;font-weight:800;letter-spacing:.5px;border:1.5px solid rgba(255,255,255,.7)!important;padding:4px 6px!important;margin:0 4px}
+#ytCcBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
+#ytSwitchBtn{font-size:12px!important;font-weight:700;border:1px solid rgba(255,255,255,.35)!important;border-radius:999px!important;padding:5px 10px!important}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -366,7 +370,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <!-- SETTINGS -->
 <section id="setup" class="screen center">
   <div class="card">
-    <p class="logo">Drive<span>Watch</span></p>
+    <div class="row"><p class="logo" style="flex:1">Drive<span>Watch</span></p><button class="icon" id="setupClose" title="Close" hidden>✕</button></div>
     <p class="sub">Watch your Google Drive movies — and YouTube, ad-free — together, in sync.</p>
     <label>Your name</label>
     <input id="fName" placeholder="e.g. Ahmed" maxlength="24">
@@ -414,6 +418,9 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <option value="480">480p</option><option value="360">360p</option><option value="240">240p</option>
       <option value="best">Best available</option>
     </select>
+    <label>Microphone</label>
+    <select id="fMic" style="width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)"></select>
+    <p class="hint">“Built-in mic” talks through your phone/PC microphone so AirPods and other Bluetooth headphones keep full sound quality (the same trick PUBG Mobile uses).</p>
     <label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
     <input id="fYtProxy" placeholder="https://your-proxy.example/?url=" autocomplete="off">
     <p class="hint">In the apps YouTube plays ad-free from the raw stream at full quality. A normal browser is limited by mirrors (about 360p); a helper address fixes that and is worth setting up (see the README).</p>
@@ -459,6 +466,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span></span>
     <span class="spacer"></span>
     <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇 Mic off</button>
+    <button class="ghost" id="roomSettingsBtn" title="Settings" style="padding:6px 10px">⚙️</button>
     <button class="ghost" id="leaveBtn" style="padding:6px 12px">Leave</button>
   </header>
   <div class="main">
@@ -490,6 +498,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <span class="txt" id="timeTxt">0:00 / 0:00</span>
           <span class="sp"></span>
           <select id="qSel" title="Quality" hidden></select>
+          <button id="ytSwitchBtn" title="Switch this video to YouTube's own player (just for you)" hidden>▶ YT player</button>
+          <button id="ytCcBtn" title="YouTube captions" hidden>CC</button>
           <button id="ccBtn" title="Subtitles" hidden>CC</button>
           <select id="rateSel" title="Playback speed">
             <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
@@ -808,10 +818,14 @@ $('#avFile').onchange = () => {
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), ytMode: $('#fYtMode').value || 'auto', avatar: draft.avatar || null, cute: draft.cute || randomCute() };
+  const prevMic = cfg.micSource || 'builtin';
+  cfg = Object.assign(cfg, { name, micSource: $('#fMic').value || 'builtin', apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), ytMode: $('#fYtMode').value || 'auto', avatar: draft.avatar || null, cute: draft.cute || randomCute() });
   store.set('cfg', cfg);
   send({ type: 'profile', profile: myProfile() });
-  goLobby();
+  if ($('#room').classList.contains('active')) {
+    closeRoomSettings(); refreshAvatars(); toast('Settings saved');
+    if (S.mic.on && prevMic !== cfg.micSource) { micOff(true); toggleMic(); } // switch to the newly chosen mic
+  } else goLobby();
 };
 $('#openSettings').onclick = () => { fillSetup(); show('setup'); };
 function goLobby() {
@@ -2662,7 +2676,7 @@ async function toggleMic() {
   if (!S.conn || !S.conn.open) return toast('Connect with your partner first, then turn on your mic');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('This device doesn\'t allow microphone access here');
   try {
-    S.mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    S.mic.stream = await getMicStream();
   } catch (e) { return toast('Microphone permission was blocked. Allow it and try again.'); }
   S.mic.on = true; renderMic();
   send({ type: 'mic', on: true });
@@ -2948,6 +2962,111 @@ $('#gSignIn').onclick = async () => {
 };
 $('#gSignOut').onclick = async () => { try { await DWDesktop.signOut(); } catch (e) {} setAuthToken(null); toast('Signed out'); };
 if (window.DWDesktop) { refreshAuth(); setInterval(refreshAuth, 30 * 60 * 1000); }
+
+/* ---------- settings inside a room ---------- */
+function openRoomSettings() {
+  if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+  fillSetup(); $('#setupClose').hidden = false; $('#setup').classList.add('overlay');
+}
+function closeRoomSettings() { $('#setup').classList.remove('overlay'); $('#setupClose').hidden = true; }
+$('#roomSettingsBtn').onclick = openRoomSettings;
+$('#setupClose').onclick = closeRoomSettings;
+
+/* ---------- microphone choice (built-in mic keeps Bluetooth headphones in full quality) ---------- */
+const BT_MIC = /bluetooth|airpods|buds|headset|hands-?free|\bhfp\b|\bwh-|\bwf-|jabra|bose|beats|soundcore|\bjbl\b|earbud|earphone/i;
+async function listMics() {
+  try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'); } catch (e) { return []; }
+}
+async function pickBuiltInMic() {
+  let mics = await listMics();
+  if (mics.length && !mics.some(m => m.label)) { // names stay hidden until mic permission is given once
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); mics = await listMics(); } catch (e) { return null; }
+  }
+  const ok = mics.filter(m => m.deviceId && m.deviceId !== 'default' && m.deviceId !== 'communications' && !BT_MIC.test(m.label));
+  const best = ok.find(m => /built-?in|internal|array|realtek|phone|bottom|speakerphone/i.test(m.label)) || ok[0];
+  return best ? best.deviceId : null;
+}
+async function getMicStream() {
+  const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const pref = cfg.micSource || 'builtin';
+  let stream = null;
+  if (pref !== 'default') {
+    const id = pref === 'builtin' ? await pickBuiltInMic() : pref;
+    if (id) { try { stream = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({}, base, { deviceId: { exact: id } }) }); } catch (e) {} }
+  }
+  if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: base });
+  const label = (stream.getAudioTracks()[0] || {}).label || '';
+  if (label) sysMsg('🎙️ Using ' + label + (BT_MIC.test(label) ? ' (Bluetooth: headphone sound may drop in quality)' : ''));
+  return stream;
+}
+async function fillMicSelect() {
+  const sel = $('#fMic'), cur = cfg.micSource || 'builtin';
+  sel.innerHTML = '';
+  [['builtin', 'Built-in mic (keeps headphone sound quality)'], ['default', 'System default (may lower Bluetooth headphone quality)']]
+    .forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); });
+  (await listMics()).filter(m => m.deviceId && m.deviceId !== 'default' && m.deviceId !== 'communications').forEach((m, i) => {
+    const o = document.createElement('option'); o.value = m.deviceId;
+    o.textContent = (m.label || 'Microphone ' + (i + 1)) + (BT_MIC.test(m.label) ? ' (Bluetooth)' : ''); sel.append(o);
+  });
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'builtin';
+}
+const _fillSetup = fillSetup;
+fillSetup = function () { _fillSetup(); fillMicSelect(); };
+
+/* ---------- switch the current video to YouTube's own player (just for you) ---------- */
+async function switchToYtPlayer() {
+  const file = S.current;
+  if (!file || !P.isYT() || P.embed()) return;
+  const t = P.time(), paused = P.paused();
+  S.ytMode = 'embed'; S.ytReady = false; S.ytInfo = null;
+  quietly(() => {
+    video.pause(); video.removeAttribute('src'); video.load();
+    ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
+    clearTracks();
+  });
+  $('#ccBtn').hidden = true; ytQualityUi();
+  try { await ytEmbedLoad(file.id); setTimeout(() => { if (S.current === file) applyState(t, paused); }, 900); toast('Switched to YouTube\'s player (just for you)'); }
+  catch (e) { showErr('Couldn\'t load YouTube\'s player. Check your internet connection.'); }
+}
+$('#ytSwitchBtn').onclick = switchToYtPlayer;
+setInterval(() => { $('#ytSwitchBtn').hidden = !(S.current && P.isYT() && !P.embed()); }, 500);
+// press F3 five times quickly to do the same
+S.f3 = [];
+document.addEventListener('keydown', e => {
+  if (e.key !== 'F3') return;
+  e.preventDefault(); // F3 would otherwise open the browser's "find" bar
+  const now = Date.now();
+  S.f3 = S.f3.filter(x => now - x < 2500); S.f3.push(now);
+  if (S.f3.length < 5) return;
+  S.f3 = [];
+  if (!S.current || !P.isYT()) return toast('Play a YouTube video first');
+  if (P.embed()) return toast('Already using YouTube\'s player');
+  switchToYtPlayer();
+});
+
+/* ---------- captions in YouTube's own player (on/off, just for you) ---------- */
+function ytCapsWanted() { return store.get('ytCaptions', false); }
+function applyYtCaptions() {
+  if (!P.embed() || !P.ok()) return;
+  try {
+    if (ytCapsWanted()) P.yt.loadModule('captions');
+    else { P.yt.setOption('captions', 'track', {}); P.yt.unloadModule('captions'); }
+  } catch (e) {}
+}
+function syncYtCcBtn() {
+  const b = $('#ytCcBtn'), on = ytCapsWanted();
+  b.hidden = !P.embed(); b.classList.toggle('on', on);
+  b.title = on ? 'Turn off YouTube captions' : 'Turn on YouTube captions';
+}
+$('#ytCcBtn').onclick = () => { store.set('ytCaptions', !ytCapsWanted()); applyYtCaptions(); syncYtCcBtn(); toast(ytCapsWanted() ? 'YouTube captions on' : 'YouTube captions off'); };
+setInterval(syncYtCcBtn, 500);
+// YouTube switches captions back on with each new video, so apply your choice once each video starts
+S.ytCapsFor = null;
+setInterval(() => {
+  if (!P.embed() || !P.ok()) return;
+  const id = S.current && S.current.id;
+  if (P.yt.getPlayerState() === 1 && S.ytCapsFor !== id) { S.ytCapsFor = id; applyYtCaptions(); }
+}, 700);
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
