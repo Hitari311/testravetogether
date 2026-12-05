@@ -158,6 +158,7 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+.seen{font-size:11px;color:var(--muted);text-align:right;margin:2px 4px 0}
 #sleepChip{position:absolute;left:62px;top:16px;z-index:6;padding:5px 12px;border-radius:999px;background:rgba(15,13,22,.72);border:1px solid rgba(255,255,255,.18);font-size:13px;font-weight:700;cursor:pointer}
 #stage:not(.locked) #sleepChip{left:12px}
 #keysHelp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;min-width:280px;padding:16px 18px;border-radius:16px;background:rgba(20,18,28,.96);border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:8px}
@@ -5975,7 +5976,7 @@ function logUpdate(id, patch) {
   logMsg({ id: rid, name: me ? cfg.name : name, text, me: !!me, at: Date.now(), reply: reply || null });
   return rid;
 }; })();
-(() => { const o = winNotify; winNotify = (...a) => { if (!S.replaying) o(...a); }; })();
+(() => { const o = winNotify; winNotify = (...a) => { if (!S.replaying && !S.noWin) o(...a); }; })();
 (() => { const o = applyEdit; applyEdit = (id, text) => { o(id, text); logUpdate(id, { text, edited: true }); }; })();
 (() => { const o = applyDelete; applyDelete = id => { o(id); logUpdate(id, { text: 'This message was deleted', deleted: true }); }; })();
 function replayChat() {
@@ -6004,6 +6005,41 @@ function replayChat() {
   } finally { S.replaying = false; }
 }
 (() => { const o = enterRoom; enterRoom = (...a) => { const r = o(...a); try { replayChat(); } catch (e) {} return r; }; })();
+
+/* "Seen" under your last message once your partner has the chat open */
+S.seenPending = null;
+function markSeenSoon() {
+  if (!S.seenPending || !partnerHere() || document.hidden || !chatOnScreen() || !document.hasFocus()) return;
+  send({ type: 'seen', id: S.seenPending }); S.seenPending = null;
+}
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
+  const rid = o(name, text, me, id, reply);
+  if (!S.replaying) { if (!me) { S.seenPending = rid; setTimeout(markSeenSoon, 600); } else { $$('#msgs .seen').forEach(x => x.remove()); } }
+  return rid;
+}; })();
+setInterval(markSeenSoon, 1500);
+window.addEventListener('focus', () => setTimeout(markSeenSoon, 300));
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'seen' && (S.isHost || S.welcomed)) {
+    const mine = [...$$('#msgs .mrow.me')].pop(); if (!mine) return;
+    $$('#msgs .seen').forEach(x => x.remove());
+    mine.querySelector('.mcol').append(el('div', { class: 'seen', text: 'Seen ✓✓' }));
+    if (chatNearEnd(200)) $('#msgs').scrollTop = 1e9;
+    return;
+  }
+  return o(d);
+}; })();
+/* a little heads-up when a friend comes online (at most once every 20 minutes per friend) */
+(() => { const o = frAuthed; frAuthed = c => {
+  const uid = c.__uid, wasOn = !!FR.pres[uid];
+  o(c);
+  const fr = store.get('friends', {})[uid];
+  if (!fr || wasOn || FR.conns[uid] !== c) return;
+  const seen = FR.onlineNoted || (FR.onlineNoted = {});
+  if (Date.now() - (seen[uid] || 0) < 20 * 60e3) return;
+  seen[uid] = Date.now();
+  if (!(S.peerUid === uid && S.conn && S.conn.open)) { S.noWin = true; try { notify(fr.card, `🟢 ${fr.card.name || 'Your friend'} is online`, () => openFriends(uid)); } finally { S.noWin = false; } }
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
