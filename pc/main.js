@@ -6,9 +6,11 @@ const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
 // The app screen is loaded from here, so updates arrive without reinstalling.
-// Change this if your GitHub username or repository name is different.
-const REMOTE_URL = 'https://hitari311.github.io/testravetogether/';
+// Change this if your GitHub username or repository name is different, or set
+// DW_REMOTE_URL. Start with `--local` (or DW_LOCAL=1) to use the copy built in.
+const REMOTE_URL = process.env.DW_REMOTE_URL || 'https://hitari311.github.io/testravetogether/';
 const LOCAL_FILE = path.join(__dirname, 'app', 'index.html');
+const LOCAL_ONLY = process.env.DW_LOCAL === '1' || process.argv.includes('--local');
 
 const isGoogleLogin = url => /^https:\/\/([\w-]+\.)*(google\.[a-z.]+|youtube\.com)\//i.test(url);
 
@@ -53,9 +55,9 @@ function createWindow() {
     });
   });
 
-  // Always fetch the newest version.
+  // Always fetch the newest version (unless started with --local).
   win.webContents.session.clearCache()
-    .finally(() => win.loadURL(`${REMOTE_URL}?app=pc&v=${app.getVersion()}`).catch(() => {}));
+    .finally(() => (LOCAL_ONLY ? win.loadFile(LOCAL_FILE) : win.loadURL(`${REMOTE_URL}?app=pc&v=${app.getVersion()}`)).catch(() => {}));
 }
 
 /* ---------- Google sign-in (opens in your real browser, comes back to the app) ---------- */
@@ -138,6 +140,18 @@ const trusted = e => { const u = (e.senderFrame && e.senderFrame.url) || ''; ret
 ipcMain.handle('dw-signin', async (e, id, secret) => { if (!trusted(e)) throw new Error('not allowed'); return signIn(String(id || '').trim(), String(secret || '').trim()); });
 ipcMain.handle('dw-token', async e => (trusted(e) ? getToken() : null));
 ipcMain.handle('dw-signout', async e => { if (!trusted(e)) return; cached = null; try { fs.unlinkSync(authFile()); } catch (x) {} });
+
+// YouTube stream lookups: the page can't make them itself (YouTube refuses the
+// app's origin and doesn't allow cross-origin), so the main process does it.
+ipcMain.handle('dw-http', async (e, url, body, headers) => {
+  if (!trusted(e)) throw new Error('not allowed');
+  const u = new URL(String(url));
+  if (u.protocol !== 'https:' || !/^([\w-]+\.)*(youtube\.com)$/i.test(u.hostname)) throw new Error('host not allowed');
+  const r = await fetch(url, { method: 'POST', body: String(body), headers: { 'Content-Type': 'application/json', ...(headers || {}) } });
+  const text = await r.text();
+  if (!r.ok) throw new Error('YouTube said HTTP ' + r.status);
+  return text;
+});
 
 app.whenReady().then(() => {
   createWindow();
