@@ -46,6 +46,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
+    private boolean askedNotif = false;
     // The app screen is loaded from here, so updates arrive without reinstalling.
     // Change this if your GitHub username or repository name is different.
     private static final String REMOTE_URL = "https://hitari311.github.io/testravetogether/";
@@ -183,6 +184,23 @@ public class MainActivity extends Activity {
     }
 
     private class NativeBridge {
+        // keep playing (and stay connected) while the app is in the background
+        @JavascriptInterface
+        public void bgPlay(final boolean on, final String title) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(MainActivity.this, PlaybackService.class);
+                try {
+                    if (on) {
+                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !askedNotif) {
+                            askedNotif = true;
+                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 77);
+                        }
+                        i.putExtra("title", title == null ? "" : title);
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                    } else stopService(i);
+                } catch (Exception ignored) { }
+            });
+        }
         @JavascriptInterface
         public void fetchBase64(final String url, final String callbackId) {
             final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
@@ -434,6 +452,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) { }
         if (web != null) web.destroy();
         super.onDestroy();
     }

@@ -151,6 +151,48 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+/* suggestions when nothing is playing */
+#suggest{position:absolute;inset:0;z-index:3;overflow-y:auto;background:#09080d;padding:0 10px 20px;scrollbar-width:thin}
+.sg-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 6px 10px;background:linear-gradient(#09080d 70%,transparent);font-size:17px}
+.sg-sec h3{margin:14px 6px 8px;font-size:14px;letter-spacing:.04em;color:#d8d4e6}
+.sg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.sg-c{cursor:pointer}
+.sg-th{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:center/cover no-repeat #1a1824;transition:transform .18s,box-shadow .18s}
+.sg-th.drive:not(.img){background:linear-gradient(135deg,#2c5364,#203a43,#0f2027)}
+.sg-c:hover .sg-th{transform:scale(1.025);box-shadow:0 0 0 3px #ffd84d,0 10px 30px rgba(0,0,0,.6);z-index:1}
+.sg-dico{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px;opacity:.6}
+.sg-th.img .sg-dico{display:none}
+.sg-dur{position:absolute;left:8px;top:7px;font-size:14px;font-weight:700;text-shadow:0 1px 4px #000,0 0 2px #000}
+.sg-kind{position:absolute;right:8px;top:7px;font-size:11px;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.92);color:#111;font-weight:800}
+.sg-kind.dr{background:rgba(66,133,244,.95);color:#fff}
+.sg-badge{position:absolute;left:8px;top:7px;background:var(--accent);font-size:12px;font-weight:800;padding:1px 7px;border-radius:6px}
+.sg-title{position:absolute;left:0;right:0;bottom:0;padding:26px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.85));text-align:center}
+.sg-title b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.3;text-shadow:0 1px 3px #000}
+.sg-title small{display:block;color:#ddd;font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg-prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.25)}
+.sg-prog i{display:block;height:100%;background:var(--accent)}
+.sg-loading{padding:40px 20px;text-align:center;color:var(--muted)}
+.qadd{position:absolute;right:8px;bottom:8px;width:30px;height:30px;padding:0;border-radius:50%;background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.3);font-size:15px;opacity:0;transition:opacity .15s;z-index:2}
+.sg-c:hover .qadd,.ytc:hover .qadd,.item:hover .qadd{opacity:1}
+@media (hover:none){.qadd{opacity:.85}}
+.sg-th .qadd{bottom:auto;top:34px}
+.item{position:relative}.item .qadd{position:static;flex:none;margin-left:auto}
+.ytc-th .qadd{bottom:auto;top:6px;right:6px;width:26px;height:26px;font-size:13px}
+#skipBtn.has-q{color:#ffd84d}
+#musicBtn.on{background:rgba(255,216,77,.28);border-radius:8px}
+/* music mode */
+#musicCover{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;background:#0b0a12}
+#stage.music.has-media #musicCover{display:flex}
+#stage.music video,#stage.music #ytWrap,#stage.music #subLayer{opacity:0!important}
+#mcBg{position:absolute;inset:-60px;background:center/cover;filter:blur(50px) saturate(160%) brightness(.55)}
+#mcArt{position:relative;width:min(46%,320px);aspect-ratio:1;border-radius:16px;background:center/cover no-repeat #222;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#mcTitle{position:relative;font-size:18px;font-weight:800;text-align:center;max-width:80%;text-shadow:0 2px 8px #000}
+#mcSub{position:relative;color:#ddd;font-size:13px}
+.eq{position:relative;display:flex;gap:4px;height:22px;align-items:flex-end}
+.eq i{width:4px;background:#fff;border-radius:2px;animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.4s}.eq i:nth-child(4){animation-delay:.1s}.eq i:nth-child(5){animation-delay:.3s}
+@keyframes eq{0%,100%{height:4px}50%{height:22px}}
+
 /* profile: centred card like Rave */
 #profShade{position:fixed;inset:0;z-index:69;background:rgba(4,3,8,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:fadeIn .2s ease}
 @keyframes fadeIn{from{opacity:0}}
@@ -596,6 +638,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     </select>
     <label>Microphone</label>
     <select id="fMic" style="width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0a0910;color:var(--text)"></select>
+    <div id="bgRow" hidden><label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="fBg" style="width:auto"> Keep playing when DriveWatch is in the background</label>
+    <p class="hint">A small “DriveWatch” notification stays while it plays, so your phone doesn't stop it. Music mode 🎵 always keeps playing.</p></div>
     <p class="hint">“Built-in mic” talks through your phone/PC microphone so AirPods and other Bluetooth headphones keep full sound quality (the same trick PUBG Mobile uses).</p>
     <label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
     <input id="fYtProxy" placeholder="https://your-proxy.example/?url=" autocomplete="off">
@@ -652,6 +696,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <audio id="ytAudio" preload="auto"></audio>
       <div id="ytWrap" hidden><div id="yt"></div></div>
       <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
+      <div id="musicCover"><div id="mcBg"></div><div id="mcArt"></div><div id="mcTitle" dir="auto"></div><div id="mcSub"></div><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div id="suggest" hidden><div class="sg-top"><b>What should we watch?</b><button class="ghost sm" id="sgRefresh" title="Refresh">↻</button></div><div id="sgBody"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
       <div id="floaters"></div>
       <div id="bubbles"></div>
@@ -671,9 +717,11 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <button id="playBtn" title="Play (Space)">▶</button>
           <button id="back10" title="Back 10 seconds">⟲</button>
           <button id="fwd10" title="Forward 10 seconds">⟳</button>
+          <button id="skipBtn" title="Stop and pick something else">⏭</button>
           <div id="volBox"><button id="muteBtn" title="Mute (M)">🔊</button><input type="range" id="volSl" min="0" max="100" value="100"></div>
           <span class="txt" id="timeTxt">0:00 / 0:00</span>
           <span class="sp"></span>
+          <button id="musicBtn" title="Music mode: just the sound, keeps playing in the background (just for you)">🎵</button>
           <button id="likeBtn" title="Like this video (shows on your profile)" hidden>♡</button>
           <select id="aSel" title="Audio track" hidden></select>
           <select id="qSel" title="Quality" hidden></select>
@@ -4416,6 +4464,292 @@ $('#epSave').onclick = () => {
 };
 
 initIdentity().then(() => { frPeerStart(); frBadge(); }).catch(e => console.warn('identity', e));
+
+/* ---------- queue, skip, and "what to watch" when nothing is playing ---------- */
+S.queue = [];
+function syncQueue() { send({ type: 'queue', q: S.queue }); renderQueueBits(); }
+function addToQueue(f) {
+  f = cleanFile(f); if (!f) return;
+  if (S.queue.some(x => x.id === f.id)) return toast('Already in the queue');
+  if (S.queue.length >= 50) return toast('The queue is full');
+  S.queue.push(f); syncQueue();
+  toast(S.current ? `Added to the queue (#${S.queue.length})` : 'Added to the queue');
+}
+function qBtn(f) {
+  return el('button', { class: 'qadd', title: 'Add to queue', text: '＋', onclick: e => { e.stopPropagation(); addToQueue(f); } });
+}
+function stopPlayback(broadcast) {
+  try { savePos(); } catch (e) {}
+  S.current = null; S.ytSeq++; S.ytMode = null; S.ytInfo = null; S.ytReady = false;
+  try { ytHlsDestroy(); } catch (e) {}
+  quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load(); if (P.yt && P.ytReady) try { P.yt.stopVideo(); } catch (e) {} });
+  try { clearSubs(); } catch (e) {}
+  $('#ytWrap').hidden = true; video.hidden = false;
+  ['#ccBtn', '#qSel', '#aSel', '#ytCcBtn', '#ytSwitchBtn', '#likeBtn'].forEach(s => { const b = $(s); if (b) b.hidden = true; });
+  $('#bufferNote').classList.remove('show'); $('#errNote').classList.remove('show'); $('#tapToPlay').classList.remove('show'); $('#resumeNote').classList.remove('show');
+  $$('.item,.ytc').forEach(x => x.classList.remove('playing'));
+  $('#emptyPlayer').hidden = false;
+  if (broadcast) { markLocal(); send({ type: 'stop' }); sysMsg('⏹ You stopped the video'); }
+  renderSuggest();
+}
+function skipNext(broadcast) {
+  if (S.queue.length) {
+    const f = S.queue.shift(); syncQueue();
+    loadFile(f, broadcast !== false);
+  } else stopPlayback(broadcast !== false);
+}
+$('#skipBtn').onclick = () => { if (!S.current && !S.queue.length) return; skipNext(true); };
+function renderQueueBits() {
+  const b = $('#skipBtn'), n = S.queue[0];
+  b.title = n ? `Skip to “${displayName(n)}” (${S.queue.length} in queue)` : 'Stop and pick something else';
+  b.classList.toggle('has-q', !!n);
+  if (!$('#suggest').hidden) renderQueueSection();
+}
+// when a video finishes: the host (or whoever is alone) moves on to the next one in the queue
+setInterval(() => {
+  if (!S.current) return;
+  let ended = false;
+  try {
+    if (P.embed()) ended = P.ok() && P.yt.getPlayerState() === 0;
+    else ended = video.ended || (video.duration > 0 && isFinite(video.duration) && video.paused && video.currentTime >= video.duration - 0.3);
+  } catch (e) {}
+  if (!ended) { S.endedFor = null; return; }
+  if (S.endedFor === S.current.id) return;
+  S.endedFor = S.current.id;
+  if (S.isHost || !S.conn || !S.conn.open) {
+    if (S.queue.length) { sysMsg('⏭ Playing the next one in the queue'); skipNext(true); }
+    else stopPlayback(true);
+  }
+}, 1000);
+(() => { const o = handle; handle = async d => {
+  if (d && typeof d === 'object' && (S.isHost || S.welcomed)) {
+    if (d.type === 'queue') { S.queue = arr(d.q).slice(0, 50).map(cleanFile).filter(Boolean); renderQueueBits(); return; }
+    if (d.type === 'stop') { sysMsg(`⏹ ${S.peerName || 'Partner'} stopped the video`); stopPlayback(false); return; }
+  }
+  return o(d);
+}; })();
+(() => { const o = sendIdent; sendIdent = () => { o(); if (S.isHost && S.queue.length) send({ type: 'queue', q: S.queue }); }; })();
+(() => { const o = loadFile; loadFile = (f, b) => { $('#suggest').hidden = true; if (f && S.queue.some(x => x.id === f.id)) { S.queue = S.queue.filter(x => x.id !== f.id); if (b) syncQueue(); else renderQueueBits(); } return o(f, b); }; })();
+
+/* --- Drive: everything in your library (looked through in the background, kept for 30 minutes) --- */
+const DRV = { at: 0, files: [], busy: null };
+async function driveCrawl() {
+  if (!cfg.apiKey || !cfg.folder) return [];
+  if (DRV.files.length && Date.now() - DRV.at < 30 * 60e3) return DRV.files;
+  if (DRV.busy) return DRV.busy;
+  DRV.busy = (async () => {
+    const out = [], queue = [{ id: parseFolderId(cfg.folder), depth: 0, name: '' }];
+    let calls = 0;
+    while (queue.length && calls < 40) {
+      const f = queue.shift(); calls++;
+      let items = [], token = '';
+      try {
+        do {
+          const p = new URLSearchParams({ q: `'${f.id}' in parents and trashed=false`, key: cfg.apiKey, pageSize: '1000',
+            fields: 'nextPageToken,files(id,name,mimeType,size,createdTime)', orderBy: 'folder,name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+          if (token) p.set('pageToken', token);
+          const r = await fetch(`${API}?${p}`, { headers: authHeaders() }); const j = await r.json().catch(() => ({}));
+          if (!r.ok) break;
+          items.push(...(j.files || [])); token = j.nextPageToken;
+        } while (token);
+      } catch (e) { continue; }
+      const vids = items.filter(x => (x.mimeType || '').startsWith('video/') || VIDEO_EXT.test(x.name));
+      vids.forEach((x, i) => out.push({ id: x.id, name: x.name, folder: f.id, folderName: f.name, idx: i, created: Date.parse(x.createdTime) || 0, siblings: vids.length }));
+      if (f.depth < 3) items.filter(x => x.mimeType === 'application/vnd.google-apps.folder').forEach(x => queue.push({ id: x.id, depth: f.depth + 1, name: x.name }));
+    }
+    DRV.files = out; DRV.at = Date.now(); DRV.busy = null; return out;
+  })();
+  return DRV.busy;
+}
+
+/* --- the suggestions screen --- */
+function sgCard(o) {
+  // o: { file, thumb, dur, badge, title, sub, prog }
+  const yt = o.file.kind === 'yt';
+  const c = el('div', { class: 'sg-c', title: o.title, onclick: () => loadFile(o.file, true) });
+  const th = el('div', { class: 'sg-th' + (yt ? '' : ' drive') });
+  if (o.thumb) {
+    const img = new Image(); img.loading = 'lazy';
+    img.onload = () => { th.style.backgroundImage = `url("${img.src}")`; th.classList.add('img'); };
+    img.src = o.thumb;
+  }
+  if (!yt) th.append(el('span', { class: 'sg-dico', text: '🎬' }));
+  if (o.dur) th.append(el('span', { class: 'sg-dur', text: o.dur }));
+  th.append(el('span', { class: 'sg-kind' + (yt ? ' yt' : ' dr'), text: yt ? '▶' : '△' }));
+  if (o.badge) th.append(el('span', { class: 'sg-badge', text: o.badge }));
+  th.append(el('div', { class: 'sg-title', dir: 'auto' }, el('b', { text: o.title }), o.sub ? el('small', { text: o.sub }) : null));
+  if (o.prog) th.append(el('div', { class: 'sg-prog' }, el('i', { style: `width:${Math.round(o.prog * 100)}%` })));
+  th.append(qBtn(o.file));
+  c.append(th);
+  return c;
+}
+function sgSection(title, cards, id) {
+  if (!cards.length) return null;
+  return el('div', { class: 'sg-sec', id: id || null }, el('h3', { text: title }), el('div', { class: 'sg-grid' }, cards));
+}
+function renderQueueSection() {
+  const old = $('#sgQueue');
+  const cards = S.queue.map((f, i) => {
+    const c = sgCard({ file: f, thumb: f.kind === 'yt' ? `https://i.ytimg.com/vi/${f.id}/mqdefault.jpg` : `https://drive.google.com/thumbnail?id=${f.id}&sz=w480`, title: displayName(f), badge: '#' + (i + 1) });
+    const q = c.querySelector('.qadd'); q.textContent = '✕'; q.title = 'Remove from queue';
+    q.onclick = e => { e.stopPropagation(); S.queue.splice(i, 1); syncQueue(); };
+    return c;
+  });
+  const sec = sgSection('Up next in your queue', cards, 'sgQueue');
+  if (old) { if (sec) old.replaceWith(sec); else old.remove(); }
+  else if (sec) $('#sgBody').prepend(sec);
+}
+async function renderSuggest() {
+  const box = $('#suggest');
+  if (S.current || !$('#room').classList.contains('active')) return;
+  box.hidden = false;
+  const seq = (S.sgSeq = (S.sgSeq || 0) + 1);
+  const body = $('#sgBody');
+  if (!body.children.length) body.append(el('div', { class: 'sg-loading', text: 'Finding something to watch…' }));
+  const st = stats(), pos = store.get('pos', {});
+  const watched = new Set(Object.values(st.vids).map(v => v.id));
+  const parts = [];
+  // continue watching (anything you stopped part-way)
+  const cont = Object.keys(pos).filter(id => pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8).map(id => {
+    const v = st.vids['yt:' + id] || st.vids['drive:' + id] || {}, yt = v.kind ? v.kind === 'yt' : isYtId(id);
+    const file = { kind: yt ? 'yt' : 'drive', id, name: v.name || 'Video' };
+    return sgCard({ file, thumb: yt ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : `https://drive.google.com/thumbnail?id=${id}&sz=w480`,
+      title: displayName(file), sub: `${fmtTime(pos[id].t)} of ${fmtTime(pos[id].d)}`, prog: pos[id].t / pos[id].d, dur: fmtTime(pos[id].d - pos[id].t) + ' left' });
+  });
+  parts.push(sgSection('Continue watching', cont));
+  // Drive: next episodes and things you haven't watched yet
+  let drive = [];
+  try { drive = await driveCrawl(); } catch (e) {}
+  if (seq !== S.sgSeq || S.current) return;
+  const byFolder = {};
+  drive.forEach(f => (byFolder[f.folder] = byFolder[f.folder] || []).push(f));
+  const recentDrive = Object.values(st.vids).filter(v => v.kind === 'drive').sort((a, b) => (b.last || 0) - (a.last || 0));
+  const nextEp = [], usedFolders = new Set(), shown = new Set(Object.keys(pos));
+  recentDrive.forEach(v => {
+    const f = drive.find(x => x.id === v.id); if (!f || usedFolders.has(f.folder)) return;
+    usedFolders.add(f.folder);
+    const nx = (byFolder[f.folder] || []).slice(f.idx + 1).find(x => !watched.has(x.id));
+    if (nx && !shown.has(nx.id) && nextEp.length < 8) { shown.add(nx.id); nextEp.push(nx); }
+  });
+  const driveCard = (f, sub) => sgCard({ file: { kind: 'drive', id: f.id, name: f.name }, thumb: `https://drive.google.com/thumbnail?id=${f.id}&sz=w480`, title: prettyName(f.name), sub });
+  parts.push(sgSection('Next episode', nextEp.map(f => driveCard(f, f.folderName ? `${f.folderName} · ${f.idx + 1} of ${f.siblings}` : ''))));
+  const fresh = drive.filter(f => !watched.has(f.id) && !shown.has(f.id));
+  // one starting point per folder you haven't touched, newest uploads first
+  const starts = [], seenF = new Set();
+  fresh.slice().sort((a, b) => b.created - a.created).forEach(f => { if (usedFolders.has(f.folder) || seenF.has(f.folder)) return; seenF.add(f.folder); const first = byFolder[f.folder].find(x => !watched.has(x.id)) || f; starts.push(first); });
+  parts.push(sgSection('Not watched yet in your Drive', starts.slice(0, 12).map(f => driveCard(f, f.folderName || 'Drive'))));
+  // YouTube picks (uses the same picks as the YouTube tab)
+  let ytCards = [];
+  if (cfg.apiKey) {
+    try {
+      const hist = store.get('ytHist', []);
+      const wv = hist.length ? await ytVideos(hist.slice(0, 50).map(x => x.id)) : [];
+      const byId = Object.fromEntries(wv.map(v => [v.id, v])), score = {}, names = {};
+      hist.slice(0, 50).forEach((x, i) => { const v = byId[x.id]; if (!v) return; const c = v.snippet.channelId; names[c] = v.snippet.channelTitle; score[c] = (score[c] || 0) + x.n * (1 + (50 - i) / 25); });
+      const chans = Object.keys(score).sort((a, b) => score[b] - score[a]).slice(0, 6).map(id => ({ id, name: names[id] }));
+      const seen = new Set(hist.slice(0, 15).map(x => x.id));
+      const fromCh = (await ytVideos(await ytChannelUploads(chans.map(c => c.id), 5))).filter(v => !seen.has(v.id)).sort((a, b) => new Date(b.snippet.publishedAt) - new Date(a.snippet.publishedAt));
+      const skip = new Set([...seen, ...fromCh.map(v => v.id)]);
+      const away = await ytElsewhere(chans.slice(0, 3), skip).catch(() => []);
+      let trend = [];
+      try { trend = (await ytApi('videos', { part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode: ytRegion(), maxResults: '16' })).items || []; } catch (e) {}
+      const mix = [];
+      const lists = [fromCh.slice(0, 16), ytShuffle(away), trend.filter(v => !skip.has(v.id))];
+      for (let i = 0; mix.length < 24 && i < 30; i++) lists.forEach(l => { if (l[i] && !mix.some(m => m.id === l[i].id)) mix.push(l[i]); });
+      ytCards = mix.slice(0, 24).map(v => sgCard({ file: { kind: 'yt', id: v.id, name: decodeHtml(v.snippet.title || '') },
+        thumb: ((v.snippet.thumbnails || {}).high || (v.snippet.thumbnails || {}).medium || {}).url, dur: ytDur(v.contentDetails && v.contentDetails.duration),
+        title: decodeHtml(v.snippet.title || ''), sub: decodeHtml(v.snippet.channelTitle || '') }));
+    } catch (e) {}
+  }
+  if (seq !== S.sgSeq || S.current) return;
+  parts.push(sgSection('Picked for you on YouTube', ytCards));
+  body.innerHTML = '';
+  parts.filter(Boolean).forEach(p => body.append(p));
+  renderQueueSection();
+  if (!body.children.length) body.append(el('div', { class: 'sg-loading', text: 'Pick something from the Drive or YouTube tab. It opens for both of you.' }));
+  S.sgAt = Date.now();
+}
+// show it whenever nothing is playing; refresh now and then
+setInterval(() => {
+  const want = !S.current && $('#room').classList.contains('active');
+  if (!want) { $('#suggest').hidden = true; return; }
+  if ($('#suggest').hidden || Date.now() - (S.sgAt || 0) > 10 * 60e3) renderSuggest();
+}, 1500);
+$('#sgRefresh').onclick = () => { DRV.at = 0; S.sgAt = 0; $('#sgBody').innerHTML = ''; renderSuggest(); };
+// "+ add to queue" on Drive files, YouTube results and the YouTube feed
+new MutationObserver(() => {
+  $$('#libList .item[data-id]:not(.qd), #ytList .item[data-id]:not(.qd)').forEach(it => {
+    it.classList.add('qd');
+    const yt = it.closest('#ytList'), name = (it.querySelector('.name') || {}).textContent || 'Video';
+    it.append(qBtn({ kind: yt ? 'yt' : 'drive', id: it.dataset.id, name }));
+  });
+  $$('#ytList .ytc:not(.qd)').forEach(it => {
+    it.classList.add('qd');
+    const th = it.querySelector('.ytc-th'); if (th) th.append(qBtn({ kind: 'yt', id: it.dataset.id, name: (it.querySelector('.ytc-t') || {}).textContent || 'YouTube video' }));
+  });
+}).observe($('#pane-lib') && $('#libList').parentElement.parentElement || document.body, { childList: true, subtree: true });
+renderQueueBits();
+
+/* ---------- music mode (sound only) and playing in the background on phones ---------- */
+S.music = false;
+function lowestQ() {
+  const sel = $('#qSel'); if (!sel || sel.hidden || !sel.options.length) return null;
+  let best = null, bh = 1e9;
+  [...sel.options].forEach(o => { const h = parseInt(o.textContent, 10); if (h > 0 && h < bh) { bh = h; best = o.value; } });
+  return best;
+}
+function paintMusic() {
+  const f = S.current; if (!S.music || !f) return;
+  const art = f.kind === 'yt' ? `https://i.ytimg.com/vi/${f.id}/hqdefault.jpg` : `https://drive.google.com/thumbnail?id=${f.id}&sz=w640`;
+  $('#mcArt').style.backgroundImage = `url("${art}")`; $('#mcBg').style.backgroundImage = `url("${art}")`;
+  $('#mcTitle').textContent = displayName(f); $('#mcSub').textContent = f.kind === 'yt' ? 'YouTube' : 'Google Drive';
+}
+function setMusic(on) {
+  S.music = on; store.set('musicMode', on);
+  $('#stage').classList.toggle('music', on); $('#musicBtn').classList.toggle('on', on);
+  $('#musicBtn').title = on ? 'Music mode on: just the sound (just for you). Tap to show the video again' : 'Music mode: just the sound, keeps playing in the background (just for you)';
+  if (on) { paintMusic(); S.musicQFor = null; }
+  else if (S.qBeforeMusic && !$('#qSel').hidden && [...$('#qSel').options].some(o => o.value === S.qBeforeMusic)) { $('#qSel').value = S.qBeforeMusic; $('#qSel').dispatchEvent(new Event('change')); }
+  if (!on) S.qBeforeMusic = null;
+}
+$('#musicBtn').onclick = () => { setMusic(!S.music); toast(S.music ? '🎵 Music mode: only the sound plays for you, even with the app in the background' : 'Video is back', 4000); };
+setInterval(() => {
+  if (!S.music || !S.current) return;
+  // in music mode, drop YouTube to its smallest picture so it uses less data
+  if (S.musicQFor !== S.current.id) {
+    const lo = lowestQ();
+    if (lo) { S.musicQFor = S.current.id; if ($('#qSel').value !== lo) { S.qBeforeMusic = S.qBeforeMusic || $('#qSel').value; $('#qSel').value = lo; $('#qSel').dispatchEvent(new Event('change')); } }
+  }
+}, 2000);
+(() => { const o = loadFile; loadFile = (f, b) => { const r = o(f, b); setTimeout(paintMusic, 0); return r; }; })();
+if (store.get('musicMode', false)) setMusic(true);
+// phones: keep the app alive (and in sync) while it's in the background
+S.bg = store.get('bgPlay', true);
+$('#bgRow').hidden = !(window.DWNative && DWNative.bgPlay);
+$('#fBg').checked = S.bg;
+$('#fBg').onchange = () => { S.bg = $('#fBg').checked; store.set('bgPlay', S.bg); };
+setInterval(() => {
+  if (!(window.DWNative && DWNative.bgPlay)) return;
+  const want = (S.music || S.bg) && !!S.current && $('#room').classList.contains('active');
+  const title = want ? (S.music ? '🎵 ' : '') + displayName(S.current) : '';
+  const key = want + '|' + title;
+  if (key === S.bgKey) return;
+  S.bgKey = key;
+  try { DWNative.bgPlay(want, title); } catch (e) {}
+}, 2000);
+// if the phone pauses playback when the app goes to the background, carry on
+(() => { const o = handle; handle = async d => { if (d && (d.type === 'pause' || d.type === 'stop' || d.type === 'buffering')) S.remPauseAt = Date.now(); return o(d); }; })();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || !(S.music || S.bg) || !S.current) return;
+  let was = false; try { was = !P.paused(); } catch (e) {}
+  if (!was) return;
+  const since = Date.now();
+  const chk = setInterval(() => {
+    if (Date.now() - since > 6000 || !S.current) return clearInterval(chk);
+    let paused = false; try { paused = P.paused(); } catch (e) {}
+    if (paused && Date.now() - (S.remPauseAt || 0) > 6000 && Date.now() - (S.lastLocal || 0) > 1500) { clearInterval(chk); try { P.play(); } catch (e) {} }
+  }, 500);
+});
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
