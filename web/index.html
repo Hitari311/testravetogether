@@ -71,7 +71,6 @@ header .logo{font-size:18px;margin:0}
 .main{flex:1;display:grid;grid-template-columns:1fr 350px;min-height:0}
 #stage{position:relative;background:#000;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
 #stage:fullscreen{width:100vw;height:100vh}
-.main:fullscreen #ccBtn{right:140px}
 video{width:100%;height:100%;background:#000;display:block}
 video::cue{background:rgba(0,0,0,.65);font-size:1.05em}
 .side{display:flex;flex-direction:column;border-left:1px solid var(--line);background:rgba(23,21,33,.82);min-height:0}
@@ -203,6 +202,8 @@ body.watching #chatFx{opacity:.45}
   font-weight:var(--sub-weight,700);font-style:var(--sub-italic,normal);line-height:var(--sub-lh,1.25);letter-spacing:var(--sub-ls,0);
   color:var(--sub-color,#fff);text-shadow:var(--sub-shadow,none)}
 #subBox:empty{display:none}
+#subBox{transition:margin-bottom .25s}
+#stage.has-media:not(.idle) #subBox{margin-bottom:58px}
 #subBox.drag{cursor:grabbing;outline:1px dashed rgba(255,255,255,.5);outline-offset:6px}
 #subBox .cue{white-space:pre-line;background:var(--sub-bg,transparent);padding:.06em .32em;border-radius:var(--sub-radius,6px);box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .modal.dock{background:transparent;justify-content:flex-end;align-items:stretch;padding:0;pointer-events:none}
@@ -239,9 +240,32 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 #errNote{top:auto;bottom:80px;max-width:90%;border-radius:12px;text-align:center;color:#ffd1d1}
 #tapToPlay{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #tapToPlay.show{display:flex}
-#fsBtn{position:absolute;top:8px;right:8px;background:rgba(20,18,28,.7);opacity:.75}
-#rateSel{position:absolute;top:8px;right:58px;width:auto;padding:7px 8px;background:rgba(20,18,28,.75);border:0;border-radius:10px;color:var(--text);font-weight:600;opacity:.8;cursor:pointer}
-#rateSel:hover,#fsBtn:hover{opacity:1}
+/* custom control bar */
+#ctl{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:28px 12px 8px;background:linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,.45) 60%,transparent);transition:opacity .25s;display:none}
+#stage.has-media #ctl{display:block}
+#stage.idle #ctl{opacity:0;pointer-events:none}
+#stage.idle{cursor:none}
+#seek{position:relative;height:16px;cursor:pointer;margin:0 4px 4px;touch-action:none}
+#seek .rail{position:absolute;left:0;right:0;top:6px;height:4px;border-radius:4px;background:rgba(255,255,255,.22);transition:height .15s,top .15s}
+#seek:hover .rail{top:5px;height:6px}
+#seek .buf{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:rgba(255,255,255,.35)}
+#seek .fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:linear-gradient(90deg,#ff5d8f,#8b6cff)}
+#seek .knob{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,93,143,.35);transform:scale(0);transition:transform .15s}
+#seek:hover .knob,#seek.drag .knob{transform:scale(1)}
+#seekTip{position:absolute;bottom:20px;transform:translateX(-50%);background:rgba(20,18,28,.92);padding:3px 8px;border-radius:6px;font-size:12px;display:none;pointer-events:none;white-space:nowrap}
+#seek:hover #seekTip,#seek.drag #seekTip{display:block}
+.ctlrow{display:flex;align-items:center;gap:4px}
+.ctlrow button,.ctlrow select{background:transparent;border:0;color:#fff;font-size:18px;padding:6px 8px;border-radius:8px;line-height:1;opacity:.92}
+.ctlrow button:hover,.ctlrow select:hover{background:rgba(255,255,255,.12);opacity:1}
+.ctlrow .txt{font-size:13px;color:#e8e6f0;font-variant-numeric:tabular-nums;margin:0 6px;white-space:nowrap}
+.ctlrow .sp{flex:1}
+#volBox{display:flex;align-items:center}
+#volSl{width:0;opacity:0;transition:width .2s,opacity .2s;padding:0;accent-color:#ff5d8f;background:transparent;border:0}
+#volBox:hover #volSl,#volSl:focus{width:80px;opacity:1}
+#rateSel{font-size:13px;font-weight:700;padding:7px 6px;cursor:pointer;appearance:none;-webkit-appearance:none;text-align:center}
+#rateSel option{background:#1e1b2a;color:#fff}
+#ccBtn{font-size:12.5px!important;font-weight:800;letter-spacing:.5px;border:1.5px solid rgba(255,255,255,.7)!important;padding:4px 6px!important;margin:0 4px}
+@media (max-width:520px){#volBox,#back10,#fwd10{display:none}.ctlrow .txt{font-size:12px}}
 #fsBar{position:absolute;top:8px;left:8px;right:190px;display:none;gap:6px;align-items:center;opacity:0;transition:opacity .25s}
 /* fullscreen: full video with a floating see-through chat at the bottom right (Hyperbeam-style) */
 .main:fullscreen{display:block;position:relative;width:100vw;height:100vh;background:#000}
@@ -289,8 +313,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 #typingNote.show{display:block}
 #ytWrap{position:absolute;inset:0;background:#000}
 #ytWrap iframe,#yt{width:100%;height:100%;border:0;display:block}
-#ccBtn{position:absolute;top:8px;right:140px;background:rgba(20,18,28,.75);font-size:13px;font-weight:800;padding:8px 10px;opacity:.8}
-#ccBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2));opacity:1}
+#ccBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px}
 .modal .card{max-width:520px;padding:16px}
 .modal .crumbs{padding:10px 4px}
@@ -418,7 +441,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   </header>
   <div class="main">
     <div id="stage">
-      <video id="video" controls playsinline preload="auto" controlsList="nofullscreen nodownload"></video>
+      <video id="video" playsinline preload="auto" disablePictureInPicture="false"></video>
       <div id="ytWrap" hidden><div id="yt"></div></div>
       <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
@@ -434,12 +457,24 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <button id="fsMic" title="Microphone">🔇</button>
         <input id="fsChat" placeholder="Message…" maxlength="300">
       </div>
-      <button class="icon" id="ccBtn" title="Choose subtitles from Drive" hidden>CC</button>
-      <select id="rateSel" title="Playback speed">
-        <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
-        <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
-      </select>
-      <button class="icon" id="fsBtn" title="Fullscreen">⛶</button>
+      <div id="ctl">
+        <div id="seek"><div class="rail"><div class="buf"></div><div class="fill"></div></div><div class="knob"></div><div id="seekTip">0:00</div></div>
+        <div class="ctlrow">
+          <button id="playBtn" title="Play (Space)">▶</button>
+          <button id="back10" title="Back 10 seconds">⟲</button>
+          <button id="fwd10" title="Forward 10 seconds">⟳</button>
+          <div id="volBox"><button id="muteBtn" title="Mute (M)">🔊</button><input type="range" id="volSl" min="0" max="100" value="100"></div>
+          <span class="txt" id="timeTxt">0:00 / 0:00</span>
+          <span class="sp"></span>
+          <button id="ccBtn" title="Subtitles" hidden>CC</button>
+          <select id="rateSel" title="Playback speed">
+            <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+          </select>
+          <button id="pipBtn" title="Picture in picture">⧉</button>
+          <button id="fsBtn" title="Fullscreen (F)">⛶</button>
+        </div>
+      </div>
       <div id="tapToPlay"><button class="primary">▶ Tap to start playing</button></div>
     </div>
     <div id="fsIcons">
@@ -1467,7 +1502,7 @@ async function ytLoad(id) {
   await ytApi();
   if (!P.yt) {
     await new Promise(res => {
-      const vars = { playsinline: 1, rel: 0, fs: 0, modestbranding: 1 };
+      const vars = { playsinline: 1, rel: 0, fs: 0, modestbranding: 1, controls: 0, disablekb: 1, iv_load_policy: 3 };
       if (/^https?:/.test(location.origin)) vars.origin = location.origin;
       P.yt = new YT.Player('yt', {
         videoId: id, width: '100%', height: '100%', playerVars: vars,
@@ -1487,6 +1522,7 @@ async function ytLoad(id) {
     quietly(() => P.yt.cueVideoById(id));
   }
   if (S.rate !== 1) setTimeout(() => P.yt.setPlaybackRate(S.rate), 300);
+  { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v, s.muted); }
   S.ytLastT = 0; S.ytLastAt = Date.now(); S.ytLastPlaying = false; S.ytWasPlaying = false;
 }
 function ytState(e) {
@@ -1820,6 +1856,90 @@ async function downloadOnlineSub(sb, url, ep) {
 $('#soGo').onclick = subdlSearch;
 ['#soTitle', '#soSeason', '#soEp'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') subdlSearch(); }));
 
+/* ---------- custom control bar ---------- */
+// user actions (these get synced to your partner like any other play/pause/seek)
+function userPlayPause() {
+  if (!S.current) return;
+  if (P.isYT()) { if (!P.ok()) return; S.ytExpect = null; P.paused() ? P.yt.playVideo() : P.yt.pauseVideo(); }
+  else { video.paused ? video.play().catch(() => $('#tapToPlay').classList.add('show')) : video.pause(); }
+}
+function duration() { if (P.isYT()) return P.ok() ? P.yt.getDuration() || 0 : 0; return isFinite(video.duration) ? video.duration : 0; }
+function userSeek(t) {
+  if (!S.current) return;
+  const d = duration(); t = Math.max(0, d ? Math.min(d - 0.5, t) : t);
+  if (P.isYT()) { if (P.ok()) P.yt.seekTo(t, true); } else video.currentTime = t;
+  updateCtl();
+}
+function setVolume(v, muted) {
+  v = Math.max(0, Math.min(100, v)); store.set('vol', { v, muted });
+  video.volume = v / 100; video.muted = !!muted;
+  if (P.yt && P.ytReady) { P.yt.setVolume(v); muted ? P.yt.mute() : P.yt.unMute(); }
+  $('#volSl').value = muted ? 0 : v;
+  $('#muteBtn').textContent = muted || v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+}
+(() => { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v, s.muted); })();
+$('#playBtn').onclick = userPlayPause;
+$('#back10').onclick = () => userSeek(P.time() - 10);
+$('#fwd10').onclick = () => userSeek(P.time() + 10);
+$('#muteBtn').onclick = () => { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v || 60, !s.muted); };
+$('#volSl').oninput = () => setVolume(+$('#volSl').value, false);
+video.addEventListener('click', userPlayPause);
+video.addEventListener('dblclick', () => $('#fsBtn').click());
+// seek bar
+(() => {
+  const bar = $('#seek'); let dragging = false;
+  const at = e => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  bar.addEventListener('pointermove', e => { const f = at(e), d = duration(); $('#seekTip').style.left = (f * 100) + '%'; $('#seekTip').textContent = fmtTime(f * d); if (dragging) paintSeek(f); });
+  bar.addEventListener('pointerdown', e => { dragging = true; bar.classList.add('drag'); bar.setPointerCapture(e.pointerId); paintSeek(at(e)); });
+  const end = e => { if (!dragging) return; dragging = false; bar.classList.remove('drag'); userSeek(at(e) * duration()); };
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', () => { dragging = false; bar.classList.remove('drag'); });
+  S.seekDragging = () => dragging;
+})();
+function paintSeek(f) { $('#seek .fill').style.width = (f * 100) + '%'; $('#seek .knob').style.left = (f * 100) + '%'; }
+function updateCtl() {
+  const has = !!S.current; $('#stage').classList.toggle('has-media', has);
+  if (!has) return;
+  const d = duration(), t = P.time(), paused = P.paused();
+  $('#playBtn').textContent = paused ? '▶' : '⏸';
+  $('#timeTxt').textContent = `${fmtTime(t)} / ${fmtTime(d)}`;
+  if (!S.seekDragging || !S.seekDragging()) paintSeek(d ? t / d : 0);
+  let buf = 0;
+  if (P.isYT()) buf = P.ok() ? P.yt.getVideoLoadedFraction() || 0 : 0;
+  else if (d) { for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= t + 1) buf = Math.max(buf, video.buffered.end(i) / d); }
+  $('#seek .buf').style.width = (buf * 100) + '%';
+  if (paused) $('#stage').classList.remove('idle');
+}
+setInterval(updateCtl, 250);
+['play', 'pause', 'timeupdate', 'durationchange', 'progress'].forEach(ev => video.addEventListener(ev, updateCtl));
+// hide the bar while playing, show it on movement
+function wake() {
+  const st = $('#stage'); st.classList.remove('idle'); clearTimeout(S.idleT);
+  S.idleT = setTimeout(() => { if (S.current && !P.paused() && !$('#ctl').matches(':hover')) st.classList.add('idle'); }, 2800);
+}
+['mousemove', 'touchstart', 'pointerdown'].forEach(ev => $('#stage').addEventListener(ev, wake, { passive: true }));
+// picture in picture (Drive videos, where the device supports it)
+$('#pipBtn').hidden = !document.pictureInPictureEnabled;
+$('#pipBtn').onclick = async () => {
+  try {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture();
+    else if (P.isYT()) toast('Picture-in-picture works for Drive videos');
+    else await video.requestPictureInPicture();
+  } catch (e) { toast('Picture-in-picture isn\'t available here'); }
+};
+// keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (!S.current || !$('#room').classList.contains('active')) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ' || e.key === 'k') { e.preventDefault(); userPlayPause(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); userSeek(P.time() - 5); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); userSeek(P.time() + 5); }
+  else if (e.key === 'f') $('#fsBtn').click();
+  else if (e.key === 'm') $('#muteBtn').click();
+  else return;
+  wake();
+});
+
 /* fullscreen */
 // Is the chat visible on screen right now? (pop-up messages on the video only show when it isn't)
 function chatOnScreen() {
@@ -1864,6 +1984,7 @@ document.addEventListener('fullscreenchange', () => {
     if (S.tabBeforeFs) { const b = $(`.tabs button[data-tab="${S.tabBeforeFs}"]`); if (b) b.click(); }
   }
   sizeSubs();
+  $('#fsBtn').textContent = fs ? '🗗' : '⛶'; $('#fsBtn').title = fs ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
 });
 ['mousemove', 'touchstart'].forEach(ev => $('#stage').addEventListener(ev, () => {
   const st = $('#stage'); st.classList.add('ui'); clearTimeout(S.uiT);
