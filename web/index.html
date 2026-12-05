@@ -4382,7 +4382,8 @@ function frRender() {
       el('div', { class: 'av-wrap' }, av, el('span', { class: 'pdot ' + p.c })),
       el('div', { class: 'fr-mid', onclick: () => openProfile(uid) }, el('b', { text: f.card.name || 'Friend' }), el('small', { class: p.c, text: p.t })),
       el('button', { class: 'ghost sm', title: 'Message', onclick: () => { FR.thread = uid; frRender(); } }, '💬', unread[uid] ? el('span', { class: 'dot-n', text: unread[uid] }) : null),
-      inRoom ? el('button', { class: 'ghost sm', title: 'Invite to this room (no password needed)', text: '🎬', disabled: !FR.pres[uid], onclick: () => inviteFriend(uid) }) : null));
+      inRoom ? el('button', { class: 'ghost sm', title: 'Invite to this room (no password needed)', text: '🎬', disabled: !FR.pres[uid], onclick: () => inviteFriend(uid) }) : null,
+      FR.pres[uid] && FR.pres[uid].st === 'room' && !(S.peerUid === uid && S.conn && S.conn.open) ? el('button', { class: 'ghost sm', title: 'Ask to join their room', text: '🙋', onclick: () => askToJoinFriend(uid) }) : null));
   });
   const pend = Object.keys(out).filter(id => !friends[id]);
   if (pend.length) {
@@ -6053,6 +6054,25 @@ window.addEventListener('focus', () => setTimeout(markSeenSoon, 300));
 window.__dwPip = on => { document.body.classList.toggle('pipmode', !!on); };
 // once the host's library details arrive, refresh the suggestions (they were empty before)
 (() => { const o = handle; handle = async d => { const r = await o(d); if (d && d.type === 'welcome' && S.welcomed) { DRV.at = 0; DRV.files = []; S.sgAt = 0; YTF.at = 0; } return r; }; })();
+
+/* ask a friend who's watching to let you in (they get a one-tap invite) */
+function askToJoinFriend(uid) {
+  const fr = store.get('friends', {})[uid]; if (!fr) return;
+  if (!frSend(uid, { t: 'askjoin' })) return toast(`${fr.card.name || 'They'} seem to be offline`);
+  toast(`Asked ${fr.card.name || 'your friend'} to let you in 🙋`);
+}
+(() => { const o = frMsg; frMsg = (c, d) => {
+  if (d && d.t === 'askjoin') {
+    const uid = c.__uid, fr = store.get('friends', {})[uid]; if (!fr) return;
+    const last = (FR.askAt || (FR.askAt = {}))[uid] || 0; if (Date.now() - last < 20000) return; FR.askAt[uid] = Date.now();
+    if (!$('#room').classList.contains('active')) { frSend(uid, { t: 'askno', why: 'noroom' }); return; }
+    notify(fr.card, `🙋 ${fr.card.name || 'Your friend'} wants to join. Tap to let them in`, () => inviteFriend(uid));
+    sysMsg(`🙋 ${fr.card.name || 'Your friend'} asked to join. Open Friends 👥 and tap 🎬, or tap the notice`);
+    return;
+  }
+  if (d && d.t === 'askno') { const fr = store.get('friends', {})[c.__uid]; toast(`${(fr && fr.card.name) || 'They'} isn't in a room right now`); return; }
+  return o(c, d);
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
