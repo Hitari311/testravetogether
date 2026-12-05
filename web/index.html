@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e0d14">
 <title>DriveWatch</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss: blob: data:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* wss: blob: data:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <script>if (window.top !== window.self) { try { window.top.location = window.self.location; } catch (e) { document.documentElement.style.display = 'none'; } }</script>
 <script src="peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
@@ -313,6 +313,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 #typingNote.show{display:block}
 #ytWrap{position:absolute;inset:0;background:#000}
 #ytWrap iframe,#yt{width:100%;height:100%;border:0;display:block}
+#ytAudio{display:none}
+#qSel{padding:4px 6px;font-size:12.5px;border-radius:8px;border:1px solid var(--line);background:#0a0910;color:var(--text)}
 #ccBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px}
 .modal .card{max-width:520px;padding:16px}
@@ -362,7 +364,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <section id="setup" class="screen center">
   <div class="card">
     <p class="logo">Drive<span>Watch</span></p>
-    <p class="sub">Watch your Google Drive movies together, in sync.</p>
+    <p class="sub">Watch your Google Drive movies — and YouTube, ad-free — together, in sync.</p>
     <label>Your name</label>
     <input id="fName" placeholder="e.g. Ahmed" maxlength="24">
     <label>Profile picture (optional)</label>
@@ -395,6 +397,16 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <div class="row" style="margin-top:14px;font-size:13px;color:var(--muted)"><span style="flex:1" id="trustTxt"></span><button class="ghost" id="trustClear" type="button" style="padding:6px 10px;font-size:12.5px">Forget approved devices</button></div>
     <label>SubDL API key <span style="opacity:.7">(optional, host only: for searching subtitles online)</span></label>
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
+    <label>YouTube default quality <span style="opacity:.7">(you can change it while watching)</span></label>
+    <select id="fYtq">
+      <option value="auto">Automatic (up to 1080p)</option>
+      <option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option>
+      <option value="480">480p</option><option value="360">360p</option><option value="240">240p</option>
+      <option value="best">Best available</option>
+    </select>
+    <label>YouTube stream helper <span style="opacity:.7">(optional, browser version only)</span></label>
+    <input id="fYtProxy" placeholder="https://your-proxy.example/?url=" autocomplete="off">
+    <p class="hint">In the apps YouTube plays ad-free from the raw stream. In a normal browser that needs a helper address; the weekly published site normally works without one.</p>
     <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
     <div class="row" style="margin-top:18px">
       <button class="primary full" id="saveSetup">Save</button>
@@ -442,6 +454,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
   <div class="main">
     <div id="stage">
       <video id="video" playsinline preload="auto" disablePictureInPicture="false"></video>
+      <audio id="ytAudio" preload="auto"></audio>
       <div id="ytWrap" hidden><div id="yt"></div></div>
       <div id="subLayer"><div id="subBox" title="Drag to move subtitles"></div></div>
       <div class="overlay-msg" id="emptyPlayer"><div class="big">🍿</div><div>Pick something from the library.<br>It opens for both of you.</div></div>
@@ -466,6 +479,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <div id="volBox"><button id="muteBtn" title="Mute (M)">🔊</button><input type="range" id="volSl" min="0" max="100" value="100"></div>
           <span class="txt" id="timeTxt">0:00 / 0:00</span>
           <span class="sp"></span>
+          <select id="qSel" title="Quality" hidden></select>
           <button id="ccBtn" title="Subtitles" hidden>CC</button>
           <select id="rateSel" title="Playback speed">
             <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
@@ -497,7 +511,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           <button class="primary" id="ytGo">Search</button>
         </div>
         <div class="hint" id="browserHint" style="padding:6px 12px;margin:0;border-bottom:1px solid var(--line)">
-          Ads annoying? <a href="#" id="openBrowser" style="color:var(--accent)">Open DriveWatch in Brave</a> (or your normal browser), where your browser's own sign-in and ad settings apply.
+          Plays straight from YouTube, with no ads or interruptions. If a video can't be fetched, the app falls back to YouTube's own player. <a href="#" id="openBrowser" style="color:var(--accent)">Open in your browser</a>
         </div>
         <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
       </div>
@@ -596,6 +610,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const video = $('#video');
+const ytAudio = $('#ytAudio');
+const ytHasAudio = () => !!ytAudio.getAttribute('src');
 const PREFIX = 'dwatch-';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const VIDEO_EXT = /\.(mp4|m4v|mkv|webm|mov|ogv|avi|ts)$/i;
@@ -605,7 +621,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('dw_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('dw_' + k, JSON.stringify(v)); } catch (e) {} }
 };
-let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null }, store.get('cfg', {}));
+let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null, ytq: 'auto', ytProxy: '' }, store.get('cfg', {}));
 const CUTE = ['🐱','🐶','🐰','🐼','🦊','🐻','🐨','🐹','🐸','🐧','🐥','🦄','🐯','🐮','🐷','🐙','🦋','🐝','🐳','🦔','🐢','🦦','🐻‍❄️','🐣'];
 const PASTEL = [['#ffd6e7','#ffa8cb'],['#d6e4ff','#a9c1ff'],['#d9f7e8','#9ee8c2'],['#fff1c9','#ffd877'],['#eadcff','#c8a9ff'],['#ffe0d1','#ffbb98'],['#d1f4ff','#93e2ff']];
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -649,28 +665,39 @@ const S = {
   mic: { on: false, stream: null, out: null }, peerMic: false,
   lastTypingSent: 0, typingT: null,
   rate: 1, ytExpect: null, ytExpectAt: 0, ytWasPlaying: false, ytLastT: 0, ytLastAt: 0, ytLastPlaying: false,
+  ytMode: null, ytInfo: null, ytReady: false, ytSeq: 0, ytRecover: 0, ytAttaching: false,
   subPath: [], msgs: {}, replyTo: null,
   subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false,
   authToken: null, authExp: 0
 };
 
-/* One interface for both players: Drive (<video>) and YouTube (iframe). */
+/* One interface for every player: Drive files and YouTube (raw stream, or the
+   YouTube embed player if the raw stream can't be fetched). */
 const P = {
   yt: null, ytReady: false,
   isYT() { return !!(S.current && S.current.kind === 'yt'); },
-  ok() { return !this.isYT() || !!(this.yt && this.ytReady); },
-  time() { if (this.isYT()) return this.ok() ? (this.yt.getCurrentTime() || 0) : 0; return video.currentTime; },
+  embed() { return this.isYT() && S.ytMode === 'embed'; },
+  ok() { return !this.isYT() || (this.embed() ? !!(this.yt && this.ytReady) : !!S.ytReady); },
+  time() { if (this.embed()) return this.ok() ? (this.yt.getCurrentTime() || 0) : 0; return video.currentTime || 0; },
   paused() {
-    if (this.isYT()) { if (!this.ok()) return true; const s = this.yt.getPlayerState(); return !(s === 1 || s === 3); }
+    if (this.embed()) { if (!this.ok()) return true; const s = this.yt.getPlayerState(); return !(s === 1 || s === 3); }
     return video.paused;
   },
-  seek(t) { if (this.isYT()) { if (this.ok()) this.yt.seekTo(t, true); } else video.currentTime = t; },
+  seek(t) {
+    if (this.embed()) { if (this.ok()) this.yt.seekTo(t, true); return; }
+    video.currentTime = t;
+    if (ytHasAudio()) ytAudio.currentTime = t;
+  },
   play() {
-    if (this.isYT()) { expect('play'); if (this.ok()) this.yt.playVideo(); return Promise.resolve(); }
+    if (this.embed()) { expect('play'); if (this.ok()) this.yt.playVideo(); return Promise.resolve(); }
     return video.play();
   },
-  pause() { if (this.isYT()) { expect('pause'); if (this.ok()) this.yt.pauseVideo(); } else video.pause(); },
-  setRate(r) { video.defaultPlaybackRate = r; video.playbackRate = r; if (this.yt && this.ytReady) this.yt.setPlaybackRate(r); }
+  pause() { if (this.embed()) { expect('pause'); if (this.ok()) this.yt.pauseVideo(); } else video.pause(); },
+  setRate(r) {
+    video.defaultPlaybackRate = r; video.playbackRate = r;
+    if (ytHasAudio()) ytAudio.playbackRate = r;
+    if (this.embed() && this.yt && this.ytReady) this.yt.setPlaybackRate(r);
+  }
 };
 function expect(x) { S.ytExpect = x; S.ytExpectAt = Date.now(); }
 function expecting(x) { return S.ytExpect === x && Date.now() - S.ytExpectAt < 3000; }
@@ -742,6 +769,7 @@ let draft = {};
 function fillSetup() {
   $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; $('#fSubdl').value = cfg.subdl || '';
   $('#fOid').value = cfg.oauthId || ''; $('#fOsec').value = cfg.oauthSecret || '';
+  $('#fYtq').value = cfg.ytq || 'auto'; $('#fYtProxy').value = cfg.ytProxy || '';
   $('#gAuthBox').hidden = !window.DWDesktop; renderAuthStatus();
   const n = Object.keys(store.get('trustedDevices', {})).length;
   $('#trustTxt').textContent = `🔒 Devices allowed to join your rooms: ${n}`;
@@ -767,7 +795,7 @@ $('#avFile').onchange = () => {
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
+  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
   store.set('cfg', cfg);
   send({ type: 'profile', profile: myProfile() });
   goLobby();
@@ -1031,7 +1059,7 @@ async function handle(d) {
       if (changed || !S.path.length) openRoot();
       if (d.rate) setRate(d.rate);
       if (d.current) {
-        if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); if (!P.isYT()) await whenReady(); }
+        if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); if (!P.embed()) await whenReady(); }
         applyState(d.t, d.paused);
       }
       break;
@@ -1074,7 +1102,7 @@ async function handle(d) {
       chooseSub(d.id, d.name, false);
       break;
     case 'subtext':
-      if (!S.current || P.isYT() || typeof d.text !== 'string' || d.text.length > 3000000) break;
+      if (!S.current || P.embed() || typeof d.text !== 'string' || d.text.length > 3000000) break;
       d.name = str(d.name, 200);
       S.current.sub = null; S.subShared = true;
       applySubText(d.text, d.name); if (d.o) setSubOffset(d.o, false);
@@ -1113,19 +1141,28 @@ function announce(icon, verb) {
   clearTimeout(announce.t); announce.t = setTimeout(() => n.classList.remove('show'), 2600);
   sysMsg(`${icon} ${who} has ${verb} at ${fmtTime(P.time())}`);
 }
-function applyState(t, paused) {
-  if (!S.current || !P.ok()) return;
-  const yt = P.isYT();
-  S.ignoreUntil = Date.now() + (yt ? 1500 : 900);
+function applyState(t, paused, tries) {
+  if (!S.current) return;
+  if (!P.ok()) {
+    // still fetching/loading the stream: try again shortly, don't drop the command
+    tries = (tries || 0) + 1;
+    if (tries > 40) return;
+    clearTimeout(applyState.t);
+    const file = S.current;
+    applyState.t = setTimeout(() => { if (S.current === file) applyState(t, paused, tries); }, 400);
+    return;
+  }
+  const emb = P.embed();
+  S.ignoreUntil = Date.now() + (emb ? 1500 : 900);
   let seeked = false;
   if (typeof t === 'number' && isFinite(t) && Math.abs(P.time() - t) > 0.6) { P.seek(t); seeked = true; }
-  if (paused) { if (!P.paused() || (yt && seeked)) P.pause(); }
+  if (paused) { if (!P.paused() || (emb && seeked)) P.pause(); }
   else if (P.paused()) {
     const p = P.play();
     if (p && p.catch) p.catch(() => $('#tapToPlay').classList.add('show'));
-    if (yt) setTimeout(() => { if (P.isYT() && P.paused() && expecting('play')) $('#tapToPlay').classList.add('show'); }, 2500);
+    if (emb) setTimeout(() => { if (P.embed() && P.paused() && expecting('play')) $('#tapToPlay').classList.add('show'); }, 2500);
   }
-  if (yt) { S.ytLastT = P.time(); S.ytLastAt = Date.now(); }
+  if (emb) { S.ytLastT = P.time(); S.ytLastAt = Date.now(); }
 }
 
 /* ---------- room ---------- */
@@ -1152,8 +1189,9 @@ $('#leaveBtn').onclick = () => {
   try { if (S.peer) S.peer.destroy(); } catch (e) {}
   micOff(true); S.peerMic = false;
   S.peer = null; S.conn = null; S.peerName = ''; S.peerProfile = null; S.current = null; S.path = [];
-  quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); if (P.yt && P.ytReady) P.yt.stopVideo(); });
-  $('#ytWrap').hidden = true; video.hidden = false; $('#ccBtn').hidden = true;
+  S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
+  quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load(); if (P.yt && P.ytReady) P.yt.stopVideo(); });
+  $('#ytWrap').hidden = true; video.hidden = false; $('#ccBtn').hidden = true; $('#qSel').hidden = true;
   $('#emptyPlayer').hidden = false;
   goLobby();
 };
@@ -1232,21 +1270,29 @@ function itemEl(icon, name, info, thumbId, thumbUrl) {
 async function loadFile(file, broadcast) {
   file.kind = file.kind || 'drive';
   S.current = file;
-  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
+  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false; S.ytRecover = 0;
   S.remoteBuffering = S.resumeAfterBuffer = S.localWaiting = false;
   $('#bufferNote').classList.remove('show'); $('#errNote').classList.remove('show'); $('#tapToPlay').classList.remove('show');
   $('#emptyPlayer').hidden = true;
   $$('.item').forEach(el => el.classList.toggle('playing', el.dataset.id === file.id));
   const yt = file.kind === 'yt';
-  $('#ytWrap').hidden = !yt; video.hidden = yt; $('#ccBtn').hidden = yt;
+  $('#ytWrap').hidden = !yt; video.hidden = yt; $('#ccBtn').hidden = false;
+  if (!yt) { $('#qSel').hidden = true; }
   S.subText = null; S.subName = null; S.subOffset = 0; S.subShared = false; $('#resumeNote').classList.remove('show');
   if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`🎬 You picked “${displayName(file)}”. Press play when you're both ready`); }
   if (yt) {
-    quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); });
-    try { await ytLoad(file.id); } catch (e) { showErr('Couldn\'t load the YouTube player. Check your internet connection.'); }
+    quietly(() => {
+      video.pause(); clearTracks();
+      ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
+      video.removeAttribute('src'); video.load();
+    });
+    await ytLoad(file);
+    if (broadcast && S.current === file && S.ytMode === 'direct') maybeResume(file);
   } else {
+    S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
     quietly(() => {
       if (P.yt && P.ytReady) P.yt.stopVideo();
+      ytAudio.removeAttribute('src'); ytAudio.load();
       video.pause(); clearTracks();
       video.src = mediaUrl(file.id);
       video.load();
@@ -1360,17 +1406,17 @@ async function unzipSubs(buf) {
   return out;
 }
 
-video.addEventListener('play', () => { if (P.isYT() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
-video.addEventListener('pause', () => { if (P.isYT() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: video.currentTime }); });
-video.addEventListener('seeked', () => { if (P.isYT() || quiet()) return; markLocal(); send({ type: 'seek', t: video.currentTime, paused: video.paused }); });
-video.addEventListener('waiting', () => { if (P.isYT() || video.paused || S.localWaiting) return; S.localWaiting = true; send({ type: 'buffering', t: video.currentTime }); });
+video.addEventListener('play', () => { if (P.embed() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
+video.addEventListener('pause', () => { if (P.embed() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: video.currentTime }); });
+video.addEventListener('seeked', () => { if (P.embed() || quiet()) return; markLocal(); send({ type: 'seek', t: video.currentTime, paused: video.paused }); });
+video.addEventListener('waiting', () => { if (P.embed() || video.paused || S.localWaiting) return; S.localWaiting = true; send({ type: 'buffering', t: video.currentTime }); });
 video.addEventListener('playing', () => {
   $('#tapToPlay').classList.remove('show');
   if (S.localWaiting) { S.localWaiting = false; send({ type: 'ready', t: video.currentTime }); }
 });
 /* ---------- remember where you stopped ---------- */
 function savePos() {
-  if (!S.current || P.isYT() || !video.duration || !isFinite(video.duration)) return;
+  if (!S.current || P.embed() || !video.duration || !isFinite(video.duration)) return;
   const all = store.get('pos', {}), t = video.currentTime, d = video.duration;
   if (t > d - 90) delete all[S.current.id];
   else if (t > 30) all[S.current.id] = { t: Math.floor(t), d: Math.floor(d), at: Date.now() };
@@ -1381,7 +1427,7 @@ function savePos() {
 }
 setInterval(() => { if (!video.paused) savePos(); }, 5000);
 video.addEventListener('pause', savePos);
-video.addEventListener('ended', () => { if (!S.current || P.isYT()) return; const all = store.get('pos', {}); delete all[S.current.id]; store.set('pos', all); });
+video.addEventListener('ended', () => { if (!S.current || P.embed()) return; const all = store.get('pos', {}); delete all[S.current.id]; store.set('pos', all); });
 function savedPos(id) { return (store.get('pos', {})[id] || {}).t || 0; }
 async function maybeResume(file) {
   const t = savedPos(file.id);
@@ -1403,7 +1449,7 @@ $('#resumeOver').onclick = () => {
 
 // Drive streams can drop (long pause, network hiccup). Reconnect and continue from the same spot.
 S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
-video.addEventListener('timeupdate', () => { if (!P.isYT() && video.currentTime > 0) S.lastGood = video.currentTime; });
+video.addEventListener('timeupdate', () => { if (!P.embed() && video.currentTime > 0) S.lastGood = video.currentTime; });
 function setWatching(on) { document.body.classList.toggle('watching', !!on); }
 video.addEventListener('play', () => setWatching(true));
 video.addEventListener('pause', () => setWatching(false));
@@ -1432,8 +1478,35 @@ function driveErrorText(p) {
   return `Google Drive returned an error: ${p.message || p.status}. ${why}`;
 }
 video.addEventListener('error', async () => {
-  if (!S.current || P.isYT() || !video.error || !video.getAttribute('src')) return;
+  if (!S.current || !video.error || !video.getAttribute('src')) return;
   const file = S.current, code = video.error.code, detail = (video.error.message || '').slice(0, 120);
+  // YouTube: the link expired or the server refused, so fetch a fresh one.
+  if (P.isYT() && !P.embed()) {
+    if (S.ytAttaching) return;
+    if (S.ytRecover < 2) {
+      S.ytRecover++;
+      const t = S.lastGood, resume = S.wantPlay || !video.paused;
+      ytCache.delete(file.id);
+      const n = $('#bufferNote'); n.textContent = 'Reconnecting to YouTube…'; n.classList.add('show');
+      setTimeout(async () => {
+        if (S.current !== file) return;
+        S.ytReady = false;
+        try {
+          const info = await ytResolve(file.id);
+          if (S.current !== file) return;
+          S.ytInfo = info; ytQualityUi();
+          quietly(() => {});
+          await ytAttach(false);
+          n.classList.remove('show');
+          if (t) { quietly(() => { video.currentTime = t; if (ytHasAudio()) ytAudio.currentTime = t; }); }
+          if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show'));
+        } catch (e) { await ytFallback(file, e.message); }
+      }, 700 * S.ytRecover);
+      return;
+    }
+    return ytFallback(file, 'the stream kept failing');
+  }
+  if (P.isYT()) return;
   const n = $('#bufferNote');
   const probe = await probeDrive(file);
   if (S.current !== file) return;
@@ -1476,9 +1549,23 @@ $('#rateSel').onchange = () => {
   setRate(r); markLocal(); send({ type: 'rate', r });
   sysMsg(`You set the speed to ${r}×`);
 };
+// quality is per device: your partner keeps their own
+$('#qSel').onchange = async () => {
+  cfg.ytq = $('#qSel').value; store.set('cfg', cfg);
+  if (!S.ytInfo || !P.isYT() || P.embed()) return;
+  const file = S.current, playing = !video.paused;
+  toast('Switching quality…', 2000);
+  S.ignoreUntil = Date.now() + 8000;
+  try {
+    await ytAttach(true);
+    S.ytRecover = 0;
+    if (playing) await video.play().catch(() => {});
+    markLocal(); send({ type: 'seek', t: video.currentTime, paused: !playing });
+  } catch (e) { toast('Couldn\'t switch quality'); }
+};
 // speed changed from the video's own ⋮ menu
 video.addEventListener('ratechange', () => {
-  if (P.isYT()) return;
+  if (P.embed()) return;
   S.rate = video.playbackRate; syncRateSel();
   if (quiet()) return;
   video.defaultPlaybackRate = video.playbackRate;
@@ -1486,20 +1573,313 @@ video.addEventListener('ratechange', () => {
 });
 $('#tapToPlay button').onclick = () => { $('#tapToPlay').classList.remove('show'); quietly(() => { const p = P.play(); if (p && p.catch) p.catch(() => {}); }); };
 
-/* ---------- YouTube ---------- */
+/* ---------- YouTube ----------
+   Streams are fetched the way NewPipe / yt-dlp do it: ask YouTube's player API
+   for the raw audio and video files, then play them in our own <video> (with a
+   hidden <audio> keeping the sound in step). No ads, no YouTube player.
+   If that fails (age gate, live, network), we drop back to YouTube's embed. */
+
+// Client identities, most useful first. They are only strings YouTube expects;
+// the "visionOS" one hands out plain, unbranded stream URLs that never expire
+// mid-video and need no extra token.
+const YT_CLIENTS = [
+  { id: 101, ver: '1.02',
+    ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+    ctx: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' } },
+  { id: 28, ver: '1.65.10',
+    ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    ctx: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32 } },
+  { id: 7, ver: '5.20260707',
+    ua: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1',
+    ctx: { clientName: 'TVHTML5', clientVersion: '5.20260707', deviceMake: 'Samsung', deviceModel: 'UKS9800', osName: 'Tizen', osVersion: '2.4.0' } }
+];
+// Only used when the page isn't running inside the Windows or Android app.
+const YT_PROXIES = ['https://cors.eu.org/', 'https://api.allorigins.win/raw?url=', 'https://api.codetabs.com/v1/proxy?quest='];
+// Public mirrors that already did the hard part (Piped). Slower and lower
+// quality, but they work from a plain browser tab.
+const YT_MIRRORS = ['https://pipedapi.ducks.party', 'https://pipedapi.adminforge.de', 'https://pipedapi.kavin.rocks'];
+const ytCache = new Map();
+let ytProxyDead = false;
+
+function ytB64Text(b64) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(u);
+}
+// One request helper, using whichever pipe this app version has.
+function ytNativePost() {
+  if (window.DWDesktop && window.DWDesktop.httpPost) return (url, headers, body) => window.DWDesktop.httpPost(url, body, headers);
+  if (window.DWNative && window.DWNative.httpPost) return (url, headers, body) => new Promise((res, rej) => {
+    const id = 'y' + Math.random().toString(36).slice(2, 10);
+    (window.__dwCb = window.__dwCb || {})[id] = (b64, status) => {
+      delete window.__dwCb[id];
+      if (!b64) return rej(new Error('YouTube said ' + status));
+      res(ytB64Text(b64));
+    };
+    window.DWNative.httpPost(url, body, JSON.stringify(headers), id);
+  });
+  return null;
+}
+function ytProxyUrl(proxy, url) {
+  const enc = encodeURIComponent(url);
+  if (proxy.includes('{url}')) return proxy.replace('{url}', enc);
+  if (/[?&][^=]+=$/.test(proxy)) return proxy + enc;
+  return proxy + (proxy.endsWith('/') ? '' : '/') + url;
+}
+async function ytPost(url, headers, body) {
+  const native = ytNativePost();
+  if (native) return native(url, headers, body);
+  const proxies = cfg.ytProxy ? [cfg.ytProxy] : (ytProxyDead ? [] : YT_PROXIES);
+  let why = '';
+  for (const proxy of proxies) {
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 7000);
+    try {
+      const r = await fetch(ytProxyUrl(proxy, url), {
+        method: 'POST', body, signal: ac.signal, credentials: 'omit',
+        // only CORS-safelisted headers, so the proxy needs no preflight
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8', Accept: 'application/json' }
+      });
+      if (r.ok) {
+        const text = await r.text();
+        if (/^\s*[{[]/.test(text)) { ytProxyDead = false; return text; }
+      }
+      why = 'HTTP ' + r.status;
+    } catch (e) { why = String(e.message || e); }
+    finally { clearTimeout(timer); }
+  }
+  if (proxies.length && !cfg.ytProxy) ytProxyDead = true;
+  try {
+    const r = await fetch(url, { method: 'POST', body, headers, credentials: 'omit' });
+    if (r.ok) return await r.text();
+    why = 'HTTP ' + r.status;
+  } catch (e) { why = String(e.message || e); }
+  throw new Error(why || 'blocked');
+}
+function ytUrlOf(f) {
+  if (f.url) return f.url;
+  const c = f.signatureCipher || f.cipher; // ciphered URLs need a player script, so only take pre-signed ones
+  if (!c) return '';
+  const p = new URLSearchParams(c), url = p.get('url'), sig = p.get('sig');
+  if (!url || !sig) return '';
+  const u = new URL(url); u.searchParams.set(p.get('sp') || 'signature', sig); return u.toString();
+}
+const ytCodec = m => /avc1|avc3/.test(m) ? 4 : /vp0?9/.test(m) ? 3 : /av01/.test(m) ? 2 : 1;
+function ytReadInfo(j) {
+  const d = j.streamingData || {};
+  const info = { video: [], audio: [], muxed: [], title: '' };
+  const grab = (f, muxed) => {
+    const url = ytUrlOf(f); if (!url) return;
+    const mime = String(f.mimeType || '');
+    const item = { url, mime, h: Number(f.height) || 0, fps: Number(f.fps) || 0, br: Number(f.bitrate) || 0 };
+    if (/^audio\//.test(mime)) info.audio.push(item);
+    else if (/^video\//.test(mime)) (muxed ? info.muxed : info.video).push(item);
+  };
+  (d.formats || []).forEach(f => grab(f, true));
+  (d.adaptiveFormats || []).forEach(f => grab(f, false));
+  return info;
+}
+async function ytResolvePiped(id) {
+  let why = 'mirror';
+  for (const base of YT_MIRRORS) {
+    try {
+      const r = await fetch(`${base}/streams/${encodeURIComponent(id)}`, { credentials: 'omit', headers: { Accept: 'application/json' } });
+      if (!r.ok) { why = 'HTTP ' + r.status; continue; }
+      const j = await r.json();
+      const info = { video: [], audio: [], muxed: [], title: j.title || '' };
+      const add = (s, muxed) => {
+        const url = s && s.url; if (!url) return;
+        const mime = String(s.mimeType || ''), m = /^(\d+)p$/.exec(String(s.quality || ''));
+        const item = { url, mime, h: m ? Number(m[1]) : 0, br: Number(s.bitrate) || 0 };
+        if (/^audio\//.test(mime)) info.audio.push(item);
+        else if (/^video\//.test(mime)) (muxed ? info.muxed : info.video).push(item);
+      };
+      (j.videoStreams || []).forEach(s => add(s, !s.videoOnly));
+      (j.audioStreams || []).forEach(s => add(s, true));
+      if (!info.video.length && !info.muxed.length) { why = 'mirror has no stream'; continue; }
+      if (!info.video.length) info.video = info.muxed.splice(0);
+      return info;
+    } catch (e) { why = String(e.message || e); }
+  }
+  throw new Error(why);
+}
+async function ytViaClients(id) {
+  let why = '';
+  for (const client of YT_CLIENTS) {
+    const body = JSON.stringify({
+      videoId: id, racyCheckOk: true, contentCheckOk: true,
+      context: { client: { ...client.ctx, hl: 'en', gl: 'US' }, user: { lockedSafetyMode: false } },
+      playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' } }
+    });
+    let j;
+    try {
+      j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        'Content-Type': 'application/json',
+        'X-YouTube-Client-Name': String(client.id),
+        'X-YouTube-Client-Version': client.ver,
+        'X-Goog-Visitor-Id': store.get('ytVisitor', ''),
+        'User-Agent': client.ua,
+        'Accept': 'application/json',
+        'Accept-Language': 'en-US,en;q=0.9'
+      }, body));
+    } catch (e) { why = String(e.message || e); continue; }
+    const ps = j.playabilityStatus || {};
+    if (j.responseContext && j.responseContext.visitorData) store.set('ytVisitor', j.responseContext.visitorData);
+    if (ps.status && ps.status !== 'OK') { why = ps.reason || ps.status; continue; }
+    const info = ytReadInfo(j);
+    if (!info.video.length && !info.muxed.length) { why = 'no streams'; continue; }
+    return info;
+  }
+  throw new Error(why || 'unavailable');
+}
+async function ytResolve(id) {
+  const hit = ytCache.get(id);
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.info;
+  const keep = info => { if (ytCache.size > 40) ytCache.delete(ytCache.keys().next().value); ytCache.set(id, { at: Date.now(), info }); return info; };
+  if (ytNativePost()) return keep(await ytViaClients(id));
+  // A plain browser can't reach YouTube directly. The mirrors answer quickly;
+  // only if they're down do we spend time on the slower proxies.
+  let why = '';
+  try { return keep(await ytResolvePiped(id)); }
+  catch (e) { why = String(e.message || e); }
+  try { return keep(await ytViaClients(id)); }
+  catch (e) { throw new Error(why || String(e.message || e)); }
+}
+// Candidate video/audio pairs, best first, for the wanted quality.
+function ytPairs(info, want) {
+  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? 1080 : Number(want) || 1080;
+  const below = info.video.filter(f => f.h && f.h <= cap);
+  const pool = (below.length ? below : info.video).slice().sort((a, b) => (b.h - a.h) || (ytCodec(b.mime) - ytCodec(a.mime)) || (b.br - a.br));
+  const audio = (container) => info.audio.slice().sort((a, b) => {
+    const ca = (a.mime.includes(container) ? 2 : 0) + (/mp4a/.test(a.mime) ? 1 : /opus/.test(a.mime) ? 0.5 : 0);
+    const cb = (b.mime.includes(container) ? 2 : 0) + (/mp4a/.test(b.mime) ? 1 : /opus/.test(b.mime) ? 0.5 : 0);
+    return (cb - ca) || (b.br - a.br);
+  });
+  const out = pool.map(v => {
+    const cont = v.mime.includes('mp4') ? 'mp4' : v.mime.includes('webm') ? 'webm' : '';
+    const a = audio(cont)[0];
+    return { video: v.url, audio: a ? a.url : '' };
+  });
+  if (!out.length) {
+    info.muxed.slice().sort((a, b) => b.h - a.h).forEach(m => out.push({ video: m.url, audio: '' }));
+  }
+  // at most one per height, so a broken codec doesn't stop the next try
+  const seen = new Set();
+  return out.filter(p => { const k = p.video.slice(0, 240); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+function ytAudioKick() {
+  if (!ytHasAudio() || P.embed()) return;
+  if (video.paused) { if (!ytAudio.paused) ytAudio.pause(); return; }
+  if (Math.abs(video.currentTime - ytAudio.currentTime) > 0.3) ytAudio.currentTime = video.currentTime;
+  if (ytAudio.playbackRate !== video.playbackRate) ytAudio.playbackRate = video.playbackRate;
+  if (ytAudio.paused) ytAudio.play().catch(() => {});
+}
+['play', 'playing', 'pause', 'seeked', 'timeupdate', 'ratechange', 'ended'].forEach(ev => video.addEventListener(ev, ytAudioKick));
+video.addEventListener('waiting', () => { if (ytHasAudio()) ytAudio.pause(); });
+ytAudio.addEventListener('timeupdate', () => {
+  if (video.paused || !ytHasAudio()) return;
+  if (Math.abs(video.currentTime - ytAudio.currentTime) > 0.3) ytAudio.currentTime = video.currentTime;
+});
+function ytQualityUi() {
+  const sel = $('#qSel');
+  if (!P.isYT() || P.embed() || !S.ytInfo) { sel.hidden = true; sel.innerHTML = ''; return; }
+  const heights = [...new Set([...S.ytInfo.video, ...S.ytInfo.muxed].map(f => f.h).filter(Boolean))].sort((a, b) => b - a).slice(0, 9);
+  sel.innerHTML = '';
+  [['auto', 'Auto'], ['best', 'Max']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); });
+  heights.forEach(h => { const o = document.createElement('option'); o.value = String(h); o.textContent = h + 'p'; sel.append(o); });
+  if (![...sel.options].some(o => o.value === String(cfg.ytq))) { const o = document.createElement('option'); o.value = String(cfg.ytq); o.textContent = cfg.ytq + 'p'; sel.append(o); }
+  sel.value = String(cfg.ytq);
+  sel.hidden = false;
+}
+async function ytPlayPair(pair) {
+  await new Promise((res, rej) => {
+    const clean = () => { video.removeEventListener('loadedmetadata', ok); video.removeEventListener('error', bad); clearTimeout(t); };
+    const ok = () => { clean(); res(); };
+    const bad = () => { clean(); rej(new Error('format')); };
+    const t = setTimeout(() => { clean(); rej(new Error('timeout')); }, 15000);
+    video.addEventListener('loadedmetadata', ok);
+    video.addEventListener('error', bad);
+    ytAudio.src = pair.audio || '';
+    if (pair.audio) ytAudio.load();
+    video.src = pair.video;
+    video.load();
+  });
+}
+// Load (or switch quality of) the current video without losing your place.
+async function ytAttach(keepPlace) {
+  const pos = keepPlace ? video.currentTime : 0, playing = keepPlace && !video.paused;
+  const pairs = ytPairs(S.ytInfo, cfg.ytq);
+  if (!pairs.length) throw new Error('no playable quality');
+  const seq = S.ytSeq;
+  S.ytAttaching = true;
+  try {
+    let lastErr;
+    for (const pair of pairs.slice(0, 5)) {
+      try { await ytPlayPair(pair); lastErr = null; break; }
+      catch (e) { lastErr = e; }
+      if (seq !== S.ytSeq) return;
+    }
+    if (lastErr) throw lastErr;
+    if (pos > 0.2) { video.currentTime = pos; if (ytHasAudio()) ytAudio.currentTime = pos; }
+    applyVolume();
+    S.ytReady = true;
+    if (playing) video.play().catch(() => $('#tapToPlay').classList.add('show'));
+  } finally { S.ytAttaching = false; }
+}
+async function ytFallback(file, why) {
+  if (S.current !== file) return;
+  S.ytMode = 'embed'; S.ytReady = false; S.ytInfo = null;
+  quietly(() => {
+    video.pause(); video.removeAttribute('src'); video.load();
+    ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
+    clearTracks();
+  });
+  $('#ccBtn').hidden = true;
+  ytQualityUi();
+  $('#bufferNote').classList.remove('show');
+  toast('Direct YouTube stream unavailable' + (why ? ' (' + why + ')' : '') + ' — using YouTube\'s player', 6000);
+  try { await ytEmbedLoad(file.id); }
+  catch (e) { showErr('Couldn\'t play this YouTube video' + (why ? ': ' + why : '') + '. Try another one.'); }
+}
+// Called by loadFile. Fast when cached, and falls back to the embed player.
+async function ytLoad(file) {
+  const seq = ++S.ytSeq;
+  S.ytMode = 'direct'; S.ytReady = false; S.ytInfo = null;
+  quietly(() => { if (P.yt && P.ytReady) { try { P.yt.stopVideo(); } catch (e) {} } });
+  $('#ytWrap').hidden = true; video.hidden = false;
+  $('#bufferNote').textContent = 'Getting the video from YouTube…'; $('#bufferNote').classList.add('show');
+  let info;
+  try { info = await ytResolve(file.id); }
+  catch (e) {
+    if (seq !== S.ytSeq || S.current !== file) return;
+    await ytFallback(file, e.message);
+    return;
+  }
+  if (seq !== S.ytSeq || S.current !== file) return;
+  S.ytInfo = info;
+  $('#bufferNote').classList.remove('show');
+  ytQualityUi();
+  try { await ytAttach(false); }
+  catch (e) { if (seq === S.ytSeq && S.current === file) await ytFallback(file, e.message); return; }
+  if (seq === S.ytSeq && S.current === file && file.sub) await chooseSub(file.sub, file.subName || 'subtitles', false);
+}
+
+/* ----- embed fallback (YouTube's own player; can show ads) ----- */
 let ytApiPromise = null;
 function ytApi() {
   if (window.YT && window.YT.Player) return Promise.resolve();
   if (!ytApiPromise) ytApiPromise = new Promise((res, rej) => {
-    window.onYouTubeIframeAPIReady = res;
+    const timer = setTimeout(() => { ytApiPromise = null; rej(new Error('yt api timeout')); }, 12000);
+    window.onYouTubeIframeAPIReady = () => { clearTimeout(timer); res(); };
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => { ytApiPromise = null; rej(new Error('yt api')); };
+    s.onerror = () => { clearTimeout(timer); ytApiPromise = null; rej(new Error('yt api')); };
     document.head.append(s);
   });
   return ytApiPromise;
 }
-async function ytLoad(id) {
+async function ytEmbedLoad(id) {
   await ytApi();
+  S.ytMode = 'embed';
+  $('#ytWrap').hidden = false; video.hidden = true;
   if (!P.yt) {
     await new Promise(res => {
       const vars = { playsinline: 1, rel: 0, fs: 0, modestbranding: 1, controls: 0, disablekb: 1, iv_load_policy: 3 };
@@ -1509,9 +1889,9 @@ async function ytLoad(id) {
         events: {
           onReady: () => { P.ytReady = true; res(); },
           onStateChange: ytState,
-          onPlaybackRateChange: () => { if (!P.isYT()) return; S.rate = P.yt.getPlaybackRate(); syncRateSel(); if (quiet()) return; markLocal(); send({ type: 'rate', r: S.rate }); },
+          onPlaybackRateChange: () => { if (!P.embed()) return; S.rate = P.yt.getPlaybackRate(); syncRateSel(); if (quiet()) return; markLocal(); send({ type: 'rate', r: S.rate }); },
           onError: e => {
-            const msg = { 2: 'That YouTube link looks invalid.', 5: 'This YouTube video is protected or restricted, so it can\'t play inside the app. Try another video, or use “Open DriveWatch in Brave” in the YouTube tab.', 100: 'That YouTube video was removed or is private.',
+            const msg = { 2: 'That YouTube link looks invalid.', 5: 'This YouTube video is protected or restricted, so it can\'t play inside the app. Try another video.', 100: 'That YouTube video was removed or is private.',
                           101: 'The owner of this video doesn\'t allow it to be played outside YouTube. Try another one.', 150: 'The owner of this video doesn\'t allow it to be played outside YouTube. Try another one.' };
             showErr((msg[e.data] || 'YouTube couldn\'t play this video.') + ` (YouTube error ${e.data})`);
           }
@@ -1522,11 +1902,11 @@ async function ytLoad(id) {
     quietly(() => P.yt.cueVideoById(id));
   }
   if (S.rate !== 1) setTimeout(() => P.yt.setPlaybackRate(S.rate), 300);
-  { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v, s.muted); }
+  applyVolume();
   S.ytLastT = 0; S.ytLastAt = Date.now(); S.ytLastPlaying = false; S.ytWasPlaying = false;
 }
 function ytState(e) {
-  if (!P.isYT()) return;
+  if (!P.embed()) return;
   const st = e.data;
   if (st === 1) {
     $('#tapToPlay').classList.remove('show');
@@ -1542,9 +1922,9 @@ function ytState(e) {
   S.ytWasPlaying = st === 1;
   if (st === 1) setWatching(true); else if (st === 2 || st === 0) setWatching(false);
 }
-// YouTube has no "seeked" event, so watch for jumps in the playback time.
+// The embed player has no "seeked" event, so watch for jumps in its time.
 setInterval(() => {
-  if (!P.isYT() || !P.ok()) return;
+  if (!P.embed() || !P.ok()) return;
   const now = Date.now(), t = P.time(), st = P.yt.getPlayerState();
   if (S.ytLastAt) {
     const expected = S.ytLastT + (S.ytLastPlaying ? (now - S.ytLastAt) / 1000 * S.rate : 0);
@@ -1673,7 +2053,7 @@ async function renderSubs() {
 }
 function scopeNote(shared) { return shared ? '' : ' (just for you)'; }
 async function chooseSub(id, name, broadcast) {
-  if (!S.current || P.isYT()) return;
+  if (!S.current || P.embed()) return;
   S.current.sub = id || null;
   const share = broadcast && S.subScope === 'both';
   if (share) send({ type: 'sub', id: id || null, name: name || '' });
@@ -1830,7 +2210,7 @@ async function subdlSearch() {
   });
 }
 async function downloadOnlineSub(sb, url, ep) {
-  if (!S.current || P.isYT()) return toast('Play a Drive video first');
+  if (!S.current || P.embed()) return toast('Play a video first');
   const full = /^https?:/.test(url) ? url : 'https://dl.subdl.com' + (url.startsWith('/') ? '' : '/') + url;
   toast('Downloading subtitles…');
   try {
@@ -1860,22 +2240,31 @@ $('#soGo').onclick = subdlSearch;
 // user actions (these get synced to your partner like any other play/pause/seek)
 function userPlayPause() {
   if (!S.current) return;
-  if (P.isYT()) { if (!P.ok()) return; S.ytExpect = null; P.paused() ? P.yt.playVideo() : P.yt.pauseVideo(); }
-  else { video.paused ? video.play().catch(() => $('#tapToPlay').classList.add('show')) : video.pause(); }
+  if (P.embed()) { if (!P.ok()) return; S.ytExpect = null; P.paused() ? P.yt.playVideo() : P.yt.pauseVideo(); }
+  else video.paused ? video.play().catch(() => $('#tapToPlay').classList.add('show')) : video.pause();
 }
-function duration() { if (P.isYT()) return P.ok() ? P.yt.getDuration() || 0 : 0; return isFinite(video.duration) ? video.duration : 0; }
+function duration() { if (P.embed()) return P.ok() ? P.yt.getDuration() || 0 : 0; return isFinite(video.duration) ? video.duration : 0; }
 function userSeek(t) {
   if (!S.current) return;
   const d = duration(); t = Math.max(0, d ? Math.min(d - 0.5, t) : t);
-  if (P.isYT()) { if (P.ok()) P.yt.seekTo(t, true); } else video.currentTime = t;
+  if (P.embed()) { if (P.ok()) P.yt.seekTo(t, true); } else P.seek(t);
   updateCtl();
 }
 function setVolume(v, muted) {
   v = Math.max(0, Math.min(100, v)); store.set('vol', { v, muted });
-  video.volume = v / 100; video.muted = !!muted;
-  if (P.yt && P.ytReady) { P.yt.setVolume(v); muted ? P.yt.mute() : P.yt.unMute(); }
-  $('#volSl').value = muted ? 0 : v;
-  $('#muteBtn').textContent = muted || v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+  applyVolume();
+}
+// Sound lives on the hidden <audio> when YouTube gives us split audio/video,
+// so the video element stays silent then (otherwise you hear it twice).
+function applyVolume() {
+  const s = store.get('vol', { v: 100, muted: false });
+  const v = Math.max(0, Math.min(100, Number(s.v))) / 100, muted = !!s.muted, split = ytHasAudio();
+  video.volume = split ? 1 : v;
+  video.muted = muted || split;
+  if (split) { ytAudio.volume = v; ytAudio.muted = muted; }
+  if (P.embed() && P.yt && P.ytReady) { P.yt.setVolume(muted ? 0 : Math.round(v * 100)); muted ? P.yt.mute() : P.yt.unMute(); }
+  $('#volSl').value = muted ? 0 : Math.round(v * 100);
+  $('#muteBtn').textContent = muted || v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊';
 }
 (() => { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v, s.muted); })();
 $('#playBtn').onclick = userPlayPause;
@@ -1904,7 +2293,7 @@ function updateCtl() {
   $('#timeTxt').textContent = `${fmtTime(t)} / ${fmtTime(d)}`;
   if (!S.seekDragging || !S.seekDragging()) paintSeek(d ? t / d : 0);
   let buf = 0;
-  if (P.isYT()) buf = P.ok() ? P.yt.getVideoLoadedFraction() || 0 : 0;
+  if (P.embed()) buf = P.ok() ? P.yt.getVideoLoadedFraction() || 0 : 0;
   else if (d) { for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= t + 1) buf = Math.max(buf, video.buffered.end(i) / d); }
   $('#seek .buf').style.width = (buf * 100) + '%';
   if (paused) $('#stage').classList.remove('idle');
@@ -1922,7 +2311,7 @@ $('#pipBtn').hidden = !document.pictureInPictureEnabled;
 $('#pipBtn').onclick = async () => {
   try {
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
-    else if (P.isYT()) toast('Picture-in-picture works for Drive videos');
+    else if (P.embed()) toast('Picture-in-picture doesn\'t work with YouTube\'s own player');
     else await video.requestPictureInPicture();
   } catch (e) { toast('Picture-in-picture isn\'t available here'); }
 };
