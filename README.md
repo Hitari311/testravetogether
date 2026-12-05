@@ -88,3 +88,10 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Sound cutting out?** On a current build it shouldn't: sound and picture are one stream. If it does, update the app, and as a last resort use Settings → YouTube playback → *Compatible* or *YouTube's own player*.
 - **Can't connect?** The apps connect directly to each other. This works on most Wi-Fi networks, but some mobile-data networks block direct connections. If joining keeps retrying, try Wi-Fi on both sides.
 - Keep the host's app open while watching. If the host closes it, she reconnects automatically when the host starts the room again.
+
+## Netflix (experimental)
+
+The **Netflix** tab runs Netflix's own player inside the apps, the way Rave does, and keeps it in sync. Each of you signs into **your own Netflix account** in the app (Netflix only allows sharing an account inside one household).
+
+- **Windows** needs the app's DRM engine to be signed by castLabs (free): install Python, run `pip install castlabs-evs`, then `python -m castlabs_evs.account signup` once. In your GitHub repo add two secrets (Settings → Secrets and variables → Actions): `EVS_ACCOUNT_NAME` and `EVS_PASSWD`. Every build after that is signed automatically.
+- **Android** uses the phone's built-in DRM. Netflix may still refuse to play in some apps or devices.

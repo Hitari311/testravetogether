@@ -230,6 +230,7 @@ body.watching #chatFx{opacity:.45}
 #ytCcBtn{font-size:12.5px!important;font-weight:800;letter-spacing:.5px;border:1.5px solid rgba(255,255,255,.7)!important;padding:4px 6px!important;margin:0 4px}
 #ytCcBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
 #ytSwitchBtn{font-size:12px!important;font-weight:700;border:1px solid rgba(255,255,255,.35)!important;border-radius:999px!important;padding:5px 10px!important}
+#stage.nf #ctl,#stage.nf #subLayer,#stage.nf #tapToPlay{display:none!important}
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 
@@ -519,6 +520,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
       <div class="tabs">
         <button class="on" data-tab="lib">Drive</button>
         <button data-tab="yt">YouTube</button>
+        <button data-tab="nf">Netflix</button>
         <button data-tab="chat">Chat<span class="badge" id="chatBadge"></span></button>
       </div>
       <div class="pane on" id="pane-lib">
@@ -534,6 +536,20 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
           Plays straight from YouTube, with no ads or interruptions. If a video can't be fetched, the app falls back to YouTube's own player. <a href="#" id="openBrowser" style="color:var(--accent)">Open in your browser</a>
         </div>
         <div class="lib-list" id="ytList"><div class="empty">Search for anything on YouTube, or paste a YouTube link.<br>Whatever you pick plays for both of you.</div></div>
+      </div>
+      <div class="pane" id="pane-nf">
+        <div style="padding:14px">
+          <p class="hint" style="margin:0 0 10px">Netflix's own player runs inside DriveWatch and stays in sync. <b>Each of you signs into your own Netflix account</b> (Netflix's rules).</p>
+          <div id="nfNoApp" class="empty" hidden>Netflix works in the DriveWatch apps (Windows and Android). Update to the newest app version to use it.</div>
+          <div id="nfApp">
+            <button class="primary full" id="nfBrowse">🎬 Open Netflix</button>
+            <p class="hint">Sign in, pick something and press play. It opens for your partner too.</p>
+            <div class="divider">or paste a link</div>
+            <div class="row"><input id="nfLink" placeholder="netflix.com/watch/…"><button class="ghost" id="nfGo">Play</button></div>
+            <button class="ghost full" id="nfClose" style="margin-top:12px">Close Netflix</button>
+            <p class="hint" style="margin-top:12px">Experimental: if Netflix shows an error code instead of playing, it's refusing to play inside apps on this device.</p>
+          </div>
+        </div>
       </div>
       <div class="pane" id="pane-chat">
         <div id="chatFx"></div>
@@ -3078,6 +3094,121 @@ setInterval(() => {
   const id = S.current && S.current.id;
   if (P.yt.getPlayerState() === 1 && S.ytCapsFor !== id) { S.ytCapsFor = id; applyYtCaptions(); }
 }, 700);
+
+/* ---------- Netflix (Rave's approach: each person's own Netflix, synced) ---------- */
+const NFX = window.DWDesktop && window.DWDesktop.netflix ? {
+  open: (u, s) => DWDesktop.netflix.open(u, s), bounds: b => DWDesktop.netflix.bounds(b), cmd: c => DWDesktop.netflix.cmd(c),
+  close: () => DWDesktop.netflix.close(), onState: f => DWDesktop.netflix.onState(f)
+} : (window.DWNative && DWNative.netflixOpen) ? {
+  open: (u, s) => DWNative.netflixOpen(u, s), bounds: b => DWNative.netflixBounds(b.x, b.y, b.w, b.h, !!b.visible), cmd: c => DWNative.netflixCmd(JSON.stringify(c)),
+  close: () => DWNative.netflixClose(), onState: f => { window.__dwnfState = f; }
+} : null;
+// Runs inside Netflix: reports the player's position and obeys play/pause/seek. Kept here so it updates with the website.
+const NF_SCRIPT = `(function(){
+  if (window.__dwnfInstalled) return; window.__dwnfInstalled = true;
+  if (!window.__dwnfPost && window.DWNF) window.__dwnfPost = function (s) { window.DWNF.post(s); };
+  function api() { try { var vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer; var ids = vp.getAllPlayerSessionIds();
+    var id = ids.filter(function (s) { return /watch/.test(s); })[0] || ids[ids.length - 1]; return id ? vp.getVideoPlayerBySessionId(id) : null; } catch (e) { return null; } }
+  window.__dwnfCmd = function (c) { var p = api(), v = document.querySelector('video'); try {
+    if (c.t != null && p) p.seek(Math.round(c.t * 1000));
+    if (c.play === true) { if (p) p.play(); else if (v) v.play(); }
+    if (c.play === false) { if (p) p.pause(); else if (v) v.pause(); } } catch (e) {} };
+  setInterval(function () { var v = document.querySelector('video'), p = api(), m = location.pathname.match(/\\/watch\\/(\\d+)/), te = document.querySelector('[data-uia="video-title"]');
+    var st = { watch: m ? m[1] : null, ready: !!(v && v.readyState >= 2), title: te ? te.textContent.slice(0, 150) : '' };
+    try { st.t = p ? p.getCurrentTime() / 1000 : (v ? v.currentTime : 0); st.paused = p ? p.isPaused() : (v ? v.paused : true); } catch (e) { st.t = v ? v.currentTime : 0; st.paused = v ? v.paused : true; }
+    if (window.__dwnfPost) window.__dwnfPost(JSON.stringify(st)); }, 400);
+})();`;
+S.nf = { t: 0, paused: true, at: 0, watch: null, ready: false };
+const isNF = () => !!(S.current && S.current.kind === 'netflix');
+function nfTime() { return S.nf.t + (S.nf.paused ? 0 : (Date.now() - S.nf.at) / 1000); }
+// let the shared player controls drive Netflix when a Netflix title is on
+(() => {
+  const o = { time: P.time.bind(P), paused: P.paused.bind(P), seek: P.seek.bind(P), play: P.play.bind(P), pause: P.pause.bind(P), ok: P.ok.bind(P), setRate: P.setRate.bind(P) };
+  P.time = () => isNF() ? nfTime() : o.time();
+  P.paused = () => isNF() ? S.nf.paused : o.paused();
+  P.ok = () => isNF() ? !!S.nf.ready : o.ok();
+  P.seek = t => { if (!isNF()) return o.seek(t); if (NFX) NFX.cmd({ t }); };
+  P.play = () => { if (!isNF()) return o.play(); S.nfExpect = 'play'; S.nfExpectAt = Date.now(); if (NFX) NFX.cmd({ play: true }); return Promise.resolve(); };
+  P.pause = () => { if (!isNF()) return o.pause(); S.nfExpect = 'pause'; S.nfExpectAt = Date.now(); if (NFX) NFX.cmd({ play: false }); };
+  P.setRate = r => { if (!isNF()) return o.setRate(r); };
+})();
+(() => { const o = displayName; displayName = f => f && f.kind === 'netflix' ? f.name : o(f); })();
+// Netflix titles in room messages
+(() => { const o = cleanFile; cleanFile = f => (f && f.kind === 'netflix') ? (/^\d{4,12}$/.test(String(f.id)) ? { kind: 'netflix', id: String(f.id), name: str(f.name, 200) || 'Netflix' } : null) : o(f); })();
+(() => {
+  const o = loadFile;
+  loadFile = async function (file, broadcast) {
+    if (file && file.kind === 'netflix') return loadNetflix(file, broadcast);
+    if (isNF() || S.nfBrowsing) nfHide();
+    return o(file, broadcast);
+  };
+})();
+async function loadNetflix(file, broadcast) {
+  quietly(() => {
+    try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
+    try { ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load(); } catch (e) {}
+    try { if (P.yt && P.ytReady) P.yt.stopVideo(); } catch (e) {}
+    clearTracks();
+  });
+  S.current = file; S.nf = { t: 0, paused: true, at: Date.now(), watch: null, ready: false };
+  $('#ytWrap').hidden = true; video.hidden = true; $('#ccBtn').hidden = true;
+  $('#emptyPlayer').hidden = true; $('#errNote').classList.remove('show'); $('#stage').classList.add('nf');
+  if (!NFX) { showErr('Netflix plays in the DriveWatch apps (Windows/Android). Update or open the app to watch along.'); return; }
+  S.nfBrowsing = false;
+  if (S.nfShown !== file.id) { S.nfShown = file.id; NFX.open('https://www.netflix.com/watch/' + file.id, NF_SCRIPT); }
+  layoutNf();
+  if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`🎬 You picked “${file.name}” on Netflix. Your partner needs to be signed into their own Netflix`); }
+}
+function nfHide() {
+  S.nfBrowsing = false; S.nfShown = null; $('#stage').classList.remove('nf');
+  if (NFX) NFX.close();
+}
+// keep the Netflix panel exactly over the video area (and out of the way of pop-ups)
+function layoutNf() {
+  if (!NFX) return;
+  const r = $('#stage').getBoundingClientRect();
+  const popup = $('#setup').classList.contains('overlay') || !$('#subModal').hidden || !$('#emojiPop').hidden || !$('#joinAsk').hidden ||
+    $('#picker').classList.contains('show') || !$('#room').classList.contains('active');
+  let w = r.width;
+  const fs = document.fullscreenElement;
+  if (fs && fs.classList.contains('main') && !fs.classList.contains('chat-hidden')) w = Math.max(240, r.width - 430); // room for the floating chat
+  NFX.bounds({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(w), h: Math.round(r.height), visible: (isNF() || !!S.nfBrowsing) && !popup && r.width > 0 });
+}
+setInterval(layoutNf, 300);
+window.addEventListener('resize', layoutNf);
+document.addEventListener('fullscreenchange', () => setTimeout(layoutNf, 100));
+// Netflix reports where it is; turn your own actions into synced play/pause/seek
+if (NFX) NFX.onState(raw => {
+  let s; try { s = JSON.parse(raw); } catch (e) { return; }
+  const prev = S.nf, now = Date.now();
+  const st = { t: Number(s.t) || 0, paused: !!s.paused, at: now, watch: s.watch ? String(s.watch) : null, ready: !!s.ready, title: str(s.title, 150) };
+  // you picked something while browsing Netflix: open it for both of you
+  if (st.watch && /^\d{4,12}$/.test(st.watch) && (!isNF() || S.current.id !== st.watch) && (S.nfBrowsing || isNF())) {
+    S.nf = st; S.nfShown = st.watch;
+    loadFile({ kind: 'netflix', id: st.watch, name: st.title || 'Netflix' }, true);
+    return;
+  }
+  if (isNF() && st.title && S.current.name === 'Netflix') S.current.name = st.title;
+  S.nf = st;
+  if (!isNF() || st.watch !== S.current.id || !st.ready || !prev.ready || prev.watch !== st.watch) return;
+  const expecting = x => S.nfExpect === x && now - (S.nfExpectAt || 0) < 3000;
+  if (prev.paused !== st.paused) {
+    if (quiet() || expecting(st.paused ? 'pause' : 'play')) S.nfExpect = null;
+    else { markLocal(); send({ type: st.paused ? 'pause' : 'play', t: st.t }); }
+  }
+  const expected = prev.t + (prev.paused ? 0 : (now - prev.at) / 1000);
+  if (Math.abs(st.t - expected) > 2.5 && !quiet()) { markLocal(); send({ type: 'seek', t: st.t, paused: st.paused }); }
+});
+$('#nfNoApp').hidden = !!NFX; $('#nfApp').hidden = !NFX;
+$('#nfBrowse').onclick = () => { if (!NFX) return; S.nfBrowsing = true; S.nfShown = null; NFX.open('https://www.netflix.com/browse', NF_SCRIPT); layoutNf(); };
+$('#nfGo').onclick = () => {
+  const v = $('#nfLink').value.trim(), m = v.match(/\/watch\/(\d+)/), t = v.match(/\/title\/(\d+)/);
+  if (m) { $('#nfLink').value = ''; loadFile({ kind: 'netflix', id: m[1], name: 'Netflix' }, true); }
+  else if (t && NFX) { S.nfBrowsing = true; S.nfShown = null; NFX.open('https://www.netflix.com/title/' + t[1], NF_SCRIPT); layoutNf(); toast('Press play on the title and it opens for both of you'); }
+  else toast('Paste a Netflix link (netflix.com/watch/… or /title/…)');
+};
+$('#nfClose').onclick = () => { if (isNF()) { S.current = null; $('#emptyPlayer').hidden = false; } nfHide(); };
+(() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { nfHide(); return o && o(e); }; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();

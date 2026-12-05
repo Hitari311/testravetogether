@@ -58,6 +58,12 @@ public class MainActivity extends Activity {
     private boolean signingIn = false;
 
     private WebView web;
+    // Netflix panel: Netflix's own player, signed into your own account
+    private WebView nf;
+    private View nfCustom;
+    private WebChromeClient.CustomViewCallback nfCustomCb;
+    private String nfScript = "";
+    private static final String NF_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private FrameLayout root;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
@@ -182,7 +188,132 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static boolean isNetflix(Uri u) {
+        String h = u.getHost() == null ? "" : u.getHost();
+        return "https".equals(u.getScheme()) && (h.equals("netflix.com") || h.endsWith(".netflix.com"));
+    }
+
+    private void nfInject() {
+        if (nf != null && nfScript.length() > 0) nf.evaluateJavascript(nfScript, null);
+    }
+
+    @SuppressWarnings("SetJavaScriptEnabled")
+    private void ensureNf() {
+        if (nf != null) return;
+        nf = new WebView(this);
+        nf.setBackgroundColor(Color.BLACK);
+        WebSettings s = nf.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setUserAgentString(NF_UA); // Netflix only offers its web player to desktop browsers
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(nf, true);
+        nf.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void post(String state) {
+                if (state == null) return;
+                final String js = "window.__dwnfState && window.__dwnfState(" + JSONObject.quote(state.length() > 4000 ? state.substring(0, 4000) : state) + ")";
+                web.post(() -> web.evaluateJavascript(js, null));
+            }
+        }, "DWNF");
+        nf.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                String h = u.getHost() == null ? "" : u.getHost();
+                if (isNetflix(u) || h.endsWith("nflxext.com") || h.endsWith("nflximg.net") || h.endsWith("nflxvideo.net") || h.endsWith("netflix.net")) return false;
+                openInBrowser(u);
+                return true;
+            }
+            @Override
+            public void onPageFinished(WebView view, String url) { nfInject(); }
+        });
+        nf.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(r)) { // DRM for Netflix
+                            request.grant(new String[]{PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID});
+                            return;
+                        }
+                    }
+                    request.deny();
+                });
+            }
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (nfCustom != null) { callback.onCustomViewHidden(); return; }
+                nfCustom = view; nfCustomCb = callback;
+                root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                setFullscreenUi(true);
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+            @Override
+            public void onHideCustomView() {
+                if (nfCustom == null) return;
+                root.removeView(nfCustom); nfCustom = null;
+                setFullscreenUi(false);
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                if (nfCustomCb != null) nfCustomCb.onCustomViewHidden();
+                nfCustomCb = null;
+            }
+        });
+        nf.setVisibility(View.GONE);
+        root.addView(nf, new FrameLayout.LayoutParams(1, 1));
+        new android.os.Handler(getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() { nfInject(); if (nf != null) new android.os.Handler(getMainLooper()).postDelayed(this, 5000); }
+        }, 5000);
+    }
+
     private class NativeBridge {
+        @JavascriptInterface
+        public void netflixOpen(final String url, final String script) {
+            final Uri u = Uri.parse(url == null ? "" : url);
+            if (!isNetflix(u)) return;
+            runOnUiThread(() -> {
+                nfScript = script == null ? "" : (script.length() > 30000 ? script.substring(0, 30000) : script);
+                ensureNf();
+                nf.loadUrl(u.toString());
+                nf.setVisibility(View.VISIBLE);
+            });
+        }
+
+        // x/y/w/h are in the page's CSS pixels
+        @JavascriptInterface
+        public void netflixBounds(final double x, final double y, final double w, final double h, final boolean visible) {
+            runOnUiThread(() -> {
+                if (nf == null) return;
+                float d = getResources().getDisplayMetrics().density;
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.max(1, (int) Math.round(w * d)), Math.max(1, (int) Math.round(h * d)));
+                lp.leftMargin = (int) Math.round(x * d);
+                lp.topMargin = (int) Math.round(y * d);
+                nf.setLayoutParams(lp);
+                nf.setVisibility(visible ? View.VISIBLE : View.GONE);
+            });
+        }
+
+        @JavascriptInterface
+        public void netflixCmd(final String json) {
+            runOnUiThread(() -> {
+                if (nf == null || json == null) return;
+                try { new JSONObject(json); } catch (Exception e) { return; } // only plain data
+                nf.evaluateJavascript("window.__dwnfCmd && window.__dwnfCmd(" + json + ")", null);
+            });
+        }
+
+        @JavascriptInterface
+        public void netflixClose() {
+            runOnUiThread(() -> {
+                if (nf == null) return;
+                nf.evaluateJavascript("window.__dwnfCmd && window.__dwnfCmd({play:false})", null);
+                nf.setVisibility(View.GONE);
+            });
+        }
+
         @JavascriptInterface
         public void fetchBase64(final String url, final String callbackId) {
             final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
@@ -428,6 +559,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (customView != null) { chrome.onHideCustomView(); return; }
+        if (nfCustom != null && nf != null) { nf.evaluateJavascript("document.exitFullscreen && document.exitFullscreen()", null); return; }
         if (web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
     }
