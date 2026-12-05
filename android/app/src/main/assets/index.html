@@ -158,6 +158,7 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#netInfo{color:var(--muted);font-size:12px;white-space:nowrap}#netInfo.slow{color:var(--wait)}
 body.pipmode header,body.pipmode .side,body.pipmode #ctl,body.pipmode #skipTop,body.pipmode #pickBar,body.pipmode #sleepChip,body.pipmode #fsIcons,body.pipmode #bubbles,body.pipmode #floaters,body.pipmode #toast,body.pipmode #notif{display:none!important}
 body.pipmode #room .main{display:block!important;height:100vh}
 body.pipmode #stage{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;aspect-ratio:auto!important;z-index:999}
@@ -828,7 +829,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <p class="logo">Drive<span>Watch</span></p>
     <span class="chip" id="codeChip" title="Click to copy">Room <b id="codeTxt">——</b></span>
     <span class="people" id="people"></span>
-    <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span></span>
+    <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span><span id="netInfo"></span></span>
     <span class="spacer"></span>
     <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇<span class="lbl"> Mic off</span></button>
     <button class="ghost openFriends" title="Friends &amp; messages" style="padding:6px 10px;position:relative">👥<span class="frBadge" hidden></span></button>
@@ -6073,6 +6074,24 @@ function askToJoinFriend(uid) {
   if (d && d.t === 'askno') { const fr = store.get('friends', {})[c.__uid]; toast(`${(fr && fr.card.name) || 'They'} isn't in a room right now`); return; }
   return o(c, d);
 }; })();
+
+/* connection quality next to the status: how fast the link is, and whether it goes direct or through the relay */
+setInterval(async () => {
+  const pc = S.conn && S.conn.open && S.conn.peerConnection, box = $('#netInfo');
+  if (!pc || document.hidden) { if (!pc) box.textContent = ''; return; }
+  try {
+    const st = await pc.getStats(); let pair = null; const by = {};
+    st.forEach(r => { by[r.id] = r; if (r.type === 'transport' && r.selectedCandidatePairId) pair = r.selectedCandidatePairId; });
+    let p = pair && by[pair];
+    if (!p) st.forEach(r => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) p = r; });
+    if (!p) return;
+    const ms = p.currentRoundTripTime ? Math.round(p.currentRoundTripTime * 1000) : null;
+    const relay = [by[p.localCandidateId], by[p.remoteCandidateId]].some(c => c && c.candidateType === 'relay');
+    box.textContent = ms !== null ? ` · ${ms} ms${relay ? ' · relay' : ''}` : (relay ? ' · relay' : '');
+    box.className = ms > 400 ? 'slow' : '';
+    box.title = (relay ? 'Connected through the relay server (a direct connection was blocked, e.g. by a VPN)' : 'Connected directly') + (ms !== null ? `. Round trip: ${ms} ms` : '');
+  } catch (e) {}
+}, 5000);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
