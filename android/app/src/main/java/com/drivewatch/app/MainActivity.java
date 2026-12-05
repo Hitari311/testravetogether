@@ -216,6 +216,40 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        // HLS manifests and segments for the built-in player. googlevideo only.
+        @JavascriptInterface
+        public void httpGet(final String url, final String callbackId) {
+            final String id = callbackId == null ? "" : callbackId.replaceAll("[^A-Za-z0-9]", "");
+            new Thread(() -> {
+                String b64 = null;
+                int code = 0;
+                try {
+                    Uri u = Uri.parse(url);
+                    String host = u.getHost() == null ? "" : u.getHost();
+                    if ("https".equals(u.getScheme()) && (host.endsWith(".googlevideo.com") || host.equals("googlevideo.com"))) {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setInstanceFollowRedirects(true);
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(25000);
+                        c.setRequestProperty("Accept", "*/*");
+                        code = c.getResponseCode();
+                        if (code == 200) {
+                            try (InputStream in = c.getInputStream()) {
+                                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                byte[] buf = new byte[32768];
+                                int n;
+                                while ((n = in.read(buf)) > 0 && bo.size() < 12_000_000) bo.write(buf, 0, n);
+                                b64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) { }
+                final String js = "window.__dwCb&&window.__dwCb['" + id + "']&&window.__dwCb['" + id + "']("
+                        + (b64 == null ? "null" : "'" + b64 + "'") + "," + code + ")";
+                web.post(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
         // YouTube stream lookups need POST + custom headers, which the web page can't
         // send cross-origin. Only youtube.com is allowed.
         @JavascriptInterface

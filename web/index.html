@@ -32,6 +32,9 @@ label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
 /* animated aurora background */
 .aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 50% 115%,#1d1236 0%,#0b0a12 62%);transition:opacity 1.2s ease}
 .aurora span{position:absolute;border-radius:50%;mix-blend-mode:screen;will-change:transform}
+/* The five blended, always-animating aurora layers are the biggest frame cost
+   during playback, so the room and any playback drop them. */
+body.in-room .aurora, body.watching .aurora{display:none}
 .aurora .a1{width:62vmax;height:62vmax;top:-22vmax;left:-18vmax;background:radial-gradient(circle,rgba(255,93,143,.55) 0%,rgba(255,93,143,0) 62%);animation:au1 27s ease-in-out infinite alternate}
 .aurora .a2{width:58vmax;height:58vmax;top:8vh;right:-22vmax;background:radial-gradient(circle,rgba(139,108,255,.55) 0%,rgba(139,108,255,0) 62%);animation:au2 33s ease-in-out infinite alternate}
 .aurora .a3{width:66vmax;height:66vmax;bottom:-30vmax;left:14vw;background:radial-gradient(circle,rgba(63,184,255,.38) 0%,rgba(63,184,255,0) 62%);animation:au3 39s ease-in-out infinite alternate}
@@ -149,7 +152,7 @@ body.watching #chatFx{opacity:.45}
 .mcol{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
 .mrow.me .mcol{align-items:flex-end}
 .msg{padding:8px 12px 6px;word-wrap:break-word;max-width:100%;font-size:15px;line-height:1.4;cursor:context-menu;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
-  border-radius:18px 18px 18px 6px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.07);backdrop-filter:blur(6px);transition:transform .15s,filter .15s}
+  border-radius:18px 18px 18px 6px;background:rgba(255,255,255,.085);border:1px solid rgba(255,255,255,.07);transition:transform .15s,filter .15s}
 .msg:hover{filter:brightness(1.12)}
 .msg:active{transform:scale(.98)}
 .mrow.me .msg{border-radius:18px 18px 6px 18px;background:linear-gradient(135deg,#ff5d8f,#8b6cff);border-color:transparent;box-shadow:0 4px 18px rgba(255,93,143,.28)}
@@ -399,8 +402,10 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
     <label>YouTube playback</label>
     <select id="fYtMode">
-      <option value="direct">In DriveWatch's own player (ad-free, best quality)</option>
-      <option value="embed">YouTube's own player (only if the stream misbehaves)</option>
+      <option value="auto">Automatic (smoothest, one stream, adapts to your line)</option>
+      <option value="best">Best available quality</option>
+      <option value="compat">Compatible (single 360p file, most basic)</option>
+      <option value="embed">YouTube's own player (may show ads)</option>
     </select>
     <label>YouTube default quality <span style="opacity:.7">(you can change it while watching)</span></label>
     <select id="fYtq">
@@ -626,7 +631,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('dw_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('dw_' + k, JSON.stringify(v)); } catch (e) {} }
 };
-let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null, ytq: 'auto', ytProxy: '', ytEmbed: false }, store.get('cfg', {}));
+let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null, ytq: 'auto', ytProxy: '', ytMode: 'auto' }, store.get('cfg', {}));
+if (cfg.ytEmbed && !cfg.ytMode) cfg.ytMode = 'embed';
 const CUTE = ['🐱','🐶','🐰','🐼','🦊','🐻','🐨','🐹','🐸','🐧','🐥','🦄','🐯','🐮','🐷','🐙','🦋','🐝','🐳','🦔','🐢','🦦','🐻‍❄️','🐣'];
 const PASTEL = [['#ffd6e7','#ffa8cb'],['#d6e4ff','#a9c1ff'],['#d9f7e8','#9ee8c2'],['#fff1c9','#ffd877'],['#eadcff','#c8a9ff'],['#ffe0d1','#ffbb98'],['#d1f4ff','#93e2ff']];
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -671,7 +677,8 @@ const S = {
   lastTypingSent: 0, typingT: null,
   rate: 1, ytExpect: null, ytExpectAt: 0, ytWasPlaying: false, ytLastT: 0, ytLastAt: 0, ytLastPlaying: false,
   ytMode: null, ytInfo: null, ytReady: false, ytSeq: 0, ytRecover: 0, ytAttaching: false,
-  ytStalls: [], ytAutoCap: null, ytAudioTries: 0, ytAudioStuck: 0,
+  ytStalls: [], ytAutoCap: null, ytAudioTries: 0, ytAudioStuck: 0, ytCompatAuto: false, ytMuxed: null,
+  hls: null, ytHls: false, ytHlsFailed: false,
   subPath: [], msgs: {}, replyTo: null,
   subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false,
   authToken: null, authExp: 0
@@ -710,7 +717,7 @@ function expecting(x) { return S.ytExpect === x && Date.now() - S.ytExpectAt < 3
 function displayName(f) { return f.kind === 'yt' ? f.name : prettyName(f.name); }
 
 /* ---------- helpers ---------- */
-function show(id) { $$('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
+function show(id) { document.body.classList.toggle('in-room', id === 'room'); $$('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
 function toast(t, ms = 3500) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), ms); }
 function setStatus(t, kind) { $('#statusTxt').textContent = t + (S.peerMic && S.conn ? ' · 🎙️ talking' : ''); $('#statusDot').className = 'dot ' + (kind || ''); }
 function randomCode() {
@@ -775,7 +782,7 @@ let draft = {};
 function fillSetup() {
   $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; $('#fSubdl').value = cfg.subdl || '';
   $('#fOid').value = cfg.oauthId || ''; $('#fOsec').value = cfg.oauthSecret || '';
-  $('#fYtq').value = cfg.ytq || 'auto'; $('#fYtProxy').value = cfg.ytProxy || ''; $('#fYtMode').value = cfg.ytEmbed ? 'embed' : 'direct';
+  $('#fYtq').value = cfg.ytq || 'auto'; $('#fYtProxy').value = cfg.ytProxy || ''; $('#fYtMode').value = cfg.ytMode || 'auto';
   $('#gAuthBox').hidden = !window.DWDesktop; renderAuthStatus();
   const n = Object.keys(store.get('trustedDevices', {})).length;
   $('#trustTxt').textContent = `🔒 Devices allowed to join your rooms: ${n}`;
@@ -801,7 +808,7 @@ $('#avFile').onchange = () => {
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), ytEmbed: $('#fYtMode').value === 'embed', avatar: draft.avatar || null, cute: draft.cute || randomCute() };
+  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), ytMode: $('#fYtMode').value || 'auto', avatar: draft.avatar || null, cute: draft.cute || randomCute() };
   store.set('cfg', cfg);
   send({ type: 'profile', profile: myProfile() });
   goLobby();
@@ -1084,7 +1091,14 @@ async function handle(d) {
       if (!P.ok()) break;
       if (d.rate && d.rate !== S.rate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
       if (Date.now() - S.lastLocal < 2500 || S.remoteBuffering || S.localWaiting) break;
-      if (d.paused !== P.paused() || Math.abs(P.time() - d.t) > 3) applyState(d.t, d.paused);
+      const diff = d.t - P.time();
+      if (d.paused !== P.paused() || Math.abs(diff) > 6) applyState(d.t, d.paused);
+      else if (!P.embed() && !d.paused && !video.paused && Math.abs(diff) > 1.5) {
+        // small drift is cheaper to absorb by bending the speed than by seeking
+        quietly(() => { video.playbackRate = S.rate * (diff > 0 ? 1.06 : 0.95); });
+      } else if (!P.embed() && Math.abs(video.playbackRate - S.rate) > 0.001) {
+        quietly(() => { video.playbackRate = S.rate; });
+      }
       break;
     case 'buffering':
       S.remoteBuffering = true;
@@ -1196,6 +1210,7 @@ $('#leaveBtn').onclick = () => {
   micOff(true); S.peerMic = false;
   S.peer = null; S.conn = null; S.peerName = ''; S.peerProfile = null; S.current = null; S.path = [];
   S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
+  ytHlsDestroy();
   quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load(); if (P.yt && P.ytReady) P.yt.stopVideo(); });
   $('#ytWrap').hidden = true; video.hidden = false; $('#ccBtn').hidden = true; $('#qSel').hidden = true;
   $('#emptyPlayer').hidden = false;
@@ -1278,6 +1293,7 @@ async function loadFile(file, broadcast) {
   S.current = file;
   S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false; S.ytRecover = 0;
   S.ytStalls = []; S.ytAutoCap = null; S.ytAudioTries = 0;
+  S.ytCompatAuto = cfg.ytMode === 'compat'; S.ytMuxed = null;
   S.remoteBuffering = S.resumeAfterBuffer = S.localWaiting = false;
   $('#bufferNote').classList.remove('show'); $('#errNote').classList.remove('show'); $('#tapToPlay').classList.remove('show');
   $('#emptyPlayer').hidden = true;
@@ -1297,6 +1313,7 @@ async function loadFile(file, broadcast) {
     if (broadcast && S.current === file && S.ytMode === 'direct') maybeResume(file);
   } else {
     S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
+    ytHlsDestroy();
     quietly(() => {
       if (P.yt && P.ytReady) P.yt.stopVideo();
       ytAudio.removeAttribute('src'); ytAudio.load();
@@ -1575,6 +1592,7 @@ $('#qSel').onchange = async () => {
   if (!S.ytInfo || !P.isYT() || P.embed()) return;
   const file = S.current, playing = !video.paused;
   S.ytStalls = []; S.ytAudioTries = 0;
+  if (S.ytHls) { ytHlsQuality(); toast('Quality set', 1500); return; }
   toast('Switching quality…', 2000);
   try {
     await ytReattach();
@@ -1684,7 +1702,7 @@ function ytUrlOf(f) {
 const ytCodec = m => /avc1|avc3/.test(m) ? 4 : /vp0?9/.test(m) ? 3 : /av01/.test(m) ? 2 : 1;
 function ytReadInfo(j) {
   const d = j.streamingData || {};
-  const info = { video: [], audio: [], muxed: [], title: '' };
+  const info = { video: [], audio: [], muxed: [], title: '', hls: d.hlsManifestUrl || '' };
   const grab = (f, muxed) => {
     const url = ytUrlOf(f); if (!url) return;
     const mime = String(f.mimeType || '');
@@ -1763,7 +1781,10 @@ async function ytResolve(id) {
   catch (e) { throw new Error(why || String(e.message || e)); }
 }
 // Candidate video/audio pairs, best first, for the wanted quality.
-function ytPairs(info, want) {
+function ytPairs(info, want, muxedOnly) {
+  if (muxedOnly && info.muxed.length) {
+    return info.muxed.slice().sort((a, b) => b.h - a.h).map(m => ({ video: m.url, audio: '' }));
+  }
   const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? (S.ytAutoCap || 720) : Number(want) || 720;
   const below = info.video.filter(f => f.h && f.h <= cap);
   const pool = (below.length ? below : info.video).slice().sort((a, b) => (b.h - a.h) || (ytCodec(b.mime) - ytCodec(a.mime)) || (b.br - a.br));
@@ -1796,7 +1817,7 @@ function syncAudio(hard) {
   if (hard || Math.abs(d) > 1.2) {
     if (ytAudio.readyState >= 1) ytAudio.currentTime = video.currentTime;
     ytNudge = 1;
-  } else if (Math.abs(d) > 0.15) ytNudge = d > 0 ? 1.08 : 0.92;
+  } else if (Math.abs(d) > 0.35) ytNudge = d > 0 ? 1.05 : 0.95;
   else ytNudge = 1;
   const want = Math.max(0.25, Math.min(4, (video.playbackRate || 1) * ytNudge));
   if (Math.abs(ytAudio.playbackRate - want) > 0.01) ytAudio.playbackRate = want;
@@ -1811,6 +1832,7 @@ video.addEventListener('waiting', () => { if (ytHasAudio()) ytAudio.pause(); });
 function ytAudioFail() {
   if (!S.current || !P.isYT() || P.embed() || S.ytAttaching || !ytHasAudio()) return;
   S.ytAudioStuck = 0;
+  if (!S.ytCompatAuto && cfg.ytMode !== 'best') { ytGoCompat(); return; }
   if (S.ytRecover < 2) { S.ytRecover++; ytReconnect(S.current); }
 }
 ytAudio.addEventListener('error', () => setTimeout(ytAudioFail, 400));
@@ -1837,12 +1859,18 @@ function ytTryPlay(tries) {
 }
 // Slow connection: drop a step automatically instead of letting it stutter.
 const YT_STEPS = [1080, 720, 480, 360, 240];
-function ytStall() {
+async function ytStall() {
   if (!P.isYT() || P.embed() || S.ytAttaching || video.currentTime < 2) return;
   const now = Date.now();
   S.ytStalls = (S.ytStalls || []).filter(t => now - t < 45000);
   S.ytStalls.push(now);
   if (S.ytStalls.length < 3 || cfg.ytq !== 'auto') return;
+  if (S.ytHls) {
+    S.ytStalls = [];
+    if (S.hls && S.hls.autoLevelCapping > 0) { S.hls.autoLevelCapping -= 1; toast('Dropping a quality step', 3000); }
+    return;
+  }
+  if (!S.ytCompatAuto && cfg.ytMode !== 'best' && await ytGoCompat()) return;
   const cur = S.ytAutoCap || 720;
   const avail = (S.ytInfo.video.length ? S.ytInfo.video : S.ytInfo.muxed).map(f => f.h).filter(Boolean);
   const next = YT_STEPS.slice(YT_STEPS.indexOf(cur) + 1).find(h => avail.some(a => a <= h));
@@ -1851,16 +1879,141 @@ function ytStall() {
   toast(`Connection is struggling — dropping to ${next}p`, 4000);
   ytReattach().catch(() => {});
 }
+// A single combined stream (360p) for machines where two elements crackle.
+async function ytMuxed(id) {
+  if (S.ytMuxed) return S.ytMuxed;
+  const c = YT_CLIENTS.find(x => x.ctx.clientName === 'ANDROID_VR');
+  const body = JSON.stringify({
+    videoId: id, racyCheckOk: true, contentCheckOk: true,
+    context: { client: { ...c.ctx, hl: 'en', gl: 'US' }, user: { lockedSafetyMode: false } }
+  });
+  const j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    'Content-Type': 'application/json',
+    'X-YouTube-Client-Name': String(c.id),
+    'X-YouTube-Client-Version': c.ver,
+    'User-Agent': c.ua,
+    'Accept': 'application/json'
+  }, body));
+  S.ytMuxed = ytReadInfo(j).muxed.sort((a, b) => b.h - a.h);
+  return S.ytMuxed;
+}
+function ytWantsCompat() { return cfg.ytMode === 'compat' || (cfg.ytMode !== 'best' && S.ytCompatAuto); }
+// Switch to the single-stream mode once; returns false if there is none.
+async function ytGoCompat() {
+  if (!S.current || S.ytAttaching) return false;
+  if (S.ytCompatAuto && S.ytMuxed && S.ytMuxed.length) return false;
+  try { await ytMuxed(S.current.id); } catch (e) { return false; }
+  if (!S.ytMuxed || !S.ytMuxed.length) return false;
+  S.ytCompatAuto = true;
+  toast('Switched to the simpler stream so the sound stops breaking up', 5000);
+  try { await ytReattach(); } catch (e) {}
+  return true;
+}
 function ytQualityUi() {
   const sel = $('#qSel');
   if (!P.isYT() || P.embed() || !S.ytInfo) { sel.hidden = true; sel.innerHTML = ''; return; }
-  const heights = [...new Set([...S.ytInfo.video, ...S.ytInfo.muxed].map(f => f.h).filter(Boolean))].sort((a, b) => b - a).slice(0, 9);
+  const src = S.ytHls && S.hls ? S.hls.levels : (ytWantsCompat() && S.ytInfo.muxed.length ? S.ytInfo.muxed : S.ytInfo.video);
+  const heights = [...new Set(src.map(f => f.height || f.h).filter(Boolean))].sort((a, b) => b - a).slice(0, 9);
   sel.innerHTML = '';
   [['auto', 'Auto'], ['best', 'Max']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); });
   heights.forEach(h => { const o = document.createElement('option'); o.value = String(h); o.textContent = h + 'p'; sel.append(o); });
   if (![...sel.options].some(o => o.value === String(cfg.ytq))) { const o = document.createElement('option'); o.value = String(cfg.ytq); o.textContent = cfg.ytq + 'p'; sel.append(o); }
   sel.value = String(cfg.ytq);
   sel.hidden = false;
+}
+/* ----- HLS: the same segmented stream YouTube's own player uses -----
+   One MSE timeline means the browser keeps sound and picture together, with no
+   second element and no drift fixing. Only possible where CORS is disabled
+   (the Windows app) or a native GET bridge exists (Android). */
+let hlsLibPromise = null;
+function hlsLib() {
+  if (window.Hls) return Promise.resolve();
+  if (!hlsLibPromise) hlsLibPromise = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/hls.js@1.5.20/dist/hls.min.js';
+    s.onload = res;
+    s.onerror = () => { hlsLibPromise = null; rej(new Error('hls lib')); };
+    document.head.append(s);
+  });
+  return hlsLibPromise;
+}
+function ytHlsDestroy() {
+  if (S.hls) { try { S.hls.destroy(); } catch (e) {} S.hls = null; }
+  S.ytHls = false;
+}
+function ytWaitMeta(ms) {
+  return new Promise((res, rej) => {
+    if (video.readyState >= 1) return res();
+    const clean = () => { video.removeEventListener('loadedmetadata', ok); video.removeEventListener('error', bad); clearTimeout(t); };
+    const ok = () => { clean(); res(); };
+    const bad = () => { clean(); rej(new Error('media')); };
+    const t = setTimeout(() => { clean(); rej(new Error('timeout')); }, ms || 15000);
+    video.addEventListener('loadedmetadata', ok);
+    video.addEventListener('error', bad);
+  });
+}
+function ytHlsQuality() {
+  const h = S.hls;
+  if (!h || !h.levels.length) return;
+  const cap = q => q === 'best' ? 1e9 : q === 'auto' || !q ? (S.ytAutoCap || 720) : Number(q) || 720;
+  const idx = Math.max(0, h.levels.reduce((best, l, i) => ((l.height || 0) <= cap(cfg.ytq) ? i : best), 0));
+  if (cfg.ytq === 'auto') { h.autoLevelCapping = idx; h.nextLevel = idx; }
+  else { h.autoLevelCapping = -1; h.currentLevel = idx; }
+}
+function ytHlsAvailable() {
+  return !!S.ytInfo && !!S.ytInfo.hls && !S.ytHlsFailed && cfg.ytMode !== 'compat'
+    && !!(window.DWDesktop || (window.DWNative && window.DWNative.httpGet));
+}
+async function ytHlsStart(url) {
+  await hlsLib();
+  ytHlsDestroy();
+  const options = { maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 20, enableWorker: false, abrEwmaDefaultEstimate: 2500000 };
+  if (window.DWNative && window.DWNative.httpGet) {
+    const Base = Hls.DefaultConfig.loader;
+    const Loader = class extends Base {
+      load(ctx, conf, cbs) {
+        const started = performance.now();
+        const id = 'h' + Math.random().toString(36).slice(2, 10);
+        (window.__dwCb = window.__dwCb || {})[id] = (b64, status) => {
+          delete window.__dwCb[id];
+          if (!b64) { cbs.onError({ code: status, text: 'http ' + status }, ctx, null); return; }
+          try {
+            const bin = atob(b64), buf = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+            const data = ctx.responseType === 'text' ? new TextDecoder().decode(buf) : buf.buffer;
+            const now = performance.now();
+            const stats = {
+              aborted: false, loaded: buf.length, retry: 0, total: buf.length, chunkCount: 0, bwEstimate: 0,
+              loading: { start: started, first: started, end: now },
+              parsing: { start: 0, end: 0 }, buffering: { start: 0, first: 0, end: 0 }
+            };
+            cbs.onSuccess({ url: ctx.url, data }, stats, ctx, null);
+          } catch (e) { console.warn('hls loader', e && e.message); try { cbs.onError(e, ctx, null); } catch (x) {} }
+        };
+        window.DWNative.httpGet(ctx.url, id);
+      }
+      abort() {}
+    };
+    // hls.js checks fLoader/pLoader before `loader`, so all three must be set.
+    options.loader = Loader;
+    options.fLoader = Loader;
+    options.pLoader = Loader;
+  }
+  const h = new Hls(options);
+  S.hls = h;
+  S.ytHls = true;
+  h.on(Hls.Events.ERROR, (_e, d) => {
+    if (!d.fatal) return;
+    if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { try { h.recoverMediaError(); return; } catch (e) {} }
+    if (S.current && !S.ytAttaching && S.ytRecover < 2) { S.ytRecover++; ytReconnect(S.current); }
+  });
+  await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('hls timeout')), 15000);
+    h.once(Hls.Events.MANIFEST_PARSED, () => { clearTimeout(t); res(); });
+    h.loadSource(url);
+    h.attachMedia(video);
+  });
+  ytHlsQuality();
 }
 async function ytPlayPair(pair) {
   await new Promise((res, rej) => {
@@ -1879,11 +2032,35 @@ async function ytPlayPair(pair) {
 // Load (or switch quality of) the current video without losing your place.
 async function ytAttach(keepPlace) {
   const pos = keepPlace ? video.currentTime : 0, playing = keepPlace && !video.paused;
-  const pairs = ytPairs(S.ytInfo, cfg.ytq);
-  if (!pairs.length) throw new Error('no playable quality');
   const seq = S.ytSeq;
   S.ytAttaching = true;
   try {
+    if (ytHlsAvailable()) {
+      try {
+        ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
+        await ytHlsStart(S.ytInfo.hls);
+        if (seq !== S.ytSeq) return;
+        await ytWaitMeta(15000);
+        if (seq !== S.ytSeq) return;
+        if (pos > 0.2) video.currentTime = pos;
+        applyVolume();
+        S.ytAudioTries = 0; S.ytAudioStuck = 0;
+        if (Date.now() - (S.ytRecoverAt || 0) > 15000) S.ytRecover = 0;
+        S.ytReady = true;
+        ytQualityUi();
+        if (playing) ytTryPlay();
+        return;
+      } catch (e) {
+        ytHlsDestroy();
+        S.ytHlsFailed = true;
+      }
+    }
+    const compat = ytWantsCompat();
+    if (compat && !S.ytInfo.muxed.length) {
+      try { S.ytInfo.muxed = await ytMuxed(S.current.id); } catch (e) { /* keep adaptive */ }
+    }
+    const pairs = ytPairs(S.ytInfo, cfg.ytq, compat && S.ytInfo.muxed.length > 0);
+    if (!pairs.length) throw new Error('no playable quality');
     let lastErr;
     for (const pair of pairs.slice(0, 5)) {
       try { await ytPlayPair(pair); lastErr = null; break; }
@@ -1913,6 +2090,7 @@ async function ytReattach() {
 async function ytFallback(file, why) {
   if (S.current !== file) return;
   S.ytMode = 'embed'; S.ytReady = false; S.ytInfo = null;
+  ytHlsDestroy();
   quietly(() => {
     video.pause(); video.removeAttribute('src'); video.load();
     ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
@@ -1929,8 +2107,9 @@ async function ytFallback(file, why) {
 async function ytLoad(file) {
   const seq = ++S.ytSeq;
   S.ytMode = 'direct'; S.ytReady = false; S.ytInfo = null;
+  S.ytHlsFailed = false; ytHlsDestroy();
   quietly(() => { if (P.yt && P.ytReady) { try { P.yt.stopVideo(); } catch (e) {} } });
-  if (cfg.ytEmbed) {
+  if (cfg.ytMode === 'embed') {
     S.ytMode = 'embed';
     $('#ytWrap').hidden = false; video.hidden = true; $('#ccBtn').hidden = true;
     ytQualityUi();

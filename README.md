@@ -60,8 +60,9 @@ Then either of you can pick a movie, play, pause or seek, and the other screen f
 
 The **YouTube** tab searches YouTube or takes a pasted link. Instead of embedding YouTube's player, the app asks YouTube for the actual video and audio files (the same way NewPipe and yt-dlp do) and plays them itself. That means no pre-rolls, no mid-rolls, no “up next” screen.
 
-- **Quality:** the picker in the player bar is per person, so each of you can pick what your connection handles. Default is *Auto*, which starts at 720p and steps down by itself if the stream keeps stalling.
-- **If it still misbehaves:** Settings → **YouTube playback** → *YouTube's own player* plays that video through the embed player instead (may show ads) without touching anything else. Switching back is the same place.
+- **How it plays:** the app asks YouTube for the same segmented stream its own player uses and feeds it to the app player over one timeline, so sound and picture stay locked together and the picture quality adapts. Browser tabs use a public mirror instead; the apps are the good experience.
+- **Quality:** the picker in the player bar is per person. *Auto* picks by your line, starting around 720p and adjusting itself; exact heights and *Max* are there too.
+- **If it still misbehaves:** Settings → **YouTube playback** → *Compatible* switches to a single plain 360p file (least moving parts), or *YouTube's own player* hands the video to YouTube's embed (ads come back).
 - **Fallback:** if a video can't be pulled (age-restricted, live, members-only, or YouTube is blocking), the app quietly switches to YouTube's own player for that video, with a note. Those videos may show ads.
 - **Browser version:** a normal browser tab can't talk to YouTube directly, so the page goes through public mirrors. They cap out around 360p and can be slow. For full quality in a browser, deploy your own helper (below); the Android and Windows apps always get the full quality.
 - Everything else still syncs: whoever picks, plays or seeks, the other follows, and your partner's stream is pulled separately for their own connection.
@@ -84,6 +85,6 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Subtitles:** put an `.srt` or `.vtt` file next to the video with the **same name**, for example `Movie.mp4` and `Movie.srt`. They load automatically for both of you, and Arabic `.srt` files in the old Windows encoding are handled.
 - **Fullscreen:** use the ⛶ button. Reactions and incoming chat still show on top of the video.
 - **YouTube subtitles:** YouTube's own captions aren't part of the raw stream, but you can add subtitles with **CC → Search online** (SubDL) or a Drive subtitle file, same as for a movie.
-- **YouTube stutters?** Leave quality on **Auto** — it drops a step by itself when the line keeps stalling — and prefer the Android/Windows apps over a browser tab, which is stuck on a public mirror. If an app build is old it also uses the mirror and says so; install the newest build for the direct path. The sound recovers on its own after a dropout (fresh link, same spot). As a last resort switch Settings → YouTube playback to *YouTube's own player*.
+- **Sound cutting out?** On a current build it shouldn't: sound and picture are one stream. If it does, update the app, and as a last resort use Settings → YouTube playback → *Compatible* or *YouTube's own player*.
 - **Can't connect?** The apps connect directly to each other. This works on most Wi-Fi networks, but some mobile-data networks block direct connections. If joining keeps retrying, try Wi-Fi on both sides.
 - Keep the host's app open while watching. If the host closes it, she reconnects automatically when the host starts the room again.
