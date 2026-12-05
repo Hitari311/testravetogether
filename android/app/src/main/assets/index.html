@@ -151,6 +151,10 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#vmenu{position:fixed;z-index:96;min-width:200px;max-width:280px;padding:6px;border-radius:12px;background:rgba(30,27,42,.98);border:1px solid rgba(255,255,255,.1);box-shadow:0 14px 40px rgba(0,0,0,.6);display:flex;flex-direction:column}
+#vmenu .vm-t{font-size:12px;color:var(--muted);padding:4px 10px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vmenu button{background:transparent;text-align:left;padding:9px 10px;border-radius:8px;font-size:14px}
+#vmenu button:hover{background:rgba(255,255,255,.08)}
 /* suggestions when nothing is playing */
 #suggest{position:absolute;inset:0;z-index:3;overflow-y:auto;background:#09080d;padding:0 0 20px;scrollbar-width:thin}
 #sgBody{padding:0 12px}
@@ -877,6 +881,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 <div id="notif" hidden><div class="av" id="notifAv"></div><span id="notifTxt"></span></div>
 <div id="lightbox" hidden><img id="lightImg" alt=""></div>
 <input type="file" id="galFile" accept="image/*" hidden>
+<div id="vmenu" hidden></div>
 <div id="toast"></div>
 
 <script>
@@ -4568,7 +4573,7 @@ async function driveCrawl() {
 function sgCard(o) {
   // o: { file, thumb, dur, badge, title, sub, prog }
   const yt = o.file.kind === 'yt';
-  const c = el('div', { class: 'sg-c', title: o.title, onclick: () => loadFile(o.file, true) });
+  const c = el('div', { class: 'sg-c', title: o.title, onclick: () => loadFile(o.file, true) }); c.__file = o.file;
   const th = el('div', { class: 'sg-th' + (yt ? '' : ' drive') });
   if (o.thumb) {
     const img = new Image(); // (not lazy: a picture that isn't on the page never loads when lazy)
@@ -4758,6 +4763,38 @@ document.addEventListener('visibilitychange', () => {
     if (paused && Date.now() - (S.remPauseAt || 0) > 6000 && Date.now() - (S.lastLocal || 0) > 1500) { clearInterval(chk); try { P.play(); } catch (e) {} }
   }, 500);
 });
+
+
+/* right-click (or press and hold) a video: queue it */
+function fileFromEl(it) {
+  if (it.__file) return it.__file;
+  const id = it.dataset.id; if (!id) return null;
+  if (it.classList.contains('ytc')) return { kind: 'yt', id, name: (it.querySelector('.ytc-t') || {}).textContent || 'YouTube video' };
+  const name = (it.querySelector('.name') || {}).textContent || 'Video';
+  return it.closest('#ytList') ? { kind: 'yt', id, name } : { kind: 'drive', id, name };
+}
+function closeVmenu() { $('#vmenu').hidden = true; }
+document.addEventListener('contextmenu', e => {
+  const it = e.target.closest && e.target.closest('.sg-c, .ytc, #libList .item[data-id], #ytList .item[data-id]');
+  if (!it) return;
+  const f = cleanFile(fileFromEl(it)); if (!f) return;
+  e.preventDefault();
+  const m = $('#vmenu'); m.innerHTML = '';
+  const inQ = S.queue.findIndex(x => x.id === f.id);
+  m.append(el('div', { class: 'vm-t', dir: 'auto', text: displayName(f) }));
+  const item = (t, fn) => m.append(el('button', { text: t, onclick: () => { closeVmenu(); fn(); } }));
+  item('▶ Play now', () => loadFile(f, true));
+  if (S.current) item('⏭ Play next', () => { S.queue = S.queue.filter(x => x.id !== f.id); S.queue.unshift(f); syncQueue(); toast('Plays next'); });
+  if (inQ < 0) item('＋ Add to queue', () => addToQueue(f));
+  else item('✕ Remove from queue', () => { S.queue.splice(inQ, 1); syncQueue(); toast('Removed from the queue'); });
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+});
+document.addEventListener('mousedown', e => { if (!$('#vmenu').hidden && !$('#vmenu').contains(e.target)) closeVmenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVmenu(); });
+document.addEventListener('scroll', closeVmenu, true);
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
