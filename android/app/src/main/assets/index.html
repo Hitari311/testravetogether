@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#chatDown{position:absolute;right:16px;bottom:150px;z-index:3;width:38px;height:38px;padding:0;border-radius:50%;background:rgba(40,37,52,.95);border:1px solid rgba(255,255,255,.15);font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+#chatDown.new{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.main:fullscreen #chatDown{bottom:120px;right:6px}
 .msg .edited{font-size:11px;color:var(--muted);margin-left:6px;font-style:italic}
 .msg .deleted{font-style:italic;color:var(--muted)}
 #picker .reply.del{color:#ff8a8a}
@@ -580,7 +583,7 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 .main:fullscreen .pane{display:none}
 .main:fullscreen #pane-chat{display:flex;flex-direction:column;flex:1;min-height:0;pointer-events:none}
 .main:fullscreen #pane-chat > *{pointer-events:auto}
-.main:fullscreen #msgs{padding:6px 2px;justify-content:flex-end;max-height:46vh;background:none;gap:6px;
+.main:fullscreen #msgs{padding:6px 2px;max-height:46vh;background:none;gap:6px;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 40px);mask-image:linear-gradient(to bottom,transparent 0,#000 40px)}
 .main:fullscreen #msgs > :first-child{margin-top:auto}
 .main:fullscreen #msgs .av{width:32px;height:32px;font-size:17px;box-shadow:none}
@@ -893,6 +896,7 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
         <button id="fxBtn" title="Chat background">✨</button>
         <div id="fxPop" hidden></div>
         <div id="msgs"></div>
+        <button id="chatDown" hidden title="Jump to the newest messages">↓</button>
         <div class="typing" id="typing"></div>
         <div class="reacts" id="reactBar">
         </div>
@@ -3231,6 +3235,13 @@ $('#micBtn').onclick = toggleMic;
 $('#fsMic').onclick = toggleMic;
 
 /* ---------- chat & reactions ---------- */
+// only follow new messages when you're already at the bottom, so you can scroll back and read
+function chatNearEnd(px = 140) { const m = $('#msgs'); return m.scrollHeight - m.scrollTop - m.clientHeight < px; }
+function stickChat(go) {
+  const m = $('#msgs');
+  if (go) { m.scrollTop = 1e9; $('#chatDown').hidden = true; }
+  else { $('#chatDown').hidden = false; $('#chatDown').classList.add('new'); }
+}
 function addMsg(name, text, me, id, reply) {
   id = id || Math.random().toString(36).slice(2, 10);
   S.msgs[id] = { name: me ? cfg.name : name, text };
@@ -3253,7 +3264,7 @@ function addMsg(name, text, me, id, reply) {
   const tm = document.createElement('span'); tm.className = 'tm';
   tm.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   el.append(body, tm); col.append(el, rx); row.append(avEl(me ? 'me' : 'peer'), col);
-  $('#msgs').append(row); $('#msgs').scrollTop = 1e9;
+  const atEnd = chatNearEnd(); $('#msgs').append(row); stickChat(me || atEnd);
   el.addEventListener('contextmenu', e => { e.preventDefault(); openPicker(id, e.clientX, e.clientY); });
   let pressT = null;
   el.addEventListener('touchstart', e => {
@@ -3310,7 +3321,7 @@ function setReact(id, who, emoji) {
   if (typeof animateEmojis === 'function') animateEmojis(box);
   if (who === 'them' && emoji) floatEmoji(emoji);
 }
-function sysMsg(t) { S.lastWho = null; const el = document.createElement('div'); el.className = 'sys'; el.textContent = t; $('#msgs').append(el); $('#msgs').scrollTop = 1e9; }
+function sysMsg(t) { S.lastWho = null; const el = document.createElement('div'); el.className = 'sys'; el.textContent = t; const atEnd = chatNearEnd(); $('#msgs').append(el); stickChat(atEnd); }
 function showTyping() {
   const who = (S.peerName || 'Partner') + ' is typing';
   $('#typing').innerHTML = ''; $('#typing').append(who, ...['.', '.', '.'].map(d => { const s = document.createElement('span'); s.textContent = d; return s; }));
@@ -5444,7 +5455,7 @@ function putImage(id, src) {
   if (!body) return;
   body.textContent = '';
   const im = el('img', { class: 'chat-img', src, alt: 'Picture', onclick: e => { e.stopPropagation(); $('#lightImg').src = src; $('#lightbox').hidden = false; } });
-  im.onload = () => { $('#msgs').scrollTop = 1e9; };
+  im.onload = () => { if (chatNearEnd(400)) $('#msgs').scrollTop = 1e9; };
   body.append(im);
 }
 async function sendImage(file) {
@@ -5656,6 +5667,8 @@ function deleteMsg(id) {
   const cur = (S.reacts[id] || {}).me, val = e === cur ? null : e;
   setReact(id, 'me', val); send({ type: 'mreact', id, emoji: val }); if (val) countEmoji(val);
 }; })();
+$('#chatDown').onclick = () => stickChat(true);
+$('#msgs').addEventListener('scroll', () => { if (chatNearEnd(60)) { $('#chatDown').hidden = true; $('#chatDown').classList.remove('new'); } else if ($('#chatDown').hidden && $('#msgs').scrollHeight - $('#msgs').scrollTop - $('#msgs').clientHeight > 300) { $('#chatDown').hidden = false; } }, { passive: true });
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
