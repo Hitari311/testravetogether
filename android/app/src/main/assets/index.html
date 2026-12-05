@@ -152,7 +152,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
 /* suggestions when nothing is playing */
-#suggest{position:absolute;inset:0;z-index:3;overflow-y:auto;background:#09080d;padding:0 10px 20px;scrollbar-width:thin}
+#suggest{position:absolute;inset:0;z-index:3;overflow-y:auto;background:#09080d;padding:0 0 20px;scrollbar-width:thin}
+#sgBody{padding:0 12px}
+#suggest .sg-top{padding:12px 14px 10px 16px}
 .sg-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 6px 10px;background:linear-gradient(#09080d 70%,transparent);font-size:17px}
 .sg-sec h3{margin:14px 6px 8px;font-size:14px;letter-spacing:.04em;color:#d8d4e6}
 .sg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
@@ -4569,7 +4571,7 @@ function sgCard(o) {
   const c = el('div', { class: 'sg-c', title: o.title, onclick: () => loadFile(o.file, true) });
   const th = el('div', { class: 'sg-th' + (yt ? '' : ' drive') });
   if (o.thumb) {
-    const img = new Image(); img.loading = 'lazy';
+    const img = new Image(); // (not lazy: a picture that isn't on the page never loads when lazy)
     img.onload = () => { th.style.backgroundImage = `url("${img.src}")`; th.classList.add('img'); };
     img.src = o.thumb;
   }
@@ -4610,9 +4612,15 @@ async function renderSuggest() {
   const watched = new Set(Object.values(st.vids).map(v => v.id));
   const parts = [];
   // continue watching (anything you stopped part-way)
-  const cont = Object.keys(pos).filter(id => pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8).map(id => {
-    const v = st.vids['yt:' + id] || st.vids['drive:' + id] || {}, yt = v.kind ? v.kind === 'yt' : isYtId(id);
-    const file = { kind: yt ? 'yt' : 'drive', id, name: v.name || 'Video' };
+  const contIds = Object.keys(pos).filter(id => pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8);
+  const names = {}, driveSet = new Set();
+  try { (await driveCrawl()).forEach(f => { names[f.id] = f.name; driveSet.add(f.id); }); } catch (e) {}
+  const ytNeed = contIds.filter(id => isYtId(id) && !driveSet.has(id) && !(st.vids['yt:' + id] || {}).name);
+  if (ytNeed.length && cfg.apiKey) try { (await ytVideos(ytNeed)).forEach(v => { names[v.id] = decodeHtml(v.snippet.title || ''); }); } catch (e) {}
+  if (seq !== S.sgSeq || S.current) return;
+  const cont = contIds.map(id => {
+    const v = st.vids['yt:' + id] || st.vids['drive:' + id] || {}, yt = v.kind ? v.kind === 'yt' : (isYtId(id) && !driveSet.has(id));
+    const file = { kind: yt ? 'yt' : 'drive', id, name: names[id] || v.name || 'Video' };
     return sgCard({ file, thumb: yt ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : `https://drive.google.com/thumbnail?id=${id}&sz=w480`,
       title: displayName(file), sub: `${fmtTime(pos[id].t)} of ${fmtTime(pos[id].d)}`, prog: pos[id].t / pos[id].d, dur: fmtTime(pos[id].d - pos[id].t) + ' left' });
   });
