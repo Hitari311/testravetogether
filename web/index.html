@@ -397,6 +397,11 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
     <div class="row" style="margin-top:14px;font-size:13px;color:var(--muted)"><span style="flex:1" id="trustTxt"></span><button class="ghost" id="trustClear" type="button" style="padding:6px 10px;font-size:12.5px">Forget approved devices</button></div>
     <label>SubDL API key <span style="opacity:.7">(optional, host only: for searching subtitles online)</span></label>
     <input id="fSubdl" placeholder="Free from subdl.com → Panel → API" autocomplete="off">
+    <label>YouTube playback</label>
+    <select id="fYtMode">
+      <option value="direct">In DriveWatch's own player (ad-free, best quality)</option>
+      <option value="embed">YouTube's own player (only if the stream misbehaves)</option>
+    </select>
     <label>YouTube default quality <span style="opacity:.7">(you can change it while watching)</span></label>
     <select id="fYtq">
       <option value="auto">Automatic (up to 720p)</option>
@@ -621,7 +626,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('dw_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('dw_' + k, JSON.stringify(v)); } catch (e) {} }
 };
-let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null, ytq: 'auto', ytProxy: '' }, store.get('cfg', {}));
+let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null, ytq: 'auto', ytProxy: '', ytEmbed: false }, store.get('cfg', {}));
 const CUTE = ['🐱','🐶','🐰','🐼','🦊','🐻','🐨','🐹','🐸','🐧','🐥','🦄','🐯','🐮','🐷','🐙','🦋','🐝','🐳','🦔','🐢','🦦','🐻‍❄️','🐣'];
 const PASTEL = [['#ffd6e7','#ffa8cb'],['#d6e4ff','#a9c1ff'],['#d9f7e8','#9ee8c2'],['#fff1c9','#ffd877'],['#eadcff','#c8a9ff'],['#ffe0d1','#ffbb98'],['#d1f4ff','#93e2ff']];
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -770,7 +775,7 @@ let draft = {};
 function fillSetup() {
   $('#fName').value = cfg.name; $('#fKey').value = cfg.apiKey; $('#fFolder').value = cfg.folder; $('#fSubdl').value = cfg.subdl || '';
   $('#fOid').value = cfg.oauthId || ''; $('#fOsec').value = cfg.oauthSecret || '';
-  $('#fYtq').value = cfg.ytq || 'auto'; $('#fYtProxy').value = cfg.ytProxy || '';
+  $('#fYtq').value = cfg.ytq || 'auto'; $('#fYtProxy').value = cfg.ytProxy || ''; $('#fYtMode').value = cfg.ytEmbed ? 'embed' : 'direct';
   $('#gAuthBox').hidden = !window.DWDesktop; renderAuthStatus();
   const n = Object.keys(store.get('trustedDevices', {})).length;
   $('#trustTxt').textContent = `🔒 Devices allowed to join your rooms: ${n}`;
@@ -796,7 +801,7 @@ $('#avFile').onchange = () => {
 $('#saveSetup').onclick = () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Please enter your name');
-  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), avatar: draft.avatar || null, cute: draft.cute || randomCute() };
+  cfg = { name, apiKey: $('#fKey').value.trim(), folder: $('#fFolder').value.trim(), subdl: $('#fSubdl').value.trim(), oauthId: $('#fOid').value.trim(), oauthSecret: $('#fOsec').value.trim(), ytq: $('#fYtq').value || 'auto', ytProxy: $('#fYtProxy').value.trim(), ytEmbed: $('#fYtMode').value === 'embed', avatar: draft.avatar || null, cute: draft.cute || randomCute() };
   store.set('cfg', cfg);
   send({ type: 'profile', profile: myProfile() });
   goLobby();
@@ -1456,7 +1461,10 @@ $('#resumeOver').onclick = () => {
 // Drive streams can drop (long pause, network hiccup). Reconnect and continue from the same spot.
 S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false;
 video.addEventListener('timeupdate', () => { if (!P.embed() && video.currentTime > 0) S.lastGood = video.currentTime; });
-function setWatching(on) { document.body.classList.toggle('watching', !!on); }
+function setWatching(on) {
+  document.body.classList.toggle('watching', !!on);
+  if (window.DWDesktop && window.DWDesktop.playing) window.DWDesktop.playing(!!on);
+}
 video.addEventListener('play', () => setWatching(true));
 video.addEventListener('pause', () => setWatching(false));
 video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) S.recoverTries = 0; }, 8000); });
@@ -1488,6 +1496,7 @@ function ytReconnect(file) {
   if (S.current !== file) return;
   const t = S.lastGood, resume = S.wantPlay || !video.paused;
   S.ignoreUntil = Date.now() + 10000;
+  S.ytRecoverAt = Date.now();
   ytCache.delete(file.id);
   const n = $('#bufferNote'); n.textContent = 'Reconnecting to YouTube…'; n.classList.add('show');
   return new Promise(done => setTimeout(done, 800 * Math.max(1, S.ytRecover))).then(async () => {
@@ -1744,13 +1753,13 @@ async function ytResolve(id) {
   const hit = ytCache.get(id);
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.info;
   const keep = info => { if (ytCache.size > 40) ytCache.delete(ytCache.keys().next().value); ytCache.set(id, { at: Date.now(), info }); return info; };
-  if (ytNativePost()) return keep(await ytViaClients(id));
+  if (ytNativePost()) { const info = await ytViaClients(id); S.ytSource = 'app'; return keep(info); }
   // A plain browser can't reach YouTube directly. The mirrors answer quickly;
   // only if they're down do we spend time on the slower proxies.
   let why = '';
-  try { return keep(await ytResolvePiped(id)); }
+  try { const info = await ytResolvePiped(id); S.ytSource = 'mirror'; return keep(info); }
   catch (e) { why = String(e.message || e); }
-  try { return keep(await ytViaClients(id)); }
+  try { const info = await ytViaClients(id); S.ytSource = 'proxy'; return keep(info); }
   catch (e) { throw new Error(why || String(e.message || e)); }
 }
 // Candidate video/audio pairs, best first, for the wanted quality.
@@ -1834,7 +1843,9 @@ function ytStall() {
   S.ytStalls = (S.ytStalls || []).filter(t => now - t < 45000);
   S.ytStalls.push(now);
   if (S.ytStalls.length < 3 || cfg.ytq !== 'auto') return;
-  const cur = S.ytAutoCap || 720, next = YT_STEPS[YT_STEPS.indexOf(cur) + 1];
+  const cur = S.ytAutoCap || 720;
+  const avail = (S.ytInfo.video.length ? S.ytInfo.video : S.ytInfo.muxed).map(f => f.h).filter(Boolean);
+  const next = YT_STEPS.slice(YT_STEPS.indexOf(cur) + 1).find(h => avail.some(a => a <= h));
   if (!next) return;
   S.ytAutoCap = next; S.ytStalls = [];
   toast(`Connection is struggling — dropping to ${next}p`, 4000);
@@ -1883,6 +1894,7 @@ async function ytAttach(keepPlace) {
     if (pos > 0.2) { video.currentTime = pos; if (ytHasAudio()) ytAudio.currentTime = pos; }
     applyVolume();
     ytNudge = 1; S.ytAudioTries = 0; S.ytAudioStuck = 0;
+    if (Date.now() - (S.ytRecoverAt || 0) > 15000) S.ytRecover = 0;
     ytAudio.playbackRate = video.playbackRate || 1;
     S.ytReady = true;
     if (playing) ytTryPlay();
@@ -1918,6 +1930,14 @@ async function ytLoad(file) {
   const seq = ++S.ytSeq;
   S.ytMode = 'direct'; S.ytReady = false; S.ytInfo = null;
   quietly(() => { if (P.yt && P.ytReady) { try { P.yt.stopVideo(); } catch (e) {} } });
+  if (cfg.ytEmbed) {
+    S.ytMode = 'embed';
+    $('#ytWrap').hidden = false; video.hidden = true; $('#ccBtn').hidden = true;
+    ytQualityUi();
+    try { await ytEmbedLoad(file.id); }
+    catch (e) { showErr('Couldn\'t load the YouTube player. Check your internet connection.'); }
+    return;
+  }
   $('#ytWrap').hidden = true; video.hidden = false;
   $('#bufferNote').textContent = 'Getting the video from YouTube…'; $('#bufferNote').classList.add('show');
   let info;
@@ -1929,6 +1949,10 @@ async function ytLoad(file) {
   }
   if (seq !== S.ytSeq || S.current !== file) return;
   S.ytInfo = info;
+  if (S.ytSource === 'mirror' && (window.DWDesktop || window.DWNative) && !S.mirrorWarned) {
+    S.mirrorWarned = true;
+    toast('This app build is out of date, so YouTube runs through a public mirror (360p only). Install the newest build for full quality.', 9000);
+  }
   $('#bufferNote').classList.remove('show');
   ytQualityUi();
   try { await ytAttach(false); }
@@ -2371,7 +2395,7 @@ function updateCtl() {
   $('#seek .buf').style.width = (buf * 100) + '%';
   if (paused) $('#stage').classList.remove('idle');
 }
-setInterval(updateCtl, 250);
+setInterval(updateCtl, 500);
 ['play', 'pause', 'timeupdate', 'durationchange', 'progress'].forEach(ev => video.addEventListener(ev, updateCtl));
 // hide the bar while playing, show it on movement
 function wake() {

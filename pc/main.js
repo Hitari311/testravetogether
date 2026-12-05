@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage, powerSaveBlocker } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -16,6 +16,11 @@ const isGoogleLogin = url => /^https:\/\/([\w-]+\.)*(google\.[a-z.]+|youtube\.co
 
 // Let the partner's "play" start the video without a click on this side.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Keep playing at full speed when the window loses focus or is partly covered
+// (Chromium otherwise throttles timers and compositing, which froze the video).
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -30,6 +35,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
+      backgroundThrottling: false,
       // Needed when falling back to the built-in local copy.
       webSecurity: false
     }
@@ -140,6 +146,14 @@ const trusted = e => { const u = (e.senderFrame && e.senderFrame.url) || ''; ret
 ipcMain.handle('dw-signin', async (e, id, secret) => { if (!trusted(e)) throw new Error('not allowed'); return signIn(String(id || '').trim(), String(secret || '').trim()); });
 ipcMain.handle('dw-token', async e => (trusted(e) ? getToken() : null));
 ipcMain.handle('dw-signout', async e => { if (!trusted(e)) return; cached = null; try { fs.unlinkSync(authFile()); } catch (x) {} });
+
+// Keep the screen awake while something is playing.
+let pwr = -1;
+ipcMain.handle('dw-playing', (e, on) => {
+  if (!trusted(e)) return;
+  if (on && pwr < 0) pwr = powerSaveBlocker.start('prevent-display-sleep');
+  else if (!on && pwr >= 0) { powerSaveBlocker.stop(pwr); pwr = -1; }
+});
 
 // YouTube stream lookups: the page can't make them itself (YouTube refuses the
 // app's origin and doesn't allow cross-origin), so the main process does it.
