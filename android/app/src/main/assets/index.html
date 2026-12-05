@@ -547,6 +547,8 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
             <div class="divider">or paste a link</div>
             <div class="row"><input id="nfLink" placeholder="netflix.com/watch/…"><button class="ghost" id="nfGo">Play</button></div>
             <button class="ghost full" id="nfClose" style="margin-top:12px">Close Netflix</button>
+            <button class="ghost full" id="nfReset" style="margin-top:8px">Sign out &amp; reset Netflix</button>
+            <p class="hint">Use this if Netflix says there's a sign-in problem (error codes with “1957”). Then sign in again.</p>
             <p class="hint" style="margin-top:12px">Experimental: if Netflix shows an error code instead of playing, it's refusing to play inside apps on this device.</p>
           </div>
         </div>
@@ -3224,6 +3226,12 @@ $('#nfGo').onclick = () => {
   if (m) { $('#nfLink').value = ''; loadFile({ kind: 'netflix', id: m[1], name: 'Netflix' }, true); }
   else if (t && NFX) { S.nfBrowsing = true; S.nfShown = null; NFX.open('https://www.netflix.com/title/' + t[1], NF_SCRIPT); layoutNf(); toast('Press play on the title and it opens for both of you'); }
   else toast('Paste a Netflix link (netflix.com/watch/… or /title/…)');
+};
+$('#nfReset').onclick = () => {
+  if (!NFX) return;
+  S.nfBrowsing = true; S.nfShown = null;
+  NFX.open('https://www.netflix.com/clearcookies', NF_SCRIPT); layoutNf();
+  toast('Signed out of Netflix. Sign in again, then pick a title', 6000);
 };
 $('#nfClose').onclick = () => { if (isNF()) { S.current = null; $('#emptyPlayer').hidden = false; } nfHide(); };
 (() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { nfHide(); return o && o(e); }; })();
