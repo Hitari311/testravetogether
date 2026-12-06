@@ -1234,8 +1234,12 @@ function refreshAvatars() {
 function prettyName(n) { return n.replace(/\.[^.]+$/, ''); }
 function baseName(n) { return n.replace(/\.[^.]+$/, '').toLowerCase(); }
 function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+// The Android app's page engine crashes when a whole movie streams through the
+// service worker, so there the video goes straight to Drive (the API key is enough
+// for files shared with "Anyone with the link").
+const SW_VIDEO = !window.DWNative;
 function mediaUrl(id) {
-  const viaSignIn = S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
+  const viaSignIn = SW_VIDEO && S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
   return `${API}/${id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}${viaSignIn ? '&dwauth=1' : ''}`;
 }
 function authHeaders() { return S.authToken ? { Authorization: 'Bearer ' + S.authToken } : {}; }
@@ -3759,7 +3763,9 @@ $$('.tabs button').forEach(b => b.onclick = () => {
 });
 
 /* ---------- Google sign-in (Windows app) + video helper ---------- */
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !SW_VIDEO) {
+  navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+} else if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => {
     if (e.data && e.data.type === 'need-token' && e.ports[0]) e.ports[0].postMessage(S.authToken);

@@ -171,6 +171,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                lastUrl = url == null ? "" : url;
+                crumb("page loaded " + lastUrl);
                 String host = url == null ? "" : String.valueOf(Uri.parse(url).getHost());
                 if (host.equals(Uri.parse(REMOTE_URL).getHost())) injectOldStorage();
                 // Signed in once YouTube itself has loaded (it saves the login), then return to DriveWatch.
@@ -188,7 +190,9 @@ public class MainActivity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 boolean crashed = Build.VERSION.SDK_INT >= 26 && detail != null && detail.didCrash();
-                saveCrash("Page engine " + (crashed ? "crashed" : "was closed by Android (low memory)"));
+                if (view != web) { try { view.destroy(); } catch (Exception ignored) { } return true; }
+                saveCrash("Page engine " + (crashed ? "crashed" : "was closed by Android (low memory)")
+                        + "\nPage: " + lastUrl + "\nLast page messages:\n" + crumbs());
                 try { root.removeView(view); } catch (Exception ignored) { }
                 try { view.destroy(); } catch (Exception ignored) { }
                 if (view == web) {
@@ -218,6 +222,13 @@ public class MainActivity extends Activity {
         });
 
         chrome = new WebChromeClient() {
+            // last page messages, added to the crash report
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                if (m != null) crumb(m.messageLevel() + " " + m.message() + " @" + m.lineNumber());
+                return false;
+            }
+
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -246,6 +257,12 @@ public class MainActivity extends Activity {
                 cs.setDomStorageEnabled(true);
                 cs.setUserAgentString(view.getSettings().getUserAgentString());
                 child.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                        if (popup == v) { try { root.removeView(v); } catch (Exception ignored) { } popup = null; }
+                        try { v.destroy(); } catch (Exception ignored) { }
+                        return true;
+                    }
                     @Override
                     public void onPageFinished(WebView v, String url) {
                         String host = url == null ? "" : String.valueOf(Uri.parse(url).getHost());
@@ -797,6 +814,12 @@ public class MainActivity extends Activity {
             w.getSettings().setDomStorageEnabled(true);
             w.getSettings().setAllowFileAccess(true);
             w.setWebViewClient(new WebViewClient() {
+                // all page views share one engine: without this, its crash would close the app
+                @Override
+                public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                    try { v.destroy(); } catch (Exception ignored) { }
+                    return true;
+                }
                 @Override
                 public void onPageFinished(WebView v, String url) {
                     if (done[0]) return;
@@ -828,13 +851,27 @@ public class MainActivity extends Activity {
     }
 
     // ---- crash report: saved when the app dies, shown (with Copy) on the next start ----
+    private String lastUrl = "";
+    private final java.util.ArrayDeque<String> crumbs = new java.util.ArrayDeque<>();
+    private void crumb(String s) {
+        if (s == null) return;
+        if (s.length() > 300) s = s.substring(0, 300);
+        synchronized (crumbs) {
+            crumbs.addLast(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " " + s);
+            while (crumbs.size() > 25) crumbs.removeFirst();
+        }
+    }
+    private String crumbs() {
+        synchronized (crumbs) { return android.text.TextUtils.join("\n", crumbs); }
+    }
+
     private void installCrashLog() {
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         if (prev != null && prev.getClass().getName().startsWith(getClass().getName())) return;
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             java.io.StringWriter sw = new java.io.StringWriter();
             e.printStackTrace(new java.io.PrintWriter(sw));
-            saveCrash(sw.toString());
+            saveCrash(sw.toString() + "\nLast page messages:\n" + crumbs());
             if (prev != null) prev.uncaughtException(t, e);
         });
     }
@@ -842,7 +879,7 @@ public class MainActivity extends Activity {
     private void saveCrash(String text) {
         try {
             String s = "DriveWatch " + appVersion() + " · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL + "\n" + text;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("lastCrash", s.length() > 6000 ? s.substring(0, 6000) : s).commit();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("lastCrash", s.length() > 9000 ? s.substring(0, 9000) : s).commit();
         } catch (Exception ignored) { }
     }
 
