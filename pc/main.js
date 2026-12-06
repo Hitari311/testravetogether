@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, ipcMain, safeStorage, powerSaveBlocker, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, powerSaveBlocker, screen, nativeImage } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -224,21 +224,78 @@ ipcMain.handle('dw-badge', (e, count, png) => {
   mainWin.setOverlayIcon(nativeImage.createFromDataURL(png), n === 1 ? '1 new message' : `${n} new messages`);
 });
 
-app.whenReady().then(() => {
+/* ---------- updates: checked every time the app starts, installed before it opens ----------
+   A small window shows the progress; the update installs silently and DriveWatch
+   reopens by itself. No internet or GitHub down: the app just opens as it is. */
+let splash = null;
+function splashHtml() {
+  let icon = '';
+  try { icon = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'icon.png')).toString('base64'); } catch (e) {}
+  return `<!doctype html><meta charset="utf-8"><style>
+    html,body{margin:0;height:100%;background:transparent;font:14px "Segoe UI",system-ui,sans-serif;color:#eeedf4;user-select:none;overflow:hidden}
+    .c{box-sizing:border-box;height:100%;border-radius:18px;background:#0e0d14;border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;-webkit-app-region:drag}
+    img{width:64px;height:64px;border-radius:16px}
+    b{font-size:17px;font-weight:600}
+    #t{color:#a9a4bd;font-size:13px;height:17px}
+    .bar{width:220px;height:5px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
+    #f{height:100%;width:30%;border-radius:5px;background:linear-gradient(90deg,#ff5d8f,#8b6cff);animation:s 1.1s ease-in-out infinite alternate}
+    #f.d{animation:none;transition:width .25s}
+    @keyframes s{from{margin-left:0}to{margin-left:70%}}
+  </style><div class="c">${icon ? `<img src="${icon}">` : ''}<b>DriveWatch</b><div id="t">Checking for updates…</div><div class="bar"><div id="f"></div></div></div>`;
+}
+function splashSet(text, pct) {
+  if (!splash || splash.isDestroyed()) return;
+  const js = `document.getElementById('t').textContent=${JSON.stringify(text)};` +
+    (pct == null ? '' : `var f=document.getElementById('f');f.className='d';f.style.width='${Math.max(2, Math.min(100, pct)).toFixed(0)}%';`);
+  splash.webContents.executeJavaScript(js).catch(() => {});
+}
+function updateGate() {
+  return new Promise(done => {
+    splash = new BrowserWindow({
+      width: 340, height: 220, frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false,
+      center: true, show: false, title: 'DriveWatch', icon: path.join(__dirname, 'icon.png'),
+      webPreferences: { contextIsolation: true, sandbox: true }
+    });
+    splash.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(splashHtml()));
+    splash.once('ready-to-show', () => splash && splash.show());
+    let finished = false, watchdog = null;
+    const open = () => {
+      if (finished) return; finished = true; clearTimeout(watchdog);
+      for (const [ev, fn] of handlers) autoUpdater.off(ev, fn);
+      done();
+    };
+    // nothing heard for a while (offline, GitHub slow, download stalled): open the app anyway
+    const wait = ms => { clearTimeout(watchdog); watchdog = setTimeout(open, ms); };
+    wait(12000);
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    const mb = n => (n / 1048576).toFixed(0);
+    const handlers = [
+      ['update-not-available', () => open()],
+      ['error', () => open()],
+      ['update-available', info => { wait(60000); splashSet(`Updating to ${info.version}…`, 0); }],
+      ['download-progress', p => { wait(60000); splashSet(`Updating… ${mb(p.transferred)} of ${mb(p.total)} MB`, p.percent); }],
+      ['update-downloaded', () => {
+        clearTimeout(watchdog); finished = true;
+        splashSet('Installing…', 100);
+        // silent install, then DriveWatch starts again on the new version
+        setTimeout(() => autoUpdater.quitAndInstall(true, true), 600);
+      }]
+    ];
+    for (const [ev, fn] of handlers) autoUpdater.on(ev, fn);
+    autoUpdater.checkForUpdates().catch(open);
+  });
+}
+
+// one DriveWatch at a time: opening it again just brings the window forward
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); } });
+
+app.whenReady().then(async () => {
+  if (app.isPackaged) await updateGate();
   createWindow();
+  if (splash && !splash.isDestroyed()) { const s = splash; splash = null; mainWin.once('ready-to-show', () => s.destroy()); setTimeout(() => { if (!s.isDestroyed()) s.destroy(); }, 4000); }
   mainWin.on('focus', () => { hideToast(); mainWin.flashFrame(false); });
   mainWin.on('closed', () => { if (toastWin && !toastWin.isDestroyed()) toastWin.destroy(); mainWin = null; });
-  // New versions are published to GitHub Releases; download them in the background.
-  if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {});
-});
-autoUpdater.on('update-downloaded', info => {
-  dialog.showMessageBox({
-    type: 'info',
-    buttons: ['Restart now', 'Later'],
-    defaultId: 0,
-    title: 'DriveWatch update',
-    message: `DriveWatch ${info.version} is ready`,
-    detail: 'Restart the app to finish updating. If you choose Later, it updates the next time you close DriveWatch.'
-  }).then(r => { if (r.response === 0) autoUpdater.quitAndInstall(); });
 });
 app.on('window-all-closed', () => app.quit());
