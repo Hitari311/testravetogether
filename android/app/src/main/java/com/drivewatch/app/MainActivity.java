@@ -48,6 +48,9 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.util.EventLogger;
 import androidx.media3.ui.PlayerView;
 
 import java.io.BufferedReader;
@@ -172,7 +175,7 @@ public class MainActivity extends Activity {
                     signingIn = false;
                     CookieManager.getInstance().flush();
                     Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
-                    view.loadUrl(REMOTE_URL + "?app=android&v=" + appVersion() + "&ytsignedin=1");
+                    view.loadUrl(REMOTE_URL + "&app=android&v=" + appVersion() + "&ytsignedin=1");
                 }
             }
 
@@ -223,7 +226,7 @@ public class MainActivity extends Activity {
                             CookieManager.getInstance().flush();
                             Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
                             if (popup != null) { root.removeView(popup); popup.destroy(); popup = null; }
-                            web.loadUrl(REMOTE_URL + "?app=android&v=" + appVersion() + "&ytsignedin=1");
+                            web.loadUrl(REMOTE_URL + "&app=android&v=" + appVersion() + "&ytsignedin=1");
                         }
                     }
                 });
@@ -261,7 +264,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else {
             web.clearCache(true); // always fetch the newest version
-            web.loadUrl(REMOTE_URL + "?app=android&v=" + appVersion());
+            web.loadUrl(debugUrl());
             checkForUpdate();
         }
     }
@@ -368,6 +371,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void playerStart(String url, boolean hls, double pos, float rate, float vol, boolean muted) {
             plStart(url, hls, pos, rate, vol, muted);
+        }
+        @JavascriptInterface
+        public void playerStartSplit(String videoUrl, String audioUrl, double pos, float rate, float vol, boolean muted) {
+            plStartSplit(videoUrl, audioUrl, pos, rate, vol, muted);
         }
         @JavascriptInterface
         public void playerPlay() { runOnUiThread(() -> { if (player != null) player.setPlayWhenReady(true); }); }
@@ -514,6 +521,7 @@ public class MainActivity extends Activity {
                 .setAllowCrossProtocolRedirects(true);
         hlsFactory = new HlsMediaSource.Factory(http);
         player = new ExoPlayer.Builder(this).build();
+        player.addAnalyticsListener(new EventLogger());
         player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(new Player.Listener() {
@@ -563,6 +571,34 @@ public class MainActivity extends Activity {
         });
     }
 
+    // Explicit H.264 video + AAC audio merged by ExoPlayer. HLS lets the ABR pick
+    // AV1/VP9 renditions, which some phones decode badly (stutter or nothing).
+    private void plStartSplit(final String videoUrl, final String audioUrl, final double pos, final float rate, final float vol, final boolean muted) {
+        runOnUiThread(() -> {
+            ensurePlayer();
+            player.stop();
+            player.clearMediaItems();
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                    .setUserAgent("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                    .setAllowCrossProtocolRedirects(true)
+                    .setDefaultRequestProperties(buildPlaybackHeaders());
+            ProgressiveMediaSource.Factory f = new ProgressiveMediaSource.Factory(http);
+            if (audioUrl == null || audioUrl.isEmpty()) {
+                player.setMediaSource(f.createMediaSource(MediaItem.fromUri(videoUrl)));
+            } else {
+                player.setMediaSource(new MergingMediaSource(
+                        f.createMediaSource(MediaItem.fromUri(videoUrl)),
+                        f.createMediaSource(MediaItem.fromUri(audioUrl))));
+            }
+            player.prepare();
+            if (pos > 0.1) player.seekTo((long) (pos * 1000));
+            player.setPlaybackSpeed(rate > 0 ? rate : 1f);
+            player.setVolume(muted ? 0f : vol);
+            player.setPlayWhenReady(true);
+            emit("ready", 1);
+        });
+    }
+
     private void plStop() {
         runOnUiThread(() -> {
             if (player != null) { player.setPlayWhenReady(false); player.stop(); player.clearMediaItems(); }
@@ -596,7 +632,13 @@ public class MainActivity extends Activity {
     }
 
     // Open a link in Brave if it's installed, otherwise in the default browser.
-    private void openInBrowser(Uri uri) {
+    private String debugUrl() {
+    Uri data = getIntent() != null ? getIntent().getData() : null;
+    if (data != null) return data.toString();
+    return REMOTE_URL + "&app=android&v=" + appVersion();
+}
+
+private void openInBrowser(Uri uri) {
         Intent brave = new Intent(Intent.ACTION_VIEW, uri).setPackage("com.brave.browser");
         try { startActivity(brave); return; } catch (Exception ignored) { }
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }

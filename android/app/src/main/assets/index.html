@@ -1072,6 +1072,7 @@ body.native-yt .aurora{display:none}
 
 <script>
 'use strict';
+fetch('/__log?m=BOOT').catch(()=>{});
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const video = $('#video');
@@ -2353,9 +2354,10 @@ async function ytViaClients(id) {
     let j;
     try {
       j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', ytReqHeaders(client), body));
-    } catch (e) { why = String(e.message || e); continue; }
+    } catch (e) { why = String(e.message || e); dlog('client ' + client.ctx.clientName + ' ERR ' + why); continue; }
     const ps = j.playabilityStatus || {};
     if (j.responseContext && j.responseContext.visitorData) store.set('ytVisitor', j.responseContext.visitorData);
+    dlog('client ' + client.ctx.clientName + ' -> ' + (ps.status || 'OK') + ' ' + (ps.reason || '') + ' hls=' + !!j.streamingData?.hlsManifestUrl + ' adapt=' + (j.streamingData?.adaptiveFormats || []).length + ' muxed=' + (j.streamingData?.formats || []).length);
     if (ps.status && ps.status !== 'OK') {
       why = ps.reason || ps.status;
       S.ytBot = ytIsBotCheck(why);
@@ -2427,9 +2429,10 @@ function ytPairs(info, want, muxedOnly, trackId) {
   const tracks = focus => {
     const base = sameTrack.length ? sameTrack : info.audio;
     return base.slice().sort((a, b) => {
-      // within the chosen track: muxed container first, then best bitrate
-      const ca = (a.mime.includes(focus) ? 2 : 0) + (/mp4a/.test(a.mime) ? 1 : /opus/.test(a.mime) ? 0.5 : 0);
-      const cb = (b.mime.includes(focus) ? 2 : 0) + (/mp4a/.test(b.mime) ? 1 : /opus/.test(b.mime) ? 0.5 : 0);
+      // Opus/WebM audio first: its index sits at the front so it streams, while
+      // m4a_dash keeps it at the tail and stalls playback after a few seconds.
+      const ca = (a.mime.includes(focus) ? 1 : 0) + (/opus/.test(a.mime) ? 2 : 0);
+      const cb = (b.mime.includes(focus) ? 1 : 0) + (/opus/.test(b.mime) ? 2 : 0);
       return (cb - ca) || (b.br - a.br);
     });
   };
@@ -2541,7 +2544,7 @@ async function ytMuxed(id) {
       if (found.some(f => f.h >= 720)) break;
     } catch (e) { /* next client */ }
   }
-  S.ytMuxed = found.sort((a, b) => b.h - a.h);
+  dlog('muxed found ' + found.map(f => f.h).join(',')); S.ytMuxed = found.sort((a, b) => b.h - a.h);
   return S.ytMuxed;
 }
 function ytWantsCompat() { return cfg.ytMode === 'compat' || (cfg.ytMode !== 'best' && (S.ytCompatAuto || S.ytMuxedLikely)); }
@@ -2698,9 +2701,10 @@ async function ytHlsStart(url) {
 async function ytPlayPair(pair) {
   await new Promise((res, rej) => {
     const clean = () => { video.removeEventListener('loadedmetadata', ok); video.removeEventListener('error', bad); clearTimeout(t); };
-    const ok = () => { clean(); res(); };
-    const bad = () => { clean(); rej(new Error('format')); };
-    const t = setTimeout(() => { clean(); rej(new Error('timeout')); }, 15000);
+    const host = (() => { try { return new URL(pair.video).host.split('.')[0] + ' itag=' + (new URL(pair.video).searchParams.get('itag') || '?'); } catch (e) { return 'bad-url'; } })();
+    const ok = () => { clean(); dlog('pair OK ' + host + ' audio=' + !!pair.audio); res(); };
+    const bad = () => { clean(); dlog('pair ERR ' + host + ' audio=' + !!pair.audio + ' code=' + (video.error && video.error.code) + ' ' + (video.error && video.error.message)); rej(new Error('format')); };
+    const t = setTimeout(() => { clean(); dlog('pair TIMEOUT ' + host + ' audio=' + !!pair.audio + ' rs=' + video.readyState); rej(new Error('timeout')); }, 15000);
     video.addEventListener('loadedmetadata', ok);
     video.addEventListener('error', bad);
     ytAudio.src = pair.audio || '';
@@ -2709,6 +2713,7 @@ async function ytPlayPair(pair) {
     video.load();
   });
 }
+function dlog(m) { try { console.log('DWLOG ' + m); } catch (e) {} }
 const ytNativePlayer = () => !!(window.DWNative && DWNative.playerStart);
 function ytNativeStop() {
   if (window.DWNative && DWNative.playerStop) { try { DWNative.playerStop(); } catch (e) {} }
@@ -2745,6 +2750,7 @@ window.__dwPl = (evt, v) => {
   }
   if (evt === 'ended') { S.ytPaused = true; video.dispatchEvent(new Event('pause')); return; }
   if (evt === 'error') {
+    dlog('NATIVE player error ' + v);
     const wait = S.ytReadyWait; S.ytReadyWait = null;
     if (S.ytNative) ytNativeFailed(String(v));
     else if (wait) wait();
@@ -2756,21 +2762,50 @@ async function ytAttach(keepPlace) {
   const seq = S.ytSeq;
   S.ytAttaching = true;
   try {
-    if (ytNativePlayer() && !S.ytNativeFailed && S.ytInfo.hls) {
+    if (ytNativePlayer() && !S.ytNativeFailed) {
       S.ytNative = true; document.body.classList.add('native-yt');
       ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
       ytHlsDestroy();
+      const vol = store.get('vol', { v: 100, muted: false });
+      const vArg = () => [(vol.v || 0) / 100, !!vol.muted];
+      const startWith = fn => new Promise((res, rej) => {
+        const timer = setTimeout(() => rej(new Error('native timeout')), 15000);
+        S.ytReadyWait = err => { clearTimeout(timer); err ? rej(new Error(err)) : res(); };
+        if (DWNative.playerBg) DWNative.playerBg(true);
+        try { fn(); } catch (e) { clearTimeout(timer); rej(e); }
+      });
       try {
-        const vol = store.get('vol', { v: 100, muted: false });
-        const outcome = await new Promise(resolve => {
-          const done = why => { clearTimeout(timer); resolve(why); };
-          const timer = setTimeout(() => done('native timeout'), 15000);
-          S.ytReadyWait = () => done(null);
-          if (DWNative.playerBg) DWNative.playerBg(true);
-          DWNative.playerStart(S.ytInfo.hls, true, pos, S.rate || 1, (vol.v || 0) / 100, !!vol.muted);
-        });
+        if (!S.ytInfo.muxed.length) { try { S.ytInfo.muxed = await ytMuxed(S.current.id); } catch (e) {} }
+        let started = false;
+        // 1) explicit H.264 + AAC pair (ytPairs prefers avc1) — avoids the ABR
+        //    picking AV1/VP9 renditions the phone decodes badly
+        if (!ytWantsCompat() && DWNative.playerStartSplit) {
+          for (const pair of ytPairs(S.ytInfo, cfg.ytq, false, S.ytTrack).slice(0, 3)) {
+            try {
+              S.ytNative = true;
+              await startWith(() => DWNative.playerStartSplit(pair.video, pair.audio || '', pos, S.rate || 1, ...vArg()));
+              dlog('NATIVE split ok audio=' + !!pair.audio); started = true; break;
+            } catch (e) { dlog('NATIVE split fail ' + (e && e.message)); }
+          }
+        }
+        // 2) single muxed file
+        if (!started && S.ytInfo.muxed.length) {
+          try {
+            S.ytNative = true;
+            await startWith(() => DWNative.playerStart(S.ytInfo.muxed[0].url, false, pos, S.rate || 1, ...vArg()));
+            dlog('NATIVE muxed ok'); started = true;
+          } catch (e) { dlog('NATIVE muxed fail ' + (e && e.message)); }
+        }
+        // 3) HLS
+        if (!started && S.ytInfo.hls) {
+          try {
+            S.ytNative = true;
+            await startWith(() => DWNative.playerStart(S.ytInfo.hls, true, pos, S.rate || 1, ...vArg()));
+            dlog('NATIVE hls ok'); started = true;
+          } catch (e) { dlog('NATIVE hls fail ' + (e && e.message)); }
+        }
         if (seq !== S.ytSeq) return;
-        if (outcome) throw new Error(outcome);
+        if (!started) throw new Error('native');
         S.ignoreUntil = 0;
         S.ytTime = pos; S.ytReady = true;
         applyVolume();
@@ -6366,6 +6401,20 @@ function sendGif(url, sticker) {
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
 if (cfg.name) goLobby(); else { fillSetup(); show('setup'); }
-</script>
+// DEBUG_START � only used by the emulator build (?debug=<videoId>)
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const id = qs.get('debug');
+  dlog('debug hook href=' + location.href);
+  if (!id) return;
+  document.querySelector('#fName').value = 'Test';
+  cfg.name = 'Test'; if (qs.get('compat')) cfg.ytMode = 'compat'; if (qs.get('q')) cfg.ytq = qs.get('q');
+  S.isHost = true; S.welcomed = true;
+  show('room');
+  document.querySelector('#codeTxt').textContent = 'DEBUG';
+  setTimeout(() => loadFile({ kind: 'yt', id, name: 'debug' }, false), 400);
+  setInterval(() => dlog('T=' + (+S.ytTime||0).toFixed(1) + ' paused=' + S.ytPaused + ' native=' + S.ytNative), 3000);
+})();
+// DEBUG_END</script>
 </body>
 </html>
