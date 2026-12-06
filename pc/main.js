@@ -17,11 +17,12 @@ const isGoogleLogin = url => /^https:\/\/([\w-]+\.)*(google\.[a-z.]+|youtube\.co
 // Let the partner's "play" start the video without a click on this side.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Keep playing at full speed when the window loses focus or is partly covered
-// (Chromium otherwise throttles timers and compositing, which froze the video).
-app.commandLine.appendSwitch('disable-background-timer-throttling');
+// (Chromium otherwise throttles compositing, which froze the video). Timer
+// throttling is switched per window instead: off while playing, on otherwise
+// (see dw-playing), so a minimized DriveWatch with nothing on saves battery.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,IntensiveWakeUpThrottling');
 
 let mainWin = null;
 function createWindow() {
@@ -37,7 +38,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
-      backgroundThrottling: false,
+      backgroundThrottling: true,
       // Needed when falling back to the built-in local copy.
       webSecurity: false
     }
@@ -162,6 +163,7 @@ ipcMain.handle('dw-signout', async e => { if (!trusted(e)) return; cached = null
 let pwr = -1;
 ipcMain.handle('dw-playing', (e, on) => {
   if (!trusted(e)) return;
+  try { e.sender.setBackgroundThrottling(!on); } catch (x) {}
   if (on && pwr < 0) pwr = powerSaveBlocker.start('prevent-display-sleep');
   else if (!on && pwr >= 0) { powerSaveBlocker.stop(pwr); pwr = -1; }
 });

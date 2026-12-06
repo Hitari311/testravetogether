@@ -5402,6 +5402,7 @@ async function renderSuggest() {
 setInterval(() => {
   const want = !S.current && $('#room').classList.contains('active');
   if (!want) { $('#suggest').hidden = true; return; }
+  if (document.hidden) return; // no fetching suggestions nobody can see
   if (S.sgStarted && Date.now() - S.sgStarted < 30000 && !$('#suggest').hidden) return; // one is still loading
   if ($('#suggest').hidden || Date.now() - (S.sgAt || 0) > 10 * 60e3) { S.sgStarted = Date.now(); Promise.resolve(renderSuggest()).catch(() => {}).finally(() => { S.sgStarted = 0; if (!S.sgAt) S.sgAt = Date.now(); }); }
 }, 1500);
