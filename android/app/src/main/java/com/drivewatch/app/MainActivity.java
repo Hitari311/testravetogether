@@ -103,11 +103,13 @@ public class MainActivity extends Activity {
     private WebView popup;
     private PlayerView playerView;
     private ExoPlayer player;
+    private boolean playbackWithCookies = true;
+    private String lastVideo, lastAudio;
     private HlsMediaSource.Factory hlsFactory;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (player != null) emit("pos", player.getCurrentPosition() / 1000.0);
+            if (player != null && web != null) emit("pos", player.getCurrentPosition() / 1000.0);
             ui.postDelayed(this, 500);
         }
     };
@@ -169,13 +171,14 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 String host = url == null ? "" : String.valueOf(Uri.parse(url).getHost());
+                if (host.equals(Uri.parse(REMOTE_URL).getHost())) injectOldStorage();
                 // Signed in once YouTube itself has loaded (it saves the login), then return to DriveWatch.
                 // accounts.youtube.com shows up mid-redirect and must not count yet.
                 if (signingIn && host.endsWith("youtube.com") && !host.startsWith("accounts.")) {
                     signingIn = false;
                     CookieManager.getInstance().flush();
                     Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
-                    view.loadUrl(REMOTE_URL + "&app=android&v=" + appVersion() + "&ytsignedin=1");
+                    view.loadUrl(remoteUrl() + "&ytsignedin=1");
                 }
             }
 
@@ -226,7 +229,7 @@ public class MainActivity extends Activity {
                             CookieManager.getInstance().flush();
                             Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
                             if (popup != null) { root.removeView(popup); popup.destroy(); popup = null; }
-                            web.loadUrl(REMOTE_URL + "&app=android&v=" + appVersion() + "&ytsignedin=1");
+                            web.loadUrl(remoteUrl() + "&ytsignedin=1");
                         }
                     }
                 });
@@ -264,6 +267,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else {
             web.clearCache(true); // always fetch the newest version
+            readOldStorage();
             web.loadUrl(debugUrl());
             checkForUpdate();
         }
@@ -460,14 +464,7 @@ public class MainActivity extends Activity {
                         // header on a client that ignores cookies can upset YouTube.
                         String cookie = CookieManager.getInstance().getCookie("https://www.youtube.com");
                         if (wantsAuth && cookie != null && !cookie.isEmpty()) {
-                            c.setRequestProperty("Cookie", cookie);
-                            String sapisid = cookieValue(cookie, "SAPISID");
-                            if (sapisid == null) sapisid = cookieValue(cookie, "__Secure-3PAPISID");
-                            if (sapisid != null) {
-                                long ts = System.currentTimeMillis() / 1000;
-                                c.setRequestProperty("Authorization", "SAPISIDHASH " + ts + "_" + sha1(ts + " " + sapisid + " https://www.youtube.com"));
-                                c.setRequestProperty("X-Origin", "https://www.youtube.com");
-                            }
+                            for (java.util.Map.Entry<String, String> e : authHeaders().entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
                         }
                         try (OutputStream os = c.getOutputStream()) { os.write(body.getBytes("UTF-8")); }
                         code = c.getResponseCode();
@@ -531,6 +528,16 @@ public class MainActivity extends Activity {
                 // as HTTP 403 inside the loader.
                 String why = PlaybackException.getErrorCodeName(e.errorCode);
                 if (e.getCause() != null && e.getCause().getMessage() != null) why += ": " + e.getCause().getMessage();
+                // A signed-in session's media URL can 403 when the cookie/hash is
+                // stale; retry the same spot without them before giving up.
+                if (e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS && playbackWithCookies && lastVideo != null) {
+                    playbackWithCookies = false;
+                    double at = player != null ? player.getCurrentPosition() / 1000.0 : 0;
+                    float vol = player != null ? player.getVolume() : 1f;
+                    plStartSplit(lastVideo, lastAudio, at, player != null ? player.getPlaybackParameters().speed : 1f, vol, vol == 0f);
+                    emit("info", "retrying without cookies");
+                    return;
+                }
                 emit("error", why);
             }
             @Override public void onPlaybackStateChanged(int st) {
@@ -550,6 +557,8 @@ public class MainActivity extends Activity {
     private void plStart(final String url, final boolean hls, final double pos, final float rate, final float vol, final boolean muted) {
         runOnUiThread(() -> {
             ensurePlayer();
+            lastVideo = null; lastAudio = null;
+            playbackWithCookies = true;
             player.stop();
             player.clearMediaItems();
             // Same headers the page sends: googlevideo can refuse bare requests,
@@ -576,6 +585,8 @@ public class MainActivity extends Activity {
     private void plStartSplit(final String videoUrl, final String audioUrl, final double pos, final float rate, final float vol, final boolean muted) {
         runOnUiThread(() -> {
             ensurePlayer();
+            if (videoUrl != null && !videoUrl.equals(lastVideo)) playbackWithCookies = true;
+            lastVideo = videoUrl; lastAudio = audioUrl;
             player.stop();
             player.clearMediaItems();
             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
@@ -601,6 +612,7 @@ public class MainActivity extends Activity {
 
     private void plStop() {
         runOnUiThread(() -> {
+            lastVideo = null; lastAudio = null;
             if (player != null) { player.setPlayWhenReady(false); player.stop(); player.clearMediaItems(); }
             emit("stopped", 1);
         });
@@ -609,12 +621,28 @@ public class MainActivity extends Activity {
     // Headers ExoPlayer needs to fetch googlevideo manifests/segments. Referer
     // and Origin make the request look like it came from the page, and a stale
     // or bare request is exactly what googlevideo 403s.
+    // Auth headers for both the API call and the media fetches. googlevideo
+    // rejects a signed-in session's media URLs without the matching SAPISIDHASH.
+    private java.util.Map<String, String> authHeaders() {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        String cookie = CookieManager.getInstance().getCookie("https://www.youtube.com");
+        if (cookie == null || cookie.isEmpty()) return h;
+        h.put("Cookie", cookie);
+        String sapisid = cookieValue(cookie, "SAPISID");
+        if (sapisid == null) sapisid = cookieValue(cookie, "__Secure-3PAPISID");
+        if (sapisid != null) {
+            long ts = System.currentTimeMillis() / 1000;
+            h.put("Authorization", "SAPISIDHASH " + ts + "_" + sha1(ts + " " + sapisid + " https://www.youtube.com"));
+            h.put("X-Origin", "https://www.youtube.com");
+        }
+        return h;
+    }
+
     private java.util.Map<String, String> buildPlaybackHeaders() {
         java.util.Map<String, String> h = new java.util.HashMap<>();
         h.put("Referer", "https://www.youtube.com/");
         h.put("Origin", "https://www.youtube.com");
-        String cookie = CookieManager.getInstance().getCookie("https://www.youtube.com");
-        if (cookie != null && !cookie.isEmpty()) h.put("Cookie", cookie);
+        if (playbackWithCookies) h.putAll(authHeaders());
         return h;
     }
 
@@ -631,14 +659,21 @@ public class MainActivity extends Activity {
         catch (Exception e) { return "?"; }
     }
 
-    // Open a link in Brave if it's installed, otherwise in the default browser.
+    // The address the app opens. Another app may launch us with a link, but only
+    // DriveWatch's own site is accepted (the page gets the DWNative bridge).
     private String debugUrl() {
-    Uri data = getIntent() != null ? getIntent().getData() : null;
-    if (data != null) return data.toString();
-    return REMOTE_URL + "&app=android&v=" + appVersion();
-}
+        Uri data = getIntent() != null ? getIntent().getData() : null;
+        if (data != null && "https".equals(data.getScheme())
+                && Uri.parse(REMOTE_URL).getHost().equals(data.getHost())) return data.toString();
+        return remoteUrl();
+    }
 
-private void openInBrowser(Uri uri) {
+    private String remoteUrl() {
+        return REMOTE_URL + "?app=android&v=" + appVersion();
+    }
+
+    // Open a link in Brave if it's installed, otherwise in the default browser.
+    private void openInBrowser(Uri uri) {
         Intent brave = new Intent(Intent.ACTION_VIEW, uri).setPackage("com.brave.browser");
         try { startActivity(brave); return; } catch (Exception ignored) { }
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
@@ -717,11 +752,65 @@ private void openInBrowser(Uri uri) {
         }
     }
 
+    // Until 1.0.x the app always ran from file:// (a typo in the address), so names,
+    // settings and friends were saved there. Copy them once into the site's storage.
+    private static final String PREFS = "dw";
+    private void readOldStorage() {
+        final android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (sp.getBoolean("storageMigrated", false) || sp.contains("oldStorage")) return;
+        try {
+            final WebView w = new WebView(this);
+            w.getSettings().setJavaScriptEnabled(true);
+            w.getSettings().setDomStorageEnabled(true);
+            w.getSettings().setAllowFileAccess(true);
+            w.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageFinished(WebView v, String url) {
+                    v.evaluateJavascript("(function(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k);}return JSON.stringify(o);})()", value -> {
+                        String json = "{}";
+                        try { json = new JSONArray("[" + value + "]").getString(0); } catch (Exception ignored) { }
+                        if (json.length() <= 2) sp.edit().putBoolean("storageMigrated", true).apply();
+                        else { sp.edit().putString("oldStorage", json).apply(); injectOldStorage(); }
+                        w.destroy();
+                    });
+                }
+            });
+            w.loadUrl("file:///android_asset/migrate.html");
+        } catch (Exception e) {
+            sp.edit().putBoolean("storageMigrated", true).apply();
+        }
+    }
+
+    private void injectOldStorage() {
+        final android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final String json = sp.getString("oldStorage", null);
+        if (json == null || web == null) return;
+        String url = web.getUrl();
+        if (url == null || !Uri.parse(REMOTE_URL).getHost().equals(Uri.parse(url).getHost())) return;
+        sp.edit().remove("oldStorage").putBoolean("storageMigrated", true).apply();
+        String js = "(function(){try{var o=" + JSONObject.quote(json) + ";o=JSON.parse(o);"
+                + "for(var k in o)localStorage.setItem(k,o[k]);return 1;}catch(e){return 0;}})()";
+        web.evaluateJavascript(js, v -> { if ("1".equals(v)) web.reload(); });
+    }
+
     // If the online version can't be reached, use the copy built into the app.
+    // It is loaded under the site's own address (not file://): a file:// page sends no
+    // website to Google, so an API key limited to the site answers every Drive request
+    // with 403, and its settings would live apart from the online version's.
     private void useFallback() {
         if (usingFallback) return;
         usingFallback = true;
-        web.post(() -> web.loadUrl(LOCAL_URL));
+        web.post(() -> {
+            try (InputStream in = getAssets().open("index.html")) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                web.loadDataWithBaseURL(remoteUrl() + "&offline=1", bo.toString("UTF-8"), "text/html", "UTF-8", null);
+            } catch (Exception e) {
+                web.loadUrl(LOCAL_URL);
+            }
+        });
     }
 
     @SuppressWarnings("deprecation")

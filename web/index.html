@@ -794,7 +794,7 @@ body.native-yt .aurora{display:none}
     </select>
     <label>YouTube default quality <span style="opacity:.7">(you can change it while watching)</span></label>
     <select id="fYtq">
-      <option value="auto">Automatic (up to 720p)</option>
+      <option value="auto">Automatic (up to 480p)</option>
       <option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option>
       <option value="480">480p</option><option value="360">360p</option><option value="240">240p</option>
       <option value="best">Best available</option>
@@ -1637,7 +1637,7 @@ async function handle(d) {
       sysMsg(`${S.peerName || 'Partner'} added subtitles “${d.name}”`);
       break;
     case 'auth':
-      if (!S.isHost && d.token) setAuthToken(d.token);
+      if (!S.isHost && d.token) setAuthToken(str(d.token, 4096) || null);
       break;
     case 'suboffset':
       setSubOffset(d.o, false);
@@ -2034,7 +2034,9 @@ async function probeDrive(file) {
     if (r.ok) { ac.abort(); return { ok: true, status: r.status, type: r.headers.get('content-type') || '' }; }
     const j = await r.json().catch(() => ({}));
     const err = j.error || {};
-    return { ok: false, status: r.status, reason: ((err.errors || [])[0] || {}).reason || '', message: err.message || '' };
+    // Newer Google errors put the reason in details[] (e.g. API_KEY_HTTP_REFERRER_BLOCKED), not errors[].
+    const reason = ((err.errors || [])[0] || {}).reason || ((err.details || []).find(d => d && d.reason) || {}).reason || err.status || '';
+    return { ok: false, status: r.status, reason, message: err.message || '' };
   } catch (e) {
     return e.name === 'AbortError' ? { ok: true, status: 200 } : { ok: false, status: 0, reason: 'network', message: String(e.message || e) };
   } finally { clearTimeout(t); }
@@ -2044,6 +2046,8 @@ function driveErrorText(p) {
   if (p.status === 0) return `Can't reach Google Drive. Check your internet connection and try again. ${why}`;
   if (/quota|rate|limit/i.test(p.reason + ' ' + p.message))
     return `Google Drive has temporarily limited this file (too many plays/downloads today). Wait a few hours, or in Drive right-click the file → Make a copy and play the copy. ${why}`;
+  if (/API_KEY|referer|referrer|blocked/i.test(p.reason + ' ' + p.message))
+    return `The API key refused this app (${p.message || p.reason}). In Google Cloud → Credentials, open the key and allow this site under Website restrictions, or set restrictions to None and keep only the Drive API. ${why}`;
   if (p.status === 403 || p.status === 404) return `Drive won't share this file. Check it's inside the shared folder and the folder is “Anyone with the link”. ${why}`;
   return `Google Drive returned an error: ${p.message || p.status}. ${why}`;
 }
@@ -2170,16 +2174,17 @@ const YT_CLIENTS = [
   { id: 101, ver: '1.02',
     ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
     ctx: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' } },
-  // Plain phone app identities: YouTube rarely challenges these.
+  // VR before the phone clients: its links are the ones still playable without
+  // a PO token, and it can hand out HD adaptive streams.
+  { id: 28, ver: '1.65.10',
+    ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    ctx: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32 } },
   { id: 3, ver: '20.10.38',
     ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip',
     ctx: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, osName: 'Android', osVersion: '14' } },
   { id: 5, ver: '20.10.4',
     ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)',
     ctx: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iOS', osVersion: '18.3.1.22D72' } },
-  { id: 28, ver: '1.65.10',
-    ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
-    ctx: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32 } },
   { id: 7, ver: '5.20260707',
     ua: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1',
     ctx: { clientName: 'TVHTML5', clientVersion: '5.20260707', deviceMake: 'Samsung', deviceModel: 'UKS9800', osName: 'Tizen', osVersion: '2.4.0' } }
@@ -2422,7 +2427,7 @@ function ytPairs(info, want, muxedOnly, trackId) {
   if (muxedOnly && info.muxed.length) {
     return info.muxed.slice().sort((a, b) => b.h - a.h).map(m => ({ video: m.url, audio: '' }));
   }
-  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? (S.ytAutoCap || 720) : Number(want) || 720;
+  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? (S.ytAutoCap || 480) : Number(want) || 480;
   const below = info.video.filter(f => f.h && f.h <= cap);
   const pool = (below.length ? below : info.video).slice().sort((a, b) => (b.h - a.h) || (ytCodec(b.mime) - ytCodec(a.mime)) || (b.br - a.br));
   const sameTrack = trackId ? info.audio.filter(a => a.track && a.track.id === trackId) : [];
@@ -2501,7 +2506,7 @@ function ytTryPlay(tries) {
   });
 }
 // Slow connection: drop a step automatically instead of letting it stutter.
-const YT_STEPS = [1080, 720, 480, 360, 240];
+const YT_STEPS = [480, 360, 240];
 async function ytStall() {
   if (!P.isYT() || P.embed() || S.ytAttaching || video.currentTime < 2) return;
   const now = Date.now();
@@ -2514,7 +2519,7 @@ async function ytStall() {
     return;
   }
   if (!S.ytCompatAuto && cfg.ytMode !== 'best' && await ytGoCompat()) return;
-  const cur = S.ytAutoCap || 720;
+  const cur = S.ytAutoCap || 480;
   const avail = (S.ytInfo.video.length ? S.ytInfo.video : S.ytInfo.muxed).map(f => f.h).filter(Boolean);
   const next = YT_STEPS.slice(YT_STEPS.indexOf(cur) + 1).find(h => avail.some(a => a <= h));
   if (!next) return;
@@ -2528,7 +2533,8 @@ async function ytStall() {
 // keep the highest. 360p is the old baseline; some clients hand out 720p.
 async function ytMuxed(id) {
   if (S.ytMuxed) return S.ytMuxed;
-  const wanted = ['ANDROID', 'IOS', 'MWEB', 'ANDROID_VR'];
+  // ANDROID_VR first: its links are the ones that still play without a PO token
+  const wanted = ['ANDROID_VR', 'ANDROID', 'IOS', 'MWEB'];
   const found = [];
   for (const name of wanted) {
     const c = YT_CLIENTS.find(x => x.ctx.clientName === name) || YT_COOKIE_CLIENTS.find(x => x.ctx.clientName === name);
@@ -2606,7 +2612,7 @@ function ytWaitMeta(ms) {
 function ytHlsQuality() {
   const h = S.hls;
   if (!h || !h.levels.length) return;
-  const cap = q => q === 'best' ? 1e9 : q === 'auto' || !q ? (S.ytAutoCap || 720) : Number(q) || 720;
+  const cap = q => q === 'best' ? 1e9 : q === 'auto' || !q ? (S.ytAutoCap || 480) : Number(q) || 480;
   const idx = Math.max(0, h.levels.reduce((best, l, i) => ((l.height || 0) <= cap(cfg.ytq) ? i : best), 0));
   if (cfg.ytq === 'auto') { h.autoLevelCapping = idx; h.nextLevel = idx; }
   else { h.autoLevelCapping = -1; h.currentLevel = idx; }
@@ -2735,14 +2741,10 @@ window.__dwPl = (evt, v) => {
   if (!S.current) return;
   if (evt === 'pos') { S.ytTime = v; return; }
   if (evt === 'dur') { S.ytDuration = v; return; }
-  if (evt === 'ready') {
-    S.ytPaused = false;
-    const wait = S.ytReadyWait; S.ytReadyWait = null;
-    if (wait) wait();
-    return;
-  }
+  if (evt === 'ready') { S.ytPaused = false; return; }
   if (evt === 'playing') {
     const playing = !!v;
+    if (playing && S.ytReadyWait) { const w = S.ytReadyWait; S.ytReadyWait = null; w(); }
     if (S.ytPaused === !playing) return;
     S.ytPaused = !playing;
     video.dispatchEvent(new Event(playing ? 'play' : 'pause'));
@@ -2751,9 +2753,8 @@ window.__dwPl = (evt, v) => {
   if (evt === 'ended') { S.ytPaused = true; video.dispatchEvent(new Event('pause')); return; }
   if (evt === 'error') {
     dlog('NATIVE player error ' + v);
-    const wait = S.ytReadyWait; S.ytReadyWait = null;
     if (S.ytNative) ytNativeFailed(String(v));
-    else if (wait) wait();
+    else if (S.ytReadyWait) { const w = S.ytReadyWait; S.ytReadyWait = null; w(String(v)); }
   }
 };
 // Load (or switch quality of) the current video without losing your place.
@@ -2769,7 +2770,7 @@ async function ytAttach(keepPlace) {
       const vol = store.get('vol', { v: 100, muted: false });
       const vArg = () => [(vol.v || 0) / 100, !!vol.muted];
       const startWith = fn => new Promise((res, rej) => {
-        const timer = setTimeout(() => rej(new Error('native timeout')), 15000);
+        const timer = setTimeout(() => rej(new Error('native timeout')), 20000);
         S.ytReadyWait = err => { clearTimeout(timer); err ? rej(new Error(err)) : res(); };
         if (DWNative.playerBg) DWNative.playerBg(true);
         try { fn(); } catch (e) { clearTimeout(timer); rej(e); }
@@ -2785,7 +2786,12 @@ async function ytAttach(keepPlace) {
               S.ytNative = true;
               await startWith(() => DWNative.playerStartSplit(pair.video, pair.audio || '', pos, S.rate || 1, ...vArg()));
               dlog('NATIVE split ok audio=' + !!pair.audio); started = true; break;
-            } catch (e) { dlog('NATIVE split fail ' + (e && e.message)); }
+            } catch (e) {
+              dlog('NATIVE split fail ' + (e && e.message));
+              // a 403 won't get better on another height — go straight to the
+              // combined stream that doesn't need a PO token
+              if (/403|BAD_HTTP/i.test(String(e && e.message))) break;
+            }
           }
         }
         // 2) single muxed file
@@ -2939,7 +2945,7 @@ async function ytLoad(file) {
 
 /* ----- embed fallback (YouTube's own player; can show ads) ----- */
 let ytApiPromise = null;
-function ytApi() {
+function ytIframeApi() {
   if (window.YT && window.YT.Player) return Promise.resolve();
   if (!ytApiPromise) ytApiPromise = new Promise((res, rej) => {
     const timer = setTimeout(() => { ytApiPromise = null; rej(new Error('yt api timeout')); }, 12000);
@@ -2951,7 +2957,7 @@ function ytApi() {
   return ytApiPromise;
 }
 async function ytEmbedLoad(id) {
-  await ytApi();
+  await ytIframeApi();
   S.ytMode = 'embed';
   $('#ytWrap').hidden = false; video.hidden = true;
   if (!P.yt) {

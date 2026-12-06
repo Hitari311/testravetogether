@@ -63,6 +63,15 @@ function createWindow() {
     });
   });
 
+  // The built-in copy runs from file://, which sends no website to Google, so an
+  // API key limited to the DriveWatch site would refuse every Drive request (403).
+  // Tell Google the request comes from the site, as the online version does.
+  win.webContents.session.webRequest.onBeforeSendHeaders({ urls: ['https://www.googleapis.com/*'] }, (details, cb) => {
+    const h = details.requestHeaders;
+    if (!h.Referer && !h.referer) h.Referer = REMOTE_URL;
+    cb({ requestHeaders: h });
+  });
+
   // Always fetch the newest version (unless started with --local).
   win.webContents.session.clearCache()
     .finally(() => (LOCAL_ONLY ? win.loadFile(LOCAL_FILE) : win.loadURL(`${REMOTE_URL}?app=pc&v=${app.getVersion()}`)).catch(() => {}));

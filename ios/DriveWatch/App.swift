@@ -80,7 +80,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func fallback() {
         guard !usedFallback, let u = Bundle.main.url(forResource: "index", withExtension: "html") else { return }
         usedFallback = true
-        web.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
+        // Load it under the site's address, not file://: Google refuses an API key limited to
+        // the site when the request names no website, and the mic is only allowed for the site.
+        if let html = try? String(contentsOf: u, encoding: .utf8), let base = URL(string: Self.site + "?app=ios&offline=1") {
+            web.loadHTMLString(html, baseURL: base)
+        } else {
+            web.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
+        }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fallback() }
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
