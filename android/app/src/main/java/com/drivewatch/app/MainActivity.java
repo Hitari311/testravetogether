@@ -115,6 +115,19 @@ public class MainActivity extends Activity {
             else tickOn = false;
         }
     };
+    private android.webkit.ValueCallback<Uri[]> fileCb;
+    private static final int REQ_FILE = 4711;
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_FILE) {
+            if (fileCb != null) fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            fileCb = null;
+            return;
+        }
+        super.onActivityResult(req, res, data);
+    }
+
     private boolean tickOn = false;
     private void startTick() { if (!tickOn) { tickOn = true; ui.postDelayed(tick, 500); } }
     private PermissionRequest pendingMic;
@@ -129,6 +142,9 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0e0d14"));
         web = new WebView(this);
+        // Page freezing (see bgCheck) is app-wide in Android, not per screen: if a frozen
+        // screen was closed, the next one would start frozen (page never finishes loading).
+        web.resumeTimers();
         web.setBackgroundColor(Color.parseColor("#0e0d14"));
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
@@ -270,6 +286,23 @@ public class MainActivity extends Activity {
         });
 
         chrome = new WebChromeClient() {
+            // <input type="file">: picture buttons in chat, profile picture, gallery
+            @Override
+            public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent i = params.createIntent();
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(Intent.createChooser(i, "Choose a picture"), REQ_FILE);
+                    return true;
+                } catch (Exception e) {
+                    fileCb = null;
+                    return false;
+                }
+            }
+
             // last page messages, added to the crash report
             @Override
             public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
@@ -1064,10 +1097,10 @@ public class MainActivity extends Activity {
     private volatile boolean bgRunning = false;
     private long leftAt = 0;
     private final Runnable bgCheck = () -> {
-        if (web == null || pagePaused || bgRunning) return;
+        if (web == null || pagePaused || bgRunning || isFinishing() || isDestroyed()) return;
         web.evaluateJavascript("window.__dwBusy?window.__dwBusy():'busy'", v -> {
             String s = v == null ? "" : v.replace("\"", "");
-            if (web == null || pagePaused || bgRunning || isPipMode()) return;
+            if (web == null || pagePaused || bgRunning || isPipMode() || isFinishing() || isDestroyed()) return;
             if (s.equals("idle") || (s.equals("room") && System.currentTimeMillis() - leftAt >= 10 * 60_000L)) {
                 pagePaused = true;
                 web.onPause();
@@ -1092,6 +1125,17 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         ui.removeCallbacks(bgCheck);
+        // running the built-in copy (the site couldn't be reached earlier): try the site
+        // again when coming back, unless something is playing or you're in a room
+        if (usingFallback && web != null) {
+            web.evaluateJavascript("window.__dwBusy?window.__dwBusy():'busy'", v -> {
+                if (web == null || !usingFallback || !"\"idle\"".equals(v)) return;
+                usingFallback = false;
+                java.util.Map<String, String> fresh = new java.util.HashMap<>();
+                fresh.put("Cache-Control", "no-cache");
+                web.loadUrl(startUrl(), fresh);
+            });
+        }
         if (pagePaused && web != null) {
             pagePaused = false;
             web.resumeTimers();
@@ -1104,7 +1148,8 @@ public class MainActivity extends Activity {
         try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) { }
         ui.removeCallbacksAndMessages(null);
         if (player != null) { player.release(); player = null; }
-        if (web != null) web.destroy();
+        if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
+        if (web != null) { try { web.resumeTimers(); } catch (Exception ignored) { } web.destroy(); }
         super.onDestroy();
     }
 }

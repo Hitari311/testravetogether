@@ -20,7 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Copy the shared app into the Android project
-        run: mkdir -p android/app/src/main/assets && cp web/index.html android/app/src/main/assets/index.html
+        env: { GIPHY_KEY: "${{ secrets.GIPHY_KEY }}", TURN_URL: "${{ secrets.METERED_TURN_URL }}" }
+        run: |
+          mkdir -p android/app/src/main/assets && cp web/index.html android/app/src/main/assets/index.html
+          python3 .github/stamp_keys.py android/app/src/main/assets/index.html
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -44,7 +47,10 @@ jobs:
       - uses: actions/checkout@v5
       - name: Copy the shared app into the PC project
         shell: bash
-        run: mkdir -p pc/app && cp web/index.html pc/app/index.html
+        env: { GIPHY_KEY: "${{ secrets.GIPHY_KEY }}", TURN_URL: "${{ secrets.METERED_TURN_URL }}" }
+        run: |
+          mkdir -p pc/app && cp web/index.html pc/app/index.html
+          python .github/stamp_keys.py pc/app/index.html
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -70,8 +76,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Copy the shared app and the icon into the iOS project
+        env: { GIPHY_KEY: "${{ secrets.GIPHY_KEY }}", TURN_URL: "${{ secrets.METERED_TURN_URL }}" }
         run: |
           cp web/index.html ios/DriveWatch/index.html
+          python3 .github/stamp_keys.py ios/DriveWatch/index.html
           mkdir -p ios/DriveWatch/Assets.xcassets/AppIcon.appiconset
           sips -z 1024 1024 pc/icon.png --out ios/DriveWatch/Assets.xcassets/AppIcon.appiconset/icon.png
           # iOS app icons can't have see-through parts: put it on the app's dark background
