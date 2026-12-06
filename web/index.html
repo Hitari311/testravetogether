@@ -1115,7 +1115,32 @@ function countEmoji(e) {
   const u = emojiUse(); u[e] = { n: ((u[e] || {}).n || 0) + 1, at: Date.now() };
   const keys = Object.keys(u); if (keys.length > 80) keys.sort((a, b) => u[a].at - u[b].at).slice(0, keys.length - 80).forEach(k => delete u[k]);
   store.set('emojiUse', u);
+}
+// The reaction buttons keep their places: people spam-tap the same spot, so a
+// button that moves mid-spam makes them send the wrong emoji. Uses are still
+// counted, but the order only changes after 6 taps in a row on the same emoji,
+// and right after it changes, taps are ignored for a moment (nothing shown).
+const RX_STREAK = 6, RX_LOCK_MS = 900;
+function rxOrder() {
+  let o = store.get('rxOrder', null);
+  if (!Array.isArray(o) || !o.length) { o = topEmojis(16); store.set('rxOrder', o); }
+  return o;
+}
+// the first n of the saved order (minus the ＋ slot's emoji), topped up from the ranking if short
+function barEmojis(n, exclude) {
+  const out = rxOrder().filter(e => e !== exclude).slice(0, n);
+  for (const e of topEmojis(n + 2, exclude)) { if (out.length >= n) break; if (!out.includes(e)) out.push(e); }
+  return out;
+}
+function rxLocked() { return Date.now() < (S.rxLockUntil || 0); }
+function rxTap(e) {
+  S.rxStreak = S.rxStreakE === e ? (S.rxStreak || 0) + 1 : 1; S.rxStreakE = e;
+  if (S.rxStreak < RX_STREAK) return;
+  const next = topEmojis(16), cur = rxOrder();
+  if (next.slice(0, 7).join() === cur.slice(0, 7).join()) return;
+  store.set('rxOrder', next);
   renderReactBars();
+  S.rxLockUntil = Date.now() + RX_LOCK_MS;
 }
 
 /* ---------- version ---------- */
@@ -3782,7 +3807,7 @@ function openPicker(id, x, y) {
   S.pickerFor = id; S.pickerAt = Date.now();
   const mine = (S.reacts[id] || {}).me;
   pk.innerHTML = '';
-  topEmojis(6).forEach(e => {
+  barEmojis(6).forEach(e => {
     const b = document.createElement('button'); b.textContent = e; if (e === mine) b.className = 'sel';
     b.onclick = ev => {
       ev.stopPropagation();
@@ -3863,21 +3888,21 @@ function floatEmoji(e) {
   $('#floaters').append(el); setTimeout(() => el.remove(), 3100);
 }
 function sendReaction(e, btn) {
-  floatEmoji(e); send({ type: 'react', emoji: e }); countEmoji(e);
+  floatEmoji(e); send({ type: 'react', emoji: e }); countEmoji(e); rxTap(e);
   const nb = [...$('#reactBar').querySelectorAll('button')].find(b => b.textContent === e);
   if (nb) { nb.classList.remove('pop'); void nb.offsetWidth; nb.classList.add('pop'); }
 }
 function renderReactBars() {
   const bar = $('#reactBar'); bar.innerHTML = '';
   const last = lastPlus();
-  const mk = (e, extra) => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); if (extra) { b.className = 'last'; b.title = 'Last one you added with ＋'; } return b; };
-  topEmojis(6, last).forEach(e => bar.append(mk(e)));
+  const mk = (e, extra) => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => { if (!rxLocked()) sendReaction(e, b); }; if (extra) { b.className = 'last'; b.title = 'Last one you added with ＋'; } return b; };
+  barEmojis(6, last).forEach(e => bar.append(mk(e)));
   if (last) bar.append(mk(last, true));
   const more = document.createElement('button'); more.className = 'more'; more.textContent = '＋'; more.title = 'More emojis';
   more.onclick = ev => { ev.stopPropagation(); openEmojiPop(more, 'react'); };
   bar.append(more);
   const fs = $('#fsReacts'); fs.innerHTML = '';
-  [...topEmojis(5, last), ...(last ? [last] : [])].forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => sendReaction(e, b); fs.append(b); });
+  [...barEmojis(5, last), ...(last ? [last] : [])].forEach(e => { const b = document.createElement('button'); b.textContent = e; b.onclick = () => { if (!rxLocked()) sendReaction(e, b); }; fs.append(b); });
 }
 let emojiMode = 'react';
 function openEmojiPop(anchor, mode) {
@@ -3898,7 +3923,7 @@ function openEmojiPop(anchor, mode) {
 }
 function closeEmojiPop() { $('#emojiPop').hidden = true; $('#emojiIn').value = ''; }
 function pickEmoji(e) {
-  if (emojiMode === 'react') { store.set('lastPlus', e); sendReaction(e); closeEmojiPop(); return; }
+  if (emojiMode === 'react') { const was = lastPlus(); store.set('lastPlus', e); sendReaction(e); if (was !== e) renderReactBars(); closeEmojiPop(); return; }
   const inp = $('#chatIn'), s = inp.selectionStart ?? inp.value.length, en = inp.selectionEnd ?? s;
   inp.value = inp.value.slice(0, s) + e + inp.value.slice(en);
   inp.setSelectionRange(s + e.length, s + e.length);
