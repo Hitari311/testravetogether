@@ -1400,7 +1400,10 @@ async function loadTurn() {
   if (!list) return;
   list.s.forEach(x => { if (x && x.urls && !PEER_OPTS.config.iceServers.some(y => JSON.stringify(y.urls) === JSON.stringify(x.urls))) PEER_OPTS.config.iceServers.push({ urls: x.urls, username: str(x.username, 200), credential: str(x.credential, 200) }); });
 }
-const PEER_OPTS = { debug: 1, config: { iceServers: [
+// pingInterval: each connection to the signalling server pings it; the default
+// (every 5 s, and there are two of them) keeps the phone's radio awake. The server
+// drops a client after 60 s of silence, so 25 s is still safe.
+const PEER_OPTS = { debug: 1, pingInterval: 25000, config: { iceServers: [
   { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' },
   ...TURN_SERVERS
 ] } };
@@ -3681,6 +3684,14 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
   }, true));
 })();
 
+// The Android app asks this before pausing the page in the background:
+// 'busy' = playing, mic on or background play wanted; 'room' = with a partner; 'idle'.
+window.__dwBusy = () => {
+  let playing = false; try { playing = !!S.current && P.ok() && !P.paused(); } catch (e) {}
+  if (playing || (S.mic && S.mic.on)) return 'busy';
+  return S.conn && S.conn.open ? 'room' : 'idle';
+};
+
 /* ---------- microphone ---------- */
 async function toggleMic() {
   if (S.mic.on) return micOff();
@@ -4500,10 +4511,25 @@ function frConnect(uid) {
   n.__at = Date.now(); FR.conns[uid] = FR.conns[uid] && FR.conns[uid].open ? FR.conns[uid] : n;
   frWire(n, true);
 }
+// Each try sets up a connection, so friends who stay offline are tried less and
+// less often (45 s → 15 min), and only every 5 min while the app is in the background.
+FR.retry = {};
 function frPokeAll() {
-  Object.keys(store.get('friends', {})).concat(Object.keys(store.get('freqOut', {}))).forEach(frConnect);
+  const now = Date.now();
+  if (document.hidden && now - (FR.pokedAt || 0) < 5 * 60e3) return;
+  FR.pokedAt = now;
+  Object.keys(store.get('friends', {})).concat(Object.keys(store.get('freqOut', {}))).forEach(uid => {
+    const c = FR.conns[uid];
+    if (c && c.open) { delete FR.retry[uid]; return; }
+    const r = FR.retry[uid] || { n: 0, next: 0 };
+    if (now < r.next) return;
+    r.n = Math.min(r.n + 1, 6); r.next = now + Math.min(15 * 60e3, 45e3 * Math.pow(2, r.n - 1));
+    FR.retry[uid] = r;
+    frConnect(uid);
+  });
 }
 setInterval(frPokeAll, 45000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { FR.retry = {}; FR.pokedAt = 0; } });
 function frOffline(uid) { if (FR.pres[uid]) { delete FR.pres[uid]; frRender(); } }
 function frWire(c, out) {
   c.__out = out; c.__n = randHex(16); c.__authed = false; c.__q = Promise.resolve();

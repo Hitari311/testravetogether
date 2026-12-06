@@ -109,10 +109,14 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (player != null && web != null) emit("pos", player.getCurrentPosition() / 1000.0);
-            ui.postDelayed(this, 500);
+            // only while something plays: otherwise it would wake the page twice a second forever
+            if (player != null && web != null && player.isPlaying()) emit("pos", player.getCurrentPosition() / 1000.0);
+            if (player != null && player.isPlaying()) ui.postDelayed(this, 500);
+            else tickOn = false;
         }
     };
+    private boolean tickOn = false;
+    private void startTick() { if (!tickOn) { tickOn = true; ui.postDelayed(tick, 500); } }
     private PermissionRequest pendingMic;
     private static final int MIC_REQUEST = 7;
 
@@ -401,6 +405,7 @@ public class MainActivity extends Activity {
         // keep playing (and stay connected) while the app is in the background
         @JavascriptInterface
         public void bgPlay(final boolean on, final String title) {
+            bgRunning = on;
             runOnUiThread(() -> {
                 Intent i = new Intent(MainActivity.this, PlaybackService.class);
                 try {
@@ -653,7 +658,7 @@ public class MainActivity extends Activity {
         player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(new Player.Listener() {
-            @Override public void onIsPlayingChanged(boolean playing) { emit("playing", playing ? 1 : 0); }
+            @Override public void onIsPlayingChanged(boolean playing) { emit("playing", playing ? 1 : 0); if (playing) startTick(); }
             @Override public void onPlayerError(PlaybackException e) {
                 // Report the real cause, not a bare number: bot blocks come back
                 // as HTTP 403 inside the loader.
@@ -682,7 +687,6 @@ public class MainActivity extends Activity {
         playerView.setPlayer(player);
         // behind the (transparent) page, so the page's own controls stay usable
         root.addView(playerView, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        ui.postDelayed(tick, 500);
     }
 
     private void plStart(final String url, final boolean hls, final double pos, final float rate, final float vol, final boolean muted) {
@@ -1047,6 +1051,48 @@ public class MainActivity extends Activity {
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
+    }
+
+    // ---- background: when nothing is playing, the mic is off and background play
+    // isn't running, pause the page after a while (its timers and connections
+    // otherwise keep the phone busy for as long as the app stays in recents) ----
+    private boolean pagePaused = false;
+    private volatile boolean bgRunning = false;
+    private long leftAt = 0;
+    private final Runnable bgCheck = () -> {
+        if (web == null || pagePaused || bgRunning) return;
+        web.evaluateJavascript("window.__dwBusy?window.__dwBusy():'busy'", v -> {
+            String s = v == null ? "" : v.replace("\"", "");
+            if (web == null || pagePaused || bgRunning || isPipMode()) return;
+            if (s.equals("idle") || (s.equals("room") && System.currentTimeMillis() - leftAt >= 10 * 60_000L)) {
+                pagePaused = true;
+                web.onPause();
+                web.pauseTimers();
+            } else {
+                ui.postDelayed(this.bgCheckRef(), 60_000);
+            }
+        });
+    };
+    private Runnable bgCheckRef() { return bgCheck; }
+    private boolean isPipMode() { return Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode(); }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        leftAt = System.currentTimeMillis();
+        ui.removeCallbacks(bgCheck);
+        ui.postDelayed(bgCheck, 60_000);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ui.removeCallbacks(bgCheck);
+        if (pagePaused && web != null) {
+            pagePaused = false;
+            web.resumeTimers();
+            web.onResume();
+        }
     }
 
     @Override
