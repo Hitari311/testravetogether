@@ -2333,7 +2333,24 @@ async function ytResolve(id) {
   const hit = ytCache.get(id);
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.info;
   const keep = info => { if (ytCache.size > 40) ytCache.delete(ytCache.keys().next().value); ytCache.set(id, { at: Date.now(), info }); return info; };
-  if (ytNativePost()) { const info = await ytViaClients(id); S.ytSource = 'app'; return keep(info); }
+  if (ytNativePost()) {
+    // Direct first. If YouTube blocks this connection, retry once with a clean
+    // visitor id and no account cookies (a flagged session can be worse), then
+    // fall back to a mirror so it still plays in our own player.
+    try { const info = await ytViaClients(id); S.ytSource = 'app'; return keep(info); }
+    catch (e) {
+      if (!S.ytBot) { try { const info = await ytViaClients(id); S.ytSource = 'app'; return keep(info); } catch (e2) { e = e2; } }
+      store.set('ytVisitor', '');
+      ytCookieState = null;
+      if (S.ytBot) {
+        try { const info = await ytResolvePiped(id); S.ytSource = 'mirror'; return keep(info); }
+        catch (e3) { /* mirrors down too */ }
+        try { const info = await ytViaClients(id); S.ytSource = 'app'; S.ytBot = false; return keep(info); }
+        catch (e4) { /* fall through */ }
+      }
+      throw e;
+    }
+  }
   // A plain browser can't reach YouTube directly. The mirrors answer quickly;
   // only if they're down do we spend time on the slower proxies.
   let why = '';
@@ -2757,7 +2774,7 @@ async function ytLoad(file) {
   S.ytInfo = info;
   if (S.ytSource === 'mirror' && (window.DWDesktop || window.DWNative) && !S.mirrorWarned) {
     S.mirrorWarned = true;
-    toast('This app build is out of date, so YouTube runs through a public mirror (360p only). Install the newest build for full quality.', 9000);
+    toast('YouTube blocked the direct stream here, so it is playing through a public mirror (360p). Signing in usually fixes the block.', 9000);
   }
   $('#bufferNote').classList.remove('show');
   ytQualityUi();
@@ -2785,8 +2802,10 @@ async function ytEmbedLoad(id) {
   $('#ytWrap').hidden = false; video.hidden = true;
   if (!P.yt) {
     await new Promise(res => {
-      const vars = { playsinline: 1, rel: 0, fs: 0, modestbranding: 1, controls: 0, disablekb: 1, iv_load_policy: 3 };
-      if (/^https?:/.test(location.origin)) vars.origin = location.origin;
+      const vars = { playsinline: 1, rel: 0, fs: 0, modestbranding: 1, controls: 0, disablekb: 1, iv_load_policy: 3, enablejsapi: 1 };
+      // Error 153 = embed without a usable origin; the local file fallback has none.
+      vars.origin = /^https?:/.test(location.origin) ? location.origin : 'https://hitari311.github.io';
+      vars.widget_referrer = vars.origin + '/';
       P.yt = new YT.Player('yt', {
         videoId: id, width: '100%', height: '100%', playerVars: vars,
         events: {

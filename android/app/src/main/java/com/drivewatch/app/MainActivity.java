@@ -393,8 +393,20 @@ public class MainActivity extends Activity {
                         c.setConnectTimeout(15000);
                         c.setReadTimeout(25000);
                         c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                        boolean wantsAuth = false;
+                        try {
+                            JSONArray arr = new JSONArray(headersJson == null ? "[]" : headersJson);
+                            for (int i = 0; i < arr.length(); i++) {
+                                JSONArray pair = arr.getJSONArray(i);
+                                String key = pair.getString(0), value = pair.getString(1);
+                                if (key.equalsIgnoreCase("X-Goog-AuthUser")) wantsAuth = true;
+                                if (!key.equalsIgnoreCase("Content-Type")) c.setRequestProperty(key, value);
+                            }
+                        } catch (Exception ignored) { }
+                        // Cookies only for the clients that understand them; a signed-in
+                        // header on a client that ignores cookies can upset YouTube.
                         String cookie = CookieManager.getInstance().getCookie("https://www.youtube.com");
-                        if (cookie != null && !cookie.isEmpty()) {
+                        if (wantsAuth && cookie != null && !cookie.isEmpty()) {
                             c.setRequestProperty("Cookie", cookie);
                             String sapisid = cookieValue(cookie, "SAPISID");
                             if (sapisid == null) sapisid = cookieValue(cookie, "__Secure-3PAPISID");
@@ -404,14 +416,6 @@ public class MainActivity extends Activity {
                                 c.setRequestProperty("X-Origin", "https://www.youtube.com");
                             }
                         }
-                        try {
-                            JSONArray arr = new JSONArray(headersJson == null ? "[]" : headersJson);
-                            for (int i = 0; i < arr.length(); i++) {
-                                JSONArray pair = arr.getJSONArray(i);
-                                String key = pair.getString(0), value = pair.getString(1);
-                                if (!key.equalsIgnoreCase("Content-Type")) c.setRequestProperty(key, value);
-                            }
-                        } catch (Exception ignored) { }
                         try (OutputStream os = c.getOutputStream()) { os.write(body.getBytes("UTF-8")); }
                         code = c.getResponseCode();
                         if (code == 200) {
