@@ -375,6 +375,7 @@ img.aemo{width:1.3em;height:1.3em;vertical-align:-0.3em;margin:0 1px;display:inl
 /* The five blended, always-animating aurora layers are the biggest frame cost
    during playback, so the room and any playback drop them. */
 body.in-room .aurora, body.watching .aurora{display:none}
+body.fx-rest .aurora span,body.fx-rest #chatFx,body.fx-rest #chatFx *,body.fx-rest #chatFx::before,body.fx-rest #chatFx::after{animation-play-state:paused!important}
 .aurora .a1{width:62vmax;height:62vmax;top:-22vmax;left:-18vmax;background:radial-gradient(circle,rgba(255,93,143,.55) 0%,rgba(255,93,143,0) 62%);animation:au1 27s ease-in-out infinite alternate}
 .aurora .a2{width:58vmax;height:58vmax;top:8vh;right:-22vmax;background:radial-gradient(circle,rgba(139,108,255,.55) 0%,rgba(139,108,255,0) 62%);animation:au2 33s ease-in-out infinite alternate}
 .aurora .a3{width:66vmax;height:66vmax;bottom:-30vmax;left:14vw;background:radial-gradient(circle,rgba(63,184,255,.38) 0%,rgba(63,184,255,0) 62%);animation:au3 39s ease-in-out infinite alternate}
@@ -3716,6 +3717,40 @@ window.__dwBusy = () => {
   if (playing || (S.mic && S.mic.on)) return 'busy';
   return S.conn && S.conn.open ? 'room' : 'idle';
 };
+
+/* ---------- phones: save battery with decorations and background video ---------- */
+// 1) Background play on a phone (app switched away / screen off) only needs the sound,
+//    so YouTube drops to 360p or lower until the app is on screen again.
+(() => {
+  if (!(window.DWNative || window.DWiOS)) return;
+  document.addEventListener('visibilitychange', () => {
+    const h = S.hls; if (!h || !S.ytHls || !h.levels || !h.levels.length) return;
+    if (document.hidden) {
+      if (S.bgCapSaved !== undefined) return;
+      let lo = -1; h.levels.forEach((l, i) => { if ((l.height || 0) <= 360 && (lo < 0 || l.height > h.levels[lo].height)) lo = i; });
+      if (lo < 0) lo = h.levels.reduce((m, l, i) => (l.height < h.levels[m].height ? i : m), 0);
+      S.bgCapSaved = h.autoLevelCapping;
+      h.autoLevelCapping = lo;
+      if (h.currentLevel > lo) h.nextLevel = lo;
+    } else if (S.bgCapSaved !== undefined) {
+      h.autoLevelCapping = S.bgCapSaved; S.bgCapSaved = undefined;
+      try { ytHlsQuality(); } catch (e) {}
+    }
+  });
+})();
+// 2) The animated backgrounds (lobby aurora, chat effects) stop after a minute without
+//    a touch and start again on the next one; on a phone left on the table they
+//    otherwise keep the graphics chip busy.
+(() => {
+  if (!(window.DWNative || window.DWiOS || matchMedia('(pointer: coarse)').matches)) return;
+  let t = 0;
+  const wake = () => {
+    if (document.body.classList.contains('fx-rest')) document.body.classList.remove('fx-rest');
+    clearTimeout(t); t = setTimeout(() => document.body.classList.add('fx-rest'), 60000);
+  };
+  ['touchstart', 'pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, wake, { capture: true, passive: true }));
+  wake();
+})();
 
 /* ---------- microphone ---------- */
 async function toggleMic() {

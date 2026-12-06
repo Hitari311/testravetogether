@@ -355,9 +355,13 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else {
-            web.clearCache(true); // always fetch the newest version
+            // Always the newest page, but only the page is re-checked (an unchanged page is a
+            // tiny "not modified" reply). Wiping the whole cache on every start made the
+            // player library, thumbnails and the rest download again each time.
             readOldStorage();
-            web.loadUrl(startUrl());
+            java.util.Map<String, String> fresh = new java.util.HashMap<>();
+            fresh.put("Cache-Control", "no-cache");
+            web.loadUrl(startUrl(), fresh);
             showLastCrash();
             checkForUpdate();
         }
