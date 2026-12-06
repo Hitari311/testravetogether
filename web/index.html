@@ -2803,6 +2803,7 @@ async function ytHlsStart(url, legacy) {
   S.ytHls = true;
   h.on(Hls.Events.ERROR, (_e, d) => {
     if (!d.fatal) return;
+    if (d.type === Hls.ErrorTypes.NETWORK_ERROR) S.hlsNetFail = true;
     dlog('hls fatal ' + d.type + ' ' + d.details + (d.response && d.response.code ? ' http=' + d.response.code : ''));
     // still starting: fail now (ytWaitMeta listens for this) instead of after 15 s
     if (S.ytAttaching) { try { video.dispatchEvent(new Event('error')); } catch (e) {} return; }
@@ -2833,7 +2834,13 @@ async function ytPlayPair(pair) {
     video.load();
   });
 }
-function dlog(m) { try { console.log('DWLOG ' + m); } catch (e) {} }
+// Video log: also kept in memory (last 60 lines) so it can be copied by tapping
+// the version line in the lobby or setup screen.
+const DLOG = [];
+function dlog(m) {
+  try { console.log('DWLOG ' + m); } catch (e) {}
+  DLOG.push(new Date().toTimeString().slice(0, 8) + ' ' + m); if (DLOG.length > 60) DLOG.shift();
+}
 const ytNativePlayer = () => false; // native ExoPlayer path disabled
 function ytNativeStop() {
   if (window.DWNative && DWNative.playerStop) { try { DWNative.playerStop(); } catch (e) {} }
@@ -2939,19 +2946,22 @@ async function ytAttach(keepPlace) {
     if (ytHlsAvailable()) {
       try {
         ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
+        const t0 = Date.now();
         try {
+          S.hlsNetFail = false;
           await ytHlsStart(S.ytInfo.hls);
           if (seq !== S.ytSeq) return;
-          await ytWaitMeta(15000);
-          dlog('hls ok');
+          await ytWaitMeta(10000);
+          dlog('hls ok ' + (Date.now() - t0) + 'ms');
         } catch (e) {
-          // Android: if streaming through the app fails, try the older way once
-          // before giving up (the YouTube embed crashes the page on some phones)
-          dlog('hls fail ' + (e && e.message));
-          if (!(window.DWNative && window.DWNative.hasProxy && window.DWNative.httpGet) || seq !== S.ytSeq) throw e;
+          // Android: if streaming through the app errored (not just slow), try the
+          // older way once before giving up (the YouTube embed crashes some phones).
+          // A plain stall goes straight on, so loading never waits twice.
+          dlog('hls fail ' + (e && e.message) + ' after ' + (Date.now() - t0) + 'ms' + (S.hlsNetFail ? ' (network)' : ''));
+          if (!S.hlsNetFail || !(window.DWNative && window.DWNative.hasProxy && window.DWNative.httpGet) || seq !== S.ytSeq) throw e;
           await ytHlsStart(S.ytInfo.hls, true);
           if (seq !== S.ytSeq) return;
-          await ytWaitMeta(15000);
+          await ytWaitMeta(10000);
           dlog('hls ok (legacy)');
         }
         if (seq !== S.ytSeq) return;
@@ -6683,6 +6693,12 @@ function sendGif(url, sticker) {
 }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
+['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
+  v.addEventListener('click', () => {
+    const txt = versionText() + '\n' + (navigator.userAgent || '') + '\n' + (DLOG.join('\n') || '(no video log yet: play something first)');
+    const done = () => toast('Video log copied. Paste it to whoever is fixing DriveWatch.');
+    try { navigator.clipboard.writeText(txt).then(done, () => { prompt('Copy the video log:', txt); }); } catch (e) { prompt('Copy the video log:', txt); }
+  }); });
 $('#codeChip').title = versionText();
 if (window.DWNative && new URLSearchParams(location.search).get('recovered')) {
   store.set('ytCrashAt', Date.now());
