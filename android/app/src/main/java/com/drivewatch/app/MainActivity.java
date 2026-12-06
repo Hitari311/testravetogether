@@ -112,11 +112,10 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         // Google refuses to sign in from a WebView ("this browser may not be
-        // secure") because of the "; wv" marker in the stock user agent, so
-        // present as a normal Chrome. Also allow pop-ups for YouTube's own
-        // sign-in buttons.
-        String ua = s.getUserAgentString();
-        if (ua != null && ua.contains("; wv")) s.setUserAgentString(ua.replace("; wv", ""));
+        // secure") for the "; wv" marker *and* for old Chrome versions, so we
+        // present a current plain-Chrome user agent. Also allow pop-ups for
+        // YouTube's own sign-in buttons.
+        s.setUserAgentString("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
 
@@ -144,7 +143,8 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 String host = url == null ? "" : String.valueOf(Uri.parse(url).getHost());
                 // Signed in once YouTube itself has loaded (it saves the login), then return to DriveWatch.
-                if (signingIn && host.endsWith("youtube.com")) {
+                // accounts.youtube.com shows up mid-redirect and must not count yet.
+                if (signingIn && host.endsWith("youtube.com") && !host.startsWith("accounts.")) {
                     signingIn = false;
                     CookieManager.getInstance().flush();
                     Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();

@@ -2142,6 +2142,13 @@ const YT_CLIENTS = [
   { id: 101, ver: '1.02',
     ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
     ctx: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' } },
+  // Plain phone app identities: YouTube rarely challenges these.
+  { id: 3, ver: '20.10.38',
+    ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip',
+    ctx: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, osName: 'Android', osVersion: '14' } },
+  { id: 5, ver: '20.10.4',
+    ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)',
+    ctx: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iOS', osVersion: '18.3.1.22D72' } },
   { id: 28, ver: '1.65.10',
     ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
     ctx: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32 } },
@@ -2737,9 +2744,11 @@ async function ytLoad(file) {
     const bot = S.ytBot;
     if (bot) {
       ytCookieState = null;
-      toast(ytHasCookies()
+      const signed = ytHasCookies();
+      toast(signed
         ? 'YouTube still wants a check — open Settings → YouTube sign-in and sign in again, then retry'
-        : 'YouTube wants a sign-in check. Open Settings → YouTube sign-in, sign in, then retry.', 9000);
+        : 'YouTube wants a sign-in check. Sign in under Settings → YouTube sign-in, then retry.', 9000);
+      if (!signed && window.DWNative) { fillSetup(); show('setup'); }
     }
     await ytFallback(file, bot ? 'YouTube sign-in check' : e.message);
     return;
