@@ -448,6 +448,42 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        // Swipe gestures on the player: screen brightness (this app's window only,
+        // back to normal when you leave) and the phone's media volume. 0..1.
+        @JavascriptInterface
+        public float getBrightness() {
+            float b = getWindow().getAttributes().screenBrightness;
+            if (b >= 0) return b;
+            try { return Math.min(1f, Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f); }
+            catch (Exception e) { return 0.5f; }
+        }
+        @JavascriptInterface
+        public void setBrightness(final float f) {
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = f < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(0.01f, Math.min(1f, f));
+                getWindow().setAttributes(lp);
+            });
+        }
+        @JavascriptInterface
+        public float getMediaVolume() {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                return max > 0 ? am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) max : 0f;
+            } catch (Exception e) { return -1f; }
+        }
+        @JavascriptInterface
+        public float setMediaVolume(float f) {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                int v = Math.round(Math.max(0f, Math.min(1f, f)) * max);
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0);
+                return max > 0 ? v / (float) max : 0f;
+            } catch (Exception e) { return -1f; }
+        }
+
         // The page can fetch YouTube video pieces through <site>/__dwproxy (see shouldInterceptRequest).
         @JavascriptInterface
         public boolean hasProxy() { return true; }

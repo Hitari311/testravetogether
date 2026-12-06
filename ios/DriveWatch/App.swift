@@ -49,10 +49,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
           bgPlay: function (on, title) { window.webkit.messageHandlers.dw.postMessage({ op: 'bgPlay', on: !!on, title: String(title || '') }); },
           fetchBase64: function (url, id) { window.webkit.messageHandlers.dw.postMessage({ op: 'fetchBase64', url: String(url), id: String(id) }); },
           keepMediaRoute: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'route', on: !!on }); },
-          keepAwake: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'awake', on: !!on }); }
+          keepAwake: function (on) { window.webkit.messageHandlers.dw.postMessage({ op: 'awake', on: !!on }); },
+          setBrightness: function (v) { window.webkit.messageHandlers.dw.postMessage({ op: 'bright', v: Number(v) }); },
+          brightness: __DW_BRIGHT__
         };
         """
-        ucc.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.addUserScript(WKUserScript(source: bridge.replacingOccurrences(of: "__DW_BRIGHT__", with: String(format: "%.3f", Double(UIScreen.main.brightness))), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController = ucc
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
@@ -137,6 +139,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let title = String((d["title"] as? String ?? "").prefix(120))
             try? AVAudioSession.sharedInstance().setActive(on, options: on ? [] : [.notifyOthersOnDeactivation])
             MPNowPlayingInfoCenter.default().nowPlayingInfo = on ? [MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: "DriveWatch"] : nil
+        case "bright":
+            // swipe on the left of the player; iOS puts it back when the app closes
+            if let v = d["v"] as? Double { UIScreen.main.brightness = CGFloat(max(0.01, min(1, v))) }
         case "awake":
             UIApplication.shared.isIdleTimerDisabled = d["on"] as? Bool ?? false
         case "route":

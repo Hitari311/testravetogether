@@ -648,6 +648,12 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 #stage.locked #ctl,#stage.locked #fsBar,#stage.locked #tapToPlay{opacity:0!important;pointer-events:none!important}
 #stage.locked{cursor:default}
 #stage.locked #ytWrap,#stage.locked video{pointer-events:none}
+#gestHud{position:absolute;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;align-items:center;gap:8px;padding:12px 10px;border-radius:16px;background:rgba(15,13,22,.72);color:#fff;font-size:13px;pointer-events:none;min-width:46px}
+#gestHud.show{display:flex}
+#gestHud.l{left:7%}#gestHud.r{right:7%}
+#gestHud .ic{font-size:20px;line-height:1}
+#gestHud .bar{position:relative;width:6px;height:110px;border-radius:4px;background:rgba(255,255,255,.22);overflow:hidden}
+#gestHud .bar i{position:absolute;left:0;right:0;bottom:0;border-radius:4px;background:linear-gradient(0deg,#ff5d8f,#8b6cff)}
 #lockFloat{position:absolute;left:12px;top:12px;z-index:8;display:none;width:42px;height:42px;padding:0;border-radius:50%;font-size:19px;background:rgba(15,13,22,.55);border:1px solid rgba(255,255,255,.25);opacity:.75}
 #stage.locked #lockFloat{display:block}
 #lockFloat:hover{opacity:1}
@@ -865,6 +871,7 @@ body.native-yt .aurora{display:none}
       <button id="skipTop" title="Skip">Skip ⏭</button>
       <div id="sleepChip" hidden></div>
       <div id="keysHelp" hidden></div>
+      <div id="gestHud"><span class="ic"></span><span class="bar"><i></i></span><span class="pc"></span></div>
       <button id="lockFloat" title="Locked: taps won't pause. Tap here to unlock">🔒</button>
       <div id="pickBar" hidden></div>
       <div id="cdOverlay" hidden>3</div>
@@ -3596,6 +3603,83 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
   if (!S.barLock || (e.target.closest && e.target.closest('#lockFloat, #fsIcons, #fsChat, #msgs, #suggest, .side, #pickBar'))) return;
   e.stopPropagation(); if (ev === 'click' || ev === 'dblclick') e.preventDefault();
 }, true));
+
+/* ---------- swipe on the player: left side = brightness, right side = volume ----------
+   Works while the player is locked too (this runs before the lock's tap blocker). */
+(() => {
+  const stage = $('#stage'), hud = $('#gestHud');
+  const NB = window.DWNative && window.DWNative.setBrightness ? window.DWNative : null;
+  const IB = !NB && window.DWiOS && window.DWiOS.setBrightness ? window.DWiOS : null;
+  const NV = window.DWNative && window.DWNative.setMediaVolume ? window.DWNative : null;
+  const SKIP = 'button, input, select, textarea, a, #ctl, #fsBar, #seek, #subBox, #pickBar, #fsChat, #msgs, #fsIcons, .side, #lockFloat, #skipTop';
+  let g = null, hudT = 0, pageBright = 1, iosBright = IB ? Number(IB.brightness) || 0.5 : 0.5;
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const getBright = () => NB ? clamp(Number(NB.getBrightness())) : IB ? iosBright : pageBright;
+  const setBright = v => {
+    v = clamp(v);
+    if (NB) NB.setBrightness(Math.max(0.01, v));
+    else if (IB) { iosBright = v; IB.setBrightness(Math.max(0.01, v)); }
+    else {
+      // no screen control here (PC/browser): dim the picture instead
+      pageBright = v;
+      const f = v >= 0.999 ? '' : `brightness(${0.15 + v * 0.85})`;
+      video.style.filter = f; $('#ytWrap').style.filter = f;
+    }
+    return v;
+  };
+  const getVol = () => {
+    if (NV) { const v = Number(NV.getMediaVolume()); if (v >= 0) return v; }
+    const s = store.get('vol', { v: 100, muted: false });
+    return s.muted ? 0 : clamp(Number(s.v) / 100);
+  };
+  const setVol = v => {
+    v = clamp(v);
+    if (NV) {
+      const r = Number(NV.setMediaVolume(v));
+      if (r >= 0) {
+        // phone volume going up while the app itself is muted or turned down: let the sound through
+        const s = store.get('vol', { v: 100, muted: false });
+        if (r > 0 && (s.muted || s.v < 100)) setVolume(100, false);
+        return r;
+      }
+    }
+    setVolume(Math.round(v * 100), false);
+    return v;
+  };
+  const showHud = (side, v) => {
+    hud.className = 'show ' + side;
+    hud.querySelector('.ic').textContent = side === 'l' ? (v < 0.34 ? '🔅' : '🔆') : (v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊');
+    hud.querySelector('.bar i').style.height = Math.round(v * 100) + '%';
+    hud.querySelector('.pc').textContent = Math.round(v * 100) + '%';
+    clearTimeout(hudT); hudT = setTimeout(() => { hud.className = ''; }, 900);
+  };
+  document.addEventListener('touchstart', e => {
+    g = null;
+    if (e.touches.length !== 1 || !stage.contains(e.target) || (e.target.closest && e.target.closest(SKIP))) return;
+    const r = stage.getBoundingClientRect(), t = e.touches[0];
+    g = { x: t.clientX, y: t.clientY, side: t.clientX < r.left + r.width / 2 ? 'l' : 'r', h: r.height, on: false, start: 0 };
+  }, { capture: true, passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!g || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.on) {
+      // only a clearly vertical slide counts; sideways movement leaves it alone
+      if (Math.abs(dy) < 14 || Math.abs(dy) < Math.abs(dx) * 1.4) { if (Math.abs(dx) > 30) g = null; return; }
+      g.on = true; g.y = t.clientY; g.start = g.side === 'l' ? getBright() : getVol();
+    }
+    e.preventDefault(); e.stopPropagation();
+    // sliding across ~80% of the player's height goes from 0 to 100%
+    const v = clamp(g.start + (g.y - t.clientY) / (g.h * 0.8));
+    showHud(g.side, g.side === 'l' ? setBright(v) : setVol(v));
+  }, { capture: true, passive: false });
+  const end = () => { if (g && g.on) S.gestEnd = Date.now(); g = null; };
+  document.addEventListener('touchend', end, { capture: true, passive: true });
+  document.addEventListener('touchcancel', end, { capture: true, passive: true });
+  // the tap that ends a swipe must not pause the video or bring up the bar
+  ['click', 'dblclick'].forEach(ev => document.addEventListener(ev, e => {
+    if (Date.now() - (S.gestEnd || 0) < 450 && stage.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
+  }, true));
+})();
 
 /* ---------- microphone ---------- */
 async function toggleMic() {
