@@ -1072,7 +1072,6 @@ body.native-yt .aurora{display:none}
 
 <script>
 'use strict';
-fetch('/__log?m=BOOT').catch(()=>{});
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const video = $('#video');
@@ -2174,17 +2173,16 @@ const YT_CLIENTS = [
   { id: 101, ver: '1.02',
     ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
     ctx: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471' } },
-  // VR before the phone clients: its links are the ones still playable without
-  // a PO token, and it can hand out HD adaptive streams.
-  { id: 28, ver: '1.65.10',
-    ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
-    ctx: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32 } },
+  // Plain phone app identities: YouTube rarely challenges these.
   { id: 3, ver: '20.10.38',
     ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip',
     ctx: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, osName: 'Android', osVersion: '14' } },
   { id: 5, ver: '20.10.4',
     ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)',
     ctx: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iOS', osVersion: '18.3.1.22D72' } },
+  { id: 28, ver: '1.65.10',
+    ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    ctx: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32 } },
   { id: 7, ver: '5.20260707',
     ua: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1',
     ctx: { clientName: 'TVHTML5', clientVersion: '5.20260707', deviceMake: 'Samsung', deviceModel: 'UKS9800', osName: 'Tizen', osVersion: '2.4.0' } }
@@ -2436,8 +2434,8 @@ function ytPairs(info, want, muxedOnly, trackId) {
     return base.slice().sort((a, b) => {
       // Opus/WebM audio first: its index sits at the front so it streams, while
       // m4a_dash keeps it at the tail and stalls playback after a few seconds.
-      const ca = (a.mime.includes(focus) ? 1 : 0) + (/opus/.test(a.mime) ? 2 : 0);
-      const cb = (b.mime.includes(focus) ? 1 : 0) + (/opus/.test(b.mime) ? 2 : 0);
+      const ca = (a.mime.includes(focus) ? 2 : 0) + (/mp4a/.test(a.mime) ? 1 : /opus/.test(a.mime) ? 0.5 : 0);
+      const cb = (b.mime.includes(focus) ? 2 : 0) + (/mp4a/.test(b.mime) ? 1 : /opus/.test(b.mime) ? 0.5 : 0);
       return (cb - ca) || (b.br - a.br);
     });
   };
@@ -2534,7 +2532,7 @@ async function ytStall() {
 async function ytMuxed(id) {
   if (S.ytMuxed) return S.ytMuxed;
   // ANDROID_VR first: its links are the ones that still play without a PO token
-  const wanted = ['ANDROID_VR', 'ANDROID', 'IOS', 'MWEB'];
+  const wanted = ['ANDROID', 'IOS', 'MWEB', 'ANDROID_VR'];
   const found = [];
   for (const name of wanted) {
     const c = YT_CLIENTS.find(x => x.ctx.clientName === name) || YT_COOKIE_CLIENTS.find(x => x.ctx.clientName === name);
@@ -2720,7 +2718,7 @@ async function ytPlayPair(pair) {
   });
 }
 function dlog(m) { try { console.log('DWLOG ' + m); } catch (e) {} }
-const ytNativePlayer = () => !!(window.DWNative && DWNative.playerStart);
+const ytNativePlayer = () => false; // native ExoPlayer path disabled
 function ytNativeStop() {
   if (window.DWNative && DWNative.playerStop) { try { DWNative.playerStop(); } catch (e) {} }
   if (window.DWNative && DWNative.playerBg) { try { DWNative.playerBg(false); } catch (e) {} }
@@ -6407,20 +6405,6 @@ function sendGif(url, sticker) {
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
 if (cfg.name) goLobby(); else { fillSetup(); show('setup'); }
-// DEBUG_START � only used by the emulator build (?debug=<videoId>)
-(() => {
-  const qs = new URLSearchParams(location.search);
-  const id = qs.get('debug');
-  dlog('debug hook href=' + location.href);
-  if (!id) return;
-  document.querySelector('#fName').value = 'Test';
-  cfg.name = 'Test'; if (qs.get('compat')) cfg.ytMode = 'compat'; if (qs.get('q')) cfg.ytq = qs.get('q');
-  S.isHost = true; S.welcomed = true;
-  show('room');
-  document.querySelector('#codeTxt').textContent = 'DEBUG';
-  setTimeout(() => loadFile({ kind: 'yt', id, name: 'debug' }, false), 400);
-  setInterval(() => dlog('T=' + (+S.ytTime||0).toFixed(1) + ' paused=' + S.ytPaused + ' native=' + S.ytNative), 3000);
-})();
-// DEBUG_END</script>
+</script>
 </body>
 </html>
