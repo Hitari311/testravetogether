@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Environment;
 import android.provider.Settings;
@@ -37,6 +39,17 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.ui.PlayerView;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.ByteArrayOutputStream;
@@ -46,6 +59,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
+@UnstableApi
 public class MainActivity extends Activity {
     private boolean askedNotif = false;
     private volatile boolean videoPlaying = false;
@@ -84,6 +98,16 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback customCallback;
     private WebChromeClient chrome;
     private WebView popup;
+    private PlayerView playerView;
+    private ExoPlayer player;
+    private HlsMediaSource.Factory hlsFactory;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (player != null) emit("pos", player.getCurrentPosition() / 1000.0);
+            ui.postDelayed(this, 500);
+        }
+    };
     private PermissionRequest pendingMic;
     private static final int MIC_REQUEST = 7;
 
@@ -340,6 +364,28 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return false; }
         }
 
+        // Native player control (frames render in the ExoPlayer surface, not the page).
+        @JavascriptInterface
+        public void playerStart(String url, boolean hls, double pos, float rate, float vol, boolean muted) {
+            plStart(url, hls, pos, rate, vol, muted);
+        }
+        @JavascriptInterface
+        public void playerPlay() { runOnUiThread(() -> { if (player != null) player.setPlayWhenReady(true); }); }
+        @JavascriptInterface
+        public void playerPause() { runOnUiThread(() -> { if (player != null) player.setPlayWhenReady(false); }); }
+        @JavascriptInterface
+        public void playerSeek(double t) { runOnUiThread(() -> { if (player != null) player.seekTo((long) (t * 1000)); }); }
+        @JavascriptInterface
+        public void playerRate(float r) { runOnUiThread(() -> { if (player != null) player.setPlaybackSpeed(r > 0 ? r : 1f); }); }
+        @JavascriptInterface
+        public void playerVolume(float v, boolean muted) {
+            runOnUiThread(() -> { if (player != null) player.setVolume(muted ? 0f : Math.max(0f, Math.min(1f, v))); });
+        }
+        @JavascriptInterface
+        public void playerStop() { plStop(); }
+        @JavascriptInterface
+        public void playerBg(boolean on) { plBg(on); }
+
         // HLS manifests and segments for the built-in player. googlevideo only.
         @JavascriptInterface
         public void httpGet(final String url, final String callbackId) {
@@ -453,6 +499,69 @@ public class MainActivity extends Activity {
             for (byte b : bytes) sb.append(String.format("%02x", b));
             return sb.toString();
         } catch (Exception e) { return ""; }
+    }
+
+    // ---- native player (ExoPlayer) : the page drives it, frames render here ----
+    private void emit(String evt, Object value) {
+        String v = value == null ? "null" : (value instanceof String ? JSONObject.quote((String) value) : value.toString());
+        web.post(() -> web.evaluateJavascript("window.__dwPl&&window.__dwPl(" + JSONObject.quote(evt) + "," + v + ")", null));
+    }
+
+    private void ensurePlayer() {
+        if (player != null) return;
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                .setAllowCrossProtocolRedirects(true);
+        hlsFactory = new HlsMediaSource.Factory(http);
+        player = new ExoPlayer.Builder(this).build();
+        player.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
+        player.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean playing) { emit("playing", playing ? 1 : 0); }
+            @Override public void onPlayerError(PlaybackException e) { emit("error", e.errorCode); }
+            @Override public void onPlaybackStateChanged(int st) {
+                if (st == Player.STATE_READY && player != null) emit("dur", player.getDuration() / 1000.0);
+                if (st == Player.STATE_ENDED) emit("ended", 1);
+            }
+        });
+        playerView = new PlayerView(this);
+        playerView.setUseController(false);
+        playerView.setShutterBackgroundColor(Color.TRANSPARENT);
+        playerView.setPlayer(player);
+        // behind the (transparent) page, so the page's own controls stay usable
+        root.addView(playerView, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ui.postDelayed(tick, 500);
+    }
+
+    private void plStart(final String url, final boolean hls, final double pos, final float rate, final float vol, final boolean muted) {
+        runOnUiThread(() -> {
+            ensurePlayer();
+            player.stop();
+            player.clearMediaItems();
+            MediaItem item = MediaItem.fromUri(url);
+            if (hls) player.setMediaSource(hlsFactory.createMediaSource(item));
+            else player.setMediaItem(item);
+            player.prepare();
+            if (pos > 0.1) player.seekTo((long) (pos * 1000));
+            player.setPlaybackSpeed(rate > 0 ? rate : 1f);
+            player.setVolume(muted ? 0f : vol);
+            player.setPlayWhenReady(true);
+            emit("ready", 1);
+        });
+    }
+
+    private void plStop() {
+        runOnUiThread(() -> {
+            if (player != null) { player.setPlayWhenReady(false); player.stop(); player.clearMediaItems(); }
+            emit("stopped", 1);
+        });
+    }
+
+    private void plBg(final boolean on) {
+        runOnUiThread(() -> {
+            web.setBackgroundColor(on ? Color.TRANSPARENT : Color.parseColor("#0e0d14"));
+            if (playerView != null) playerView.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
     }
 
     @SuppressWarnings("deprecation")
@@ -594,6 +703,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) { }
+        ui.removeCallbacksAndMessages(null);
+        if (player != null) { player.release(); player = null; }
         if (web != null) web.destroy();
         super.onDestroy();
     }

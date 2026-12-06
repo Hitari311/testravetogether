@@ -669,6 +669,10 @@ button.mic.on{background:linear-gradient(135deg,var(--accent),var(--accent2));co
 #ytWrap{position:absolute;inset:0;background:#000}
 #ytWrap iframe,#yt{width:100%;height:100%;border:0;display:block}
 #ytAudio{display:none}
+/* Native ExoPlayer mode: the page gets out of the way, the video is behind it. */
+body.native-yt, body.native-yt .main, body.native-yt #stage{background:transparent}
+body.native-yt #video{visibility:hidden}
+body.native-yt .aurora{display:none}
 #qSel,#aSel{padding:4px 6px;font-size:12.5px;border-radius:8px;border:1px solid var(--line);background:#0a0910;color:var(--text)}
 #ccBtn.on{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;border-color:transparent!important}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px}
@@ -1130,6 +1134,7 @@ const S = {
   ytMode: null, ytInfo: null, ytReady: false, ytSeq: 0, ytRecover: 0, ytAttaching: false,
   ytStalls: [], ytAutoCap: null, ytAudioTries: 0, ytAudioStuck: 0, ytCompatAuto: false, ytMuxed: null,
   hls: null, ytHls: false, ytHlsFailed: false, ytTrack: '', ytHlsPicked: false, ytBot: false,
+  ytNative: false, ytTime: 0, ytPaused: true, ytDuration: 0, ytNativeFailed: false, ytReadyWait: null,
   subPath: [], msgs: {}, replyTo: null,
   subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false,
   authToken: null, authExp: 0
@@ -1141,25 +1146,43 @@ const P = {
   yt: null, ytReady: false,
   isYT() { return !!(S.current && S.current.kind === 'yt'); },
   embed() { return this.isYT() && S.ytMode === 'embed'; },
+  native() { return this.isYT() && S.ytNative; },
   ok() { return !this.isYT() || (this.embed() ? !!(this.yt && this.ytReady) : !!S.ytReady); },
-  time() { if (this.embed()) return this.ok() ? (this.yt.getCurrentTime() || 0) : 0; return video.currentTime || 0; },
+  time() {
+    if (this.embed()) return this.ok() ? (this.yt.getCurrentTime() || 0) : 0;
+    if (this.native()) return S.ytTime || 0;
+    return video.currentTime || 0;
+  },
   paused() {
     if (this.embed()) { if (!this.ok()) return true; const s = this.yt.getPlayerState(); return !(s === 1 || s === 3); }
+    if (this.native()) return !!S.ytPaused;
     return video.paused;
   },
   seek(t) {
     if (this.embed()) { if (this.ok()) this.yt.seekTo(t, true); return; }
+    if (this.native()) {
+      S.ytTime = t;
+      try { DWNative.playerSeek(t); } catch (e) {}
+      setTimeout(() => video.dispatchEvent(new Event('seeked')), 200);
+      return;
+    }
     video.currentTime = t;
     if (ytHasAudio()) ytAudio.currentTime = t;
   },
   play() {
     if (this.embed()) { expect('play'); if (this.ok()) this.yt.playVideo(); return Promise.resolve(); }
+    if (this.native()) { S.ytPaused = false; try { DWNative.playerPlay(); } catch (e) {} return Promise.resolve(); }
     return video.play();
   },
-  pause() { if (this.embed()) { expect('pause'); if (this.ok()) this.yt.pauseVideo(); } else video.pause(); },
+  pause() {
+    if (this.embed()) { expect('pause'); if (this.ok()) this.yt.pauseVideo(); return; }
+    if (this.native()) { S.ytPaused = true; try { DWNative.playerPause(); } catch (e) {} return; }
+    video.pause();
+  },
   setRate(r) {
     video.defaultPlaybackRate = r; video.playbackRate = r;
     if (ytHasAudio()) ytAudio.playbackRate = r;
+    if (this.native()) { try { DWNative.playerRate(r); } catch (e) {} }
     if (this.embed() && this.yt && this.ytReady) this.yt.setPlaybackRate(r);
   }
 };
@@ -1554,7 +1577,7 @@ async function handle(d) {
       if (changed || !S.path.length) openRoot();
       if (d.rate) setRate(d.rate);
       if (d.current) {
-        if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); if (!P.embed()) await whenReady(); }
+        if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); if (!P.embed() && !P.native()) await whenReady(); }
         applyState(d.t, d.paused);
       }
       break;
@@ -1692,7 +1715,7 @@ $('#leaveBtn').onclick = () => {
   micOff(true); S.peerMic = false;
   S.peer = null; S.conn = null; S.peerName = ''; S.peerProfile = null; S.current = null; S.path = [];
   S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
-  ytHlsDestroy();
+  ytNativeStop(); ytHlsDestroy();
   quietly(() => { video.pause(); clearTracks(); video.removeAttribute('src'); video.load(); ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load(); if (P.yt && P.ytReady) P.yt.stopVideo(); });
   $('#ytWrap').hidden = true; video.hidden = false; $('#ccBtn').hidden = true; $('#qSel').hidden = true;
   $('#emptyPlayer').hidden = false;
@@ -1795,7 +1818,7 @@ async function loadFile(file, broadcast) {
     if (broadcast && S.current === file && S.ytMode === 'direct') maybeResume(file);
   } else {
     S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
-    ytHlsDestroy();
+    ytNativeStop(); ytHlsDestroy();
     quietly(() => {
       if (P.yt && P.ytReady) P.yt.stopVideo();
       ytAudio.removeAttribute('src'); ytAudio.load();
@@ -1941,13 +1964,13 @@ async function unzipSubs(buf) {
   return out;
 }
 
-video.addEventListener('play', () => { if (P.embed() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: video.currentTime }); });
-video.addEventListener('pause', () => { if (P.embed() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: video.currentTime }); });
-video.addEventListener('seeked', () => { if (P.embed() || quiet()) return; markLocal(); send({ type: 'seek', t: video.currentTime, paused: video.paused }); });
+video.addEventListener('play', () => { if (P.embed() || quiet()) return; markLocal(); S.resumeAfterBuffer = false; send({ type: 'play', t: P.time() }); });
+video.addEventListener('pause', () => { if (P.embed() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: P.time() }); });
+video.addEventListener('seeked', () => { if (P.embed() || quiet()) return; markLocal(); send({ type: 'seek', t: P.time(), paused: P.paused() }); });
 video.addEventListener('waiting', () => {
   if (P.isYT()) ytStall();
-  if (P.embed() || video.paused || S.localWaiting) return;
-  S.localWaiting = true; send({ type: 'buffering', t: video.currentTime });
+  if (P.embed() || P.paused() || S.localWaiting) return;
+  S.localWaiting = true; send({ type: 'buffering', t: P.time() });
 });
 video.addEventListener('playing', () => {
   $('#tapToPlay').classList.remove('show');
@@ -1955,8 +1978,11 @@ video.addEventListener('playing', () => {
 });
 /* ---------- remember where you stopped ---------- */
 function savePos() {
-  if (!S.current || P.embed() || !video.duration || !isFinite(video.duration)) return;
-  const all = store.get('pos', {}), t = video.currentTime, d = video.duration;
+  if (!S.current || P.embed()) return;
+  const t = P.native() ? S.ytTime : video.currentTime;
+  const d = P.native() ? S.ytDuration : video.duration;
+  if (!d || !isFinite(d)) return;
+  const all = store.get('pos', {});
   if (t > d - 90) delete all[S.current.id];
   else if (t > 30) all[S.current.id] = { t: Math.floor(t), d: Math.floor(d), at: Date.now() };
   else return;
@@ -1964,14 +1990,14 @@ function savePos() {
   if (keys.length > 300) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300).forEach(k => delete all[k]);
   store.set('pos', all);
 }
-setInterval(() => { if (!video.paused) savePos(); }, 5000);
+setInterval(() => { if (!P.paused()) savePos(); }, 5000);
 video.addEventListener('pause', savePos);
 video.addEventListener('ended', () => { if (!S.current || P.embed()) return; const all = store.get('pos', {}); delete all[S.current.id]; store.set('pos', all); });
 function savedPos(id) { return (store.get('pos', {})[id] || {}).t || 0; }
 async function maybeResume(file) {
   const t = savedPos(file.id);
   if (!t) return;
-  await whenReady();
+  if (!P.native()) await whenReady();
   if (S.current !== file) return;
   quietly(() => { video.currentTime = t; });
   send({ type: 'seek', t, paused: true });
@@ -2663,12 +2689,71 @@ async function ytPlayPair(pair) {
     video.load();
   });
 }
+const ytNativePlayer = () => !!(window.DWNative && DWNative.playerStart);
+function ytNativeStop() {
+  if (window.DWNative && DWNative.playerStop) { try { DWNative.playerStop(); } catch (e) {} }
+  if (window.DWNative && DWNative.playerBg) { try { DWNative.playerBg(false); } catch (e) {} }
+  S.ytNative = false; document.body.classList.remove('native-yt');
+  S.ytTime = 0; S.ytPaused = true; S.ytDuration = 0;
+}
+function ytNativeFailed(why) {
+  if (!S.ytNative) return;
+  S.ytNativeFailed = true;
+  const wait = S.ytReadyWait; S.ytReadyWait = null;
+  ytNativeStop();
+  toast('Native player failed (' + why + ')', 4000);
+  if (wait) wait();
+}
+// ExoPlayer reports back here; the page mirrors it into the normal controls/sync.
+window.__dwPl = (evt, v) => {
+  if (!S.current || !S.ytNative) return;
+  if (evt === 'pos') { S.ytTime = v; return; }
+  if (evt === 'dur') { S.ytDuration = v; return; }
+  if (evt === 'ready') {
+    S.ytPaused = false;
+    const wait = S.ytReadyWait; S.ytReadyWait = null;
+    if (wait) wait();
+    return;
+  }
+  if (evt === 'playing') {
+    const playing = !!v;
+    if (S.ytPaused === !playing) return;
+    S.ytPaused = !playing;
+    video.dispatchEvent(new Event(playing ? 'play' : 'pause'));
+    return;
+  }
+  if (evt === 'ended') { S.ytPaused = true; video.dispatchEvent(new Event('pause')); return; }
+  if (evt === 'error') ytNativeFailed(String(v));
+};
 // Load (or switch quality of) the current video without losing your place.
 async function ytAttach(keepPlace) {
-  const pos = keepPlace ? video.currentTime : 0, playing = keepPlace && !video.paused;
+  const pos = keepPlace ? S.ytTime || video.currentTime : 0, playing = keepPlace && !P.paused();
   const seq = S.ytSeq;
   S.ytAttaching = true;
   try {
+    if (ytNativePlayer() && !S.ytNativeFailed && S.ytInfo.hls) {
+      S.ytNative = true; document.body.classList.add('native-yt');
+      ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
+      ytHlsDestroy();
+      try {
+        const vol = store.get('vol', { v: 100, muted: false });
+        await new Promise((res, rej) => {
+          const timer = setTimeout(() => rej(new Error('native timeout')), 15000);
+          S.ytReadyWait = () => { clearTimeout(timer); res(); };
+          if (DWNative.playerBg) DWNative.playerBg(true);
+          DWNative.playerStart(S.ytInfo.hls, true, pos, S.rate || 1, (vol.v || 0) / 100, !!vol.muted);
+        });
+        if (seq !== S.ytSeq) return;
+        if (S.ytNativeFailed) throw new Error('native failed');
+        S.ignoreUntil = 0;
+        S.ytTime = pos; S.ytReady = true;
+        applyVolume();
+        if (playing) P.play();
+        return;
+      } catch (e) {
+        ytNativeStop(); S.ytNativeFailed = true;
+      }
+    }
     if (ytHlsAvailable()) {
       try {
         ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
@@ -2725,6 +2810,7 @@ async function ytReattach() {
 async function ytFallback(file, why) {
   if (S.current !== file) return;
   S.ytMode = 'embed'; S.ytReady = false; S.ytInfo = null;
+  ytNativeStop();
   ytHlsDestroy();
   quietly(() => {
     video.pause(); video.removeAttribute('src'); video.load();
@@ -2742,7 +2828,8 @@ async function ytFallback(file, why) {
 async function ytLoad(file) {
   const seq = ++S.ytSeq;
   S.ytMode = 'direct'; S.ytReady = false; S.ytInfo = null;
-  S.ytHlsFailed = false; S.ytTrack = ''; S.ytHlsPicked = false; S.ytBot = false; ytHlsDestroy();
+  S.ytHlsFailed = false; S.ytTrack = ''; S.ytHlsPicked = false; S.ytBot = false; S.ytNativeFailed = false;
+  ytNativeStop(); ytHlsDestroy();
   quietly(() => { if (P.yt && P.ytReady) { try { P.yt.stopVideo(); } catch (e) {} } });
   if (cfg.ytMode === 'embed') {
     S.ytMode = 'embed';
@@ -3173,9 +3260,10 @@ function userPlayPause() {
   if (!S.current) return;
   if (typeof maybeCountdown === 'function' && maybeCountdown()) return;
   if (P.embed()) { if (!P.ok()) return; S.ytExpect = null; P.paused() ? P.yt.playVideo() : P.yt.pauseVideo(); }
+  else if (P.native()) { P.paused() ? P.play() : P.pause(); }
   else video.paused ? video.play().catch(() => $('#tapToPlay').classList.add('show')) : video.pause();
 }
-function duration() { if (P.embed()) return P.ok() ? P.yt.getDuration() || 0 : 0; return isFinite(video.duration) ? video.duration : 0; }
+function duration() { if (P.embed()) return P.ok() ? P.yt.getDuration() || 0 : 0; if (P.native()) return S.ytDuration || 0; return isFinite(video.duration) ? video.duration : 0; }
 function userSeek(t) {
   if (!S.current) return;
   const d = duration(); t = Math.max(0, d ? Math.min(d - 0.5, t) : t);
@@ -3194,6 +3282,7 @@ function applyVolume() {
   video.volume = split ? 1 : v;
   video.muted = muted || split;
   if (split) { ytAudio.volume = v; ytAudio.muted = muted; }
+  if (P.native() && window.DWNative && DWNative.playerVolume) { try { DWNative.playerVolume(v, muted); } catch (e) {} }
   if (P.embed() && P.yt && P.ytReady) { P.yt.setVolume(muted ? 0 : Math.round(v * 100)); muted ? P.yt.mute() : P.yt.unMute(); }
   $('#volSl').value = muted ? 0 : Math.round(v * 100);
   $('#muteBtn').textContent = muted || v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊';
