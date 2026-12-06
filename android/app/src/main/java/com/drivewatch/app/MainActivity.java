@@ -519,9 +519,9 @@ public class MainActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean playing) { emit("playing", playing ? 1 : 0); }
             @Override public void onPlayerError(PlaybackException e) {
-                // ExoPlayer error codes are 1000+; YouTube bot blocks come back as
-                // HTTP 403 inside the loader, so report the real cause.
-                String why = e.errorCodeName != null ? e.errorCodeName : String.valueOf(e.errorCode);
+                // Report the real cause, not a bare number: bot blocks come back
+                // as HTTP 403 inside the loader.
+                String why = PlaybackException.getErrorCodeName(e.errorCode);
                 if (e.getCause() != null && e.getCause().getMessage() != null) why += ": " + e.getCause().getMessage();
                 emit("error", why);
             }
