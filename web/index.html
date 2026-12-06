@@ -2247,7 +2247,8 @@ function ytNativePost() {
       if (!b64) return rej(new Error('YouTube said ' + status));
       res(ytB64Text(b64));
     };
-    window.DWNative.httpPost(url, body, JSON.stringify(headers), id);
+    // the app reads headers as [[name, value], ...]; an object was silently dropped
+    window.DWNative.httpPost(url, body, JSON.stringify(Object.entries(headers || {})), id);
   });
   return null;
 }
@@ -2349,7 +2350,29 @@ async function probeUrl(url) {
     return r.ok || r.status === 206;
   } catch (e) { return false; }
 }
+// YouTube puts requests without a visitor id behind its bot check ("Sign in to
+// confirm you're not a bot") far more often. A fresh id from the visitor_id
+// endpoint lets the visionOS client hand out its HD stream again.
+let ytVisitorP = null;
+function ytEnsureVisitor(fresh) {
+  const have = store.get('ytVisitor', ''), at = store.get('ytVisitorAt', 0) || 0;
+  if (!fresh && have && Date.now() - at < 12 * 3600e3) return Promise.resolve(have);
+  if (!ytVisitorP) ytVisitorP = (async () => {
+    try {
+      const j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false',
+        { 'Content-Type': 'application/json', 'X-YouTube-Client-Name': '1', 'X-YouTube-Client-Version': '2.20260707.01.00' },
+        JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20260707.01.00', hl: 'en', gl: 'US' } } })));
+      const vd = (j.responseContext || {}).visitorData || '';
+      if (vd) { store.set('ytVisitor', vd); store.set('ytVisitorAt', Date.now()); }
+      dlog('visitor ' + (vd ? 'ok' : 'none'));
+      return vd || have;
+    } catch (e) { dlog('visitor ERR ' + (e && e.message)); return have; }
+    finally { ytVisitorP = null; }
+  })();
+  return ytVisitorP;
+}
 async function ytViaClients(id) {
+  await ytEnsureVisitor(false);
   const clients = ytHasCookies() ? [...YT_CLIENTS, ...YT_COOKIE_CLIENTS.map(c => ({ ...c, cookies: true }))] : YT_CLIENTS;
   let why = '';
   for (const client of clients) {
@@ -2363,7 +2386,6 @@ async function ytViaClients(id) {
       j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', ytReqHeaders(client), body));
     } catch (e) { why = String(e.message || e); dlog('client ' + client.ctx.clientName + ' ERR ' + why); continue; }
     const ps = j.playabilityStatus || {};
-    if (j.responseContext && j.responseContext.visitorData) store.set('ytVisitor', j.responseContext.visitorData);
     dlog('client ' + client.ctx.clientName + ' -> ' + (ps.status || 'OK') + ' ' + (ps.reason || '') + ' hls=' + !!j.streamingData?.hlsManifestUrl + ' adapt=' + (j.streamingData?.adaptiveFormats || []).length + ' muxed=' + (j.streamingData?.formats || []).length);
     if (ps.status && ps.status !== 'OK') {
       why = ps.reason || ps.status;
@@ -2388,9 +2410,12 @@ async function ytResolve(id) {
     try { const info = await ytViaClients(id); S.ytSource = 'app'; return keep(info); }
     catch (e) {
       if (!S.ytBot) { try { const info = await ytViaClients(id); S.ytSource = 'app'; return keep(info); } catch (e2) { e = e2; } }
-      store.set('ytVisitor', '');
       ytCookieState = null;
       if (S.ytBot) {
+        // a fresh visitor id usually clears the bot check
+        await ytEnsureVisitor(true);
+        try { const info = await ytViaClients(id); S.ytSource = 'app'; S.ytBot = false; return keep(info); }
+        catch (e5) { /* still blocked */ }
         try { const info = await ytResolvePiped(id); S.ytSource = 'mirror'; return keep(info); }
         catch (e3) { /* mirrors down too */ }
         try { const info = await ytViaClients(id); S.ytSource = 'app'; S.ytBot = false; return keep(info); }
