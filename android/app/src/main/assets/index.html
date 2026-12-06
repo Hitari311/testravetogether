@@ -2699,11 +2699,10 @@ function ytNativeStop() {
 function ytNativeFailed(why) {
   if (!S.ytNative) return;
   S.ytNativeFailed = true;
-  S.ytNativeFailCb = null;
   const wait = S.ytReadyWait; S.ytReadyWait = null;
   ytNativeStop();
   toast('Native player failed (' + why + ')', 4000);
-  if (wait) wait();
+  if (wait) wait(why || 'native failed');
 }
 // ExoPlayer reports back here; the page mirrors it into the normal controls/sync.
 window.__dwPl = (evt, v) => {
@@ -2726,10 +2725,9 @@ window.__dwPl = (evt, v) => {
   }
   if (evt === 'ended') { S.ytPaused = true; video.dispatchEvent(new Event('pause')); return; }
   if (evt === 'error') {
-    // resolve whichever wait is pending, then mark the failure
     const wait = S.ytReadyWait; S.ytReadyWait = null;
-    if (wait) wait();
     if (S.ytNative) ytNativeFailed(String(v));
+    else if (wait) wait();
   }
 };
 // Load (or switch quality of) the current video without losing your place.
@@ -2744,16 +2742,15 @@ async function ytAttach(keepPlace) {
       ytHlsDestroy();
       try {
         const vol = store.get('vol', { v: 100, muted: false });
-        await new Promise((res, rej) => {
-          const timer = setTimeout(() => rej(new Error('native timeout')), 15000);
-          S.ytReadyWait = () => { clearTimeout(timer); res(); };
-          // failed before 'ready'? resolve the wait now; the throw below happens after
-          S.ytNativeFailCb = () => { clearTimeout(timer); res(); };
+        const outcome = await new Promise(resolve => {
+          const done = why => { clearTimeout(timer); resolve(why); };
+          const timer = setTimeout(() => done('native timeout'), 15000);
+          S.ytReadyWait = () => done(null);
           if (DWNative.playerBg) DWNative.playerBg(true);
           DWNative.playerStart(S.ytInfo.hls, true, pos, S.rate || 1, (vol.v || 0) / 100, !!vol.muted);
         });
         if (seq !== S.ytSeq) return;
-        if (S.ytNativeFailed) throw new Error('native failed');
+        if (outcome) throw new Error(outcome);
         S.ignoreUntil = 0;
         S.ytTime = pos; S.ytReady = true;
         applyVolume();
