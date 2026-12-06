@@ -1135,6 +1135,7 @@ const S = {
   ytStalls: [], ytAutoCap: null, ytAudioTries: 0, ytAudioStuck: 0, ytCompatAuto: false, ytMuxed: null,
   hls: null, ytHls: false, ytHlsFailed: false, ytTrack: '', ytHlsPicked: false, ytBot: false,
   ytNative: false, ytTime: 0, ytPaused: true, ytDuration: 0, ytNativeFailed: false, ytReadyWait: null,
+  ytMuxedLikely: !!store.get('ytMuxedLikely', false),
   subPath: [], msgs: {}, replyTo: null,
   subText: null, subName: null, subOffset: 0, subScope: 'both', subShared: false,
   authToken: null, authExp: 0
@@ -2519,24 +2520,31 @@ async function ytStall() {
   ytReattach().catch(() => {});
 }
 // A single combined stream (360p) for machines where two elements crackle.
+// Muxed (single file) formats. Only these work reliably on networks that
+// refuse the video-only links, so ask every client that still offers them and
+// keep the highest. 360p is the old baseline; some clients hand out 720p.
 async function ytMuxed(id) {
   if (S.ytMuxed) return S.ytMuxed;
-  const c = YT_CLIENTS.find(x => x.ctx.clientName === 'ANDROID_VR');
-  const body = JSON.stringify({
-    videoId: id, racyCheckOk: true, contentCheckOk: true,
-    context: { client: { ...c.ctx, hl: 'en', gl: 'US' }, user: { lockedSafetyMode: false } }
-  });
-  const j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-    'Content-Type': 'application/json',
-    'X-YouTube-Client-Name': String(c.id),
-    'X-YouTube-Client-Version': c.ver,
-    'User-Agent': c.ua,
-    'Accept': 'application/json'
-  }, body));
-  S.ytMuxed = ytReadInfo(j).muxed.sort((a, b) => b.h - a.h);
+  const wanted = ['ANDROID', 'IOS', 'MWEB', 'ANDROID_VR'];
+  const found = [];
+  for (const name of wanted) {
+    const c = YT_CLIENTS.find(x => x.ctx.clientName === name) || YT_COOKIE_CLIENTS.find(x => x.ctx.clientName === name);
+    if (!c) continue;
+    try {
+      const body = JSON.stringify({
+        videoId: id, racyCheckOk: true, contentCheckOk: true,
+        context: { client: { ...c.ctx, hl: 'en', gl: 'US' }, user: { lockedSafetyMode: false } }
+      });
+      const j = JSON.parse(await ytPost('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', ytReqHeaders(c), body));
+      if ((j.playabilityStatus || {}).status !== 'OK') continue;
+      found.push(...ytReadInfo(j).muxed);
+      if (found.some(f => f.h >= 720)) break;
+    } catch (e) { /* next client */ }
+  }
+  S.ytMuxed = found.sort((a, b) => b.h - a.h);
   return S.ytMuxed;
 }
-function ytWantsCompat() { return cfg.ytMode === 'compat' || (cfg.ytMode !== 'best' && S.ytCompatAuto); }
+function ytWantsCompat() { return cfg.ytMode === 'compat' || (cfg.ytMode !== 'best' && (S.ytCompatAuto || S.ytMuxedLikely)); }
 // Switch to the single-stream mode once; returns false if there is none.
 async function ytGoCompat() {
   if (!S.current || S.ytAttaching) return false;
@@ -2795,18 +2803,23 @@ async function ytAttach(keepPlace) {
     }
     const compat = ytWantsCompat();
     if (!S.ytTrack) S.ytTrack = ytDefaultTrack(ytTrackList(S.ytInfo));
-    if (compat && !S.ytInfo.muxed.length) {
-      try { S.ytInfo.muxed = await ytMuxed(S.current.id); } catch (e) { /* keep adaptive */ }
-    }
+    // muxed streams are the ones that survive strict networks; keep them as the
+    // last resort for every mode, not just "Compatible"
+    if (!S.ytInfo.muxed.length) { try { S.ytInfo.muxed = await ytMuxed(S.current.id); } catch (e) { /* ignore */ } }
     const pairs = ytPairs(S.ytInfo, cfg.ytq, compat && S.ytInfo.muxed.length > 0, S.ytTrack);
-    if (!pairs.length) throw new Error('no playable quality');
-    let lastErr;
-    for (const pair of pairs.slice(0, 5)) {
-      try { await ytPlayPair(pair); lastErr = null; break; }
+    const muxedPairs = compat ? [] : S.ytInfo.muxed.slice(0, 3).map(m => ({ video: m.url, audio: '' }));
+    if (!pairs.length && !muxedPairs.length) throw new Error('no playable quality');
+    let lastErr, usedMuxed = false;
+    for (const pair of [...pairs.slice(0, 4), ...muxedPairs]) {
+      try { await ytPlayPair(pair); lastErr = null; usedMuxed = muxedPairs.includes(pair); break; }
       catch (e) { lastErr = e; }
       if (seq !== S.ytSeq) return;
     }
     if (lastErr) throw lastErr;
+    if (usedMuxed && !S.ytMuxedLikely) {
+      // this device/network can't take the HD links; skip the dance next time
+      S.ytMuxedLikely = true; store.set('ytMuxedLikely', true);
+    }
     if (pos > 0.2) { video.currentTime = pos; if (ytHasAudio()) ytAudio.currentTime = pos; }
     applyVolume();
     ytNudge = 1; S.ytAudioTries = 0; S.ytAudioStuck = 0;
