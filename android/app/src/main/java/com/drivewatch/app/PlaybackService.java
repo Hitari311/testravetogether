@@ -39,8 +39,16 @@ public class PlaybackService extends Service {
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        else startForeground(1, n);
+        // Android can refuse (app already in the background, missing permission). Not
+        // calling startForeground at all would crash the app, so stop quietly instead.
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(1, n);
+        } catch (Exception e) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        try {
         if (wake == null) {
             wake = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "drivewatch:playback");
             wake.setReferenceCounted(false);
@@ -51,6 +59,7 @@ public class PlaybackService extends Service {
             wifi.setReferenceCounted(false);
             wifi.acquire();
         }
+        } catch (Exception ignored) { }
         return START_NOT_STICKY;
     }
 

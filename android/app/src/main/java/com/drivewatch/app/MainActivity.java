@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        installCrashLog();
         // the screen stays on only while a video plays (the page asks for it, see keepAwake)
 
         root = new FrameLayout(this);
@@ -180,6 +181,29 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "Signed in to YouTube", Toast.LENGTH_SHORT).show();
                     view.loadUrl(remoteUrl() + "&ytsignedin=1");
                 }
+            }
+
+            // The page's engine died (out of memory, graphics driver). Without this
+            // Android closes the whole app; instead start the screen again.
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                boolean crashed = Build.VERSION.SDK_INT >= 26 && detail != null && detail.didCrash();
+                saveCrash("Page engine " + (crashed ? "crashed" : "was closed by Android (low memory)"));
+                try { root.removeView(view); } catch (Exception ignored) { }
+                try { view.destroy(); } catch (Exception ignored) { }
+                if (view == web) {
+                    web = null;
+                    android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    long last = sp.getLong("renderGoneAt", 0), now = System.currentTimeMillis();
+                    sp.edit().putLong("renderGoneAt", now).commit();
+                    if (now - last > 30000) {
+                        startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                    } else {
+                        Toast.makeText(MainActivity.this, "DriveWatch stopped twice. Open it again.", Toast.LENGTH_LONG).show();
+                    }
+                    finish();
+                }
+                return true;
             }
 
             @Override
@@ -269,6 +293,7 @@ public class MainActivity extends Activity {
             web.clearCache(true); // always fetch the newest version
             readOldStorage();
             web.loadUrl(debugUrl());
+            showLastCrash();
             checkForUpdate();
         }
     }
@@ -358,7 +383,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
                 final String js = "window.__dwCb&&window.__dwCb['" + id + "']&&window.__dwCb['" + id + "']("
                         + (b64 == null ? "null" : "'" + b64 + "'") + "," + code + ")";
-                web.post(() -> web.evaluateJavascript(js, null));
+                runJs(js);
             }).start();
         }
 
@@ -427,7 +452,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
                 final String js = "window.__dwCb&&window.__dwCb['" + id + "']&&window.__dwCb['" + id + "']("
                         + (b64 == null ? "null" : "'" + b64 + "'") + "," + code + ")";
-                web.post(() -> web.evaluateJavascript(js, null));
+                runJs(js);
             }).start();
         }
 
@@ -481,7 +506,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
                 final String js = "window.__dwCb&&window.__dwCb['" + id + "']&&window.__dwCb['" + id + "']("
                         + (b64 == null ? "null" : "'" + b64 + "'") + "," + code + ")";
-                web.post(() -> web.evaluateJavascript(js, null));
+                runJs(js);
             }).start();
         }
     }
@@ -505,10 +530,15 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return ""; }
     }
 
+    // Run script in the page from any thread; does nothing once the page is gone.
+    private void runJs(final String js) {
+        ui.post(() -> { if (web != null && !isFinishing()) { try { web.evaluateJavascript(js, null); } catch (Exception ignored) { } } });
+    }
+
     // ---- native player (ExoPlayer) : the page drives it, frames render here ----
     private void emit(String evt, Object value) {
         String v = value == null ? "null" : (value instanceof String ? JSONObject.quote((String) value) : value.toString());
-        web.post(() -> web.evaluateJavascript("window.__dwPl&&window.__dwPl(" + JSONObject.quote(evt) + "," + v + ")", null));
+        runJs("window.__dwPl&&window.__dwPl(" + JSONObject.quote(evt) + "," + v + ")");
     }
 
     private void ensurePlayer() {
@@ -648,7 +678,7 @@ public class MainActivity extends Activity {
 
     private void plBg(final boolean on) {
         runOnUiThread(() -> {
-            web.setBackgroundColor(on ? Color.TRANSPARENT : Color.parseColor("#0e0d14"));
+            if (web != null) web.setBackgroundColor(on ? Color.TRANSPARENT : Color.parseColor("#0e0d14"));
             if (playerView != null) playerView.setVisibility(on ? View.VISIBLE : View.GONE);
         });
     }
@@ -758,7 +788,10 @@ public class MainActivity extends Activity {
     private void readOldStorage() {
         final android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         if (sp.getBoolean("storageMigrated", false) || sp.contains("oldStorage")) return;
+        // marked done before trying, so a failure here can't repeat on every start
+        sp.edit().putBoolean("storageMigrated", true).commit();
         try {
+            final boolean[] done = {false};
             final WebView w = new WebView(this);
             w.getSettings().setJavaScriptEnabled(true);
             w.getSettings().setDomStorageEnabled(true);
@@ -766,19 +799,20 @@ public class MainActivity extends Activity {
             w.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageFinished(WebView v, String url) {
-                    v.evaluateJavascript("(function(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k);}return JSON.stringify(o);})()", value -> {
-                        String json = "{}";
-                        try { json = new JSONArray("[" + value + "]").getString(0); } catch (Exception ignored) { }
-                        if (json.length() <= 2) sp.edit().putBoolean("storageMigrated", true).apply();
-                        else { sp.edit().putString("oldStorage", json).apply(); injectOldStorage(); }
-                        w.destroy();
+                    if (done[0]) return;
+                    done[0] = true;
+                    // big items (chat pictures, caches) are left behind; settings are small
+                    v.evaluateJavascript("(function(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i),x=localStorage.getItem(k);if(x&&x.length<300000)o[k]=x;}return JSON.stringify(o);})()", value -> {
+                        try {
+                            String json = new JSONArray("[" + value + "]").getString(0);
+                            if (json.length() > 2 && json.length() < 3_000_000) { sp.edit().putString("oldStorage", json).apply(); injectOldStorage(); }
+                        } catch (Exception ignored) { }
+                        ui.post(() -> { try { w.destroy(); } catch (Exception ignored) { } });
                     });
                 }
             });
             w.loadUrl("file:///android_asset/migrate.html");
-        } catch (Exception e) {
-            sp.edit().putBoolean("storageMigrated", true).apply();
-        }
+        } catch (Exception ignored) { }
     }
 
     private void injectOldStorage() {
@@ -790,7 +824,45 @@ public class MainActivity extends Activity {
         sp.edit().remove("oldStorage").putBoolean("storageMigrated", true).apply();
         String js = "(function(){try{var o=" + JSONObject.quote(json) + ";o=JSON.parse(o);"
                 + "for(var k in o)localStorage.setItem(k,o[k]);return 1;}catch(e){return 0;}})()";
-        web.evaluateJavascript(js, v -> { if ("1".equals(v)) web.reload(); });
+        web.evaluateJavascript(js, v -> { if ("1".equals(v) && web != null) web.reload(); });
+    }
+
+    // ---- crash report: saved when the app dies, shown (with Copy) on the next start ----
+    private void installCrashLog() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        if (prev != null && prev.getClass().getName().startsWith(getClass().getName())) return;
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(sw));
+            saveCrash(sw.toString());
+            if (prev != null) prev.uncaughtException(t, e);
+        });
+    }
+
+    private void saveCrash(String text) {
+        try {
+            String s = "DriveWatch " + appVersion() + " · Android " + Build.VERSION.RELEASE + " · " + Build.MANUFACTURER + " " + Build.MODEL + "\n" + text;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("lastCrash", s.length() > 6000 ? s.substring(0, 6000) : s).commit();
+        } catch (Exception ignored) { }
+    }
+
+    private void showLastCrash() {
+        final android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        final String c = sp.getString("lastCrash", null);
+        if (c == null) return;
+        sp.edit().remove("lastCrash").apply();
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("DriveWatch closed last time")
+                    .setMessage("Send this to whoever set up DriveWatch so it can be fixed:\n\n" + c)
+                    .setPositiveButton("Copy", (d, w) -> {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("DriveWatch crash", c));
+                        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        } catch (Exception ignored) { }
     }
 
     // If the online version can't be reached, use the copy built into the app.
@@ -800,7 +872,9 @@ public class MainActivity extends Activity {
     private void useFallback() {
         if (usingFallback) return;
         usingFallback = true;
+        if (web == null) return;
         web.post(() -> {
+            if (web == null) return;
             try (InputStream in = getAssets().open("index.html")) {
                 ByteArrayOutputStream bo = new ByteArrayOutputStream();
                 byte[] buf = new byte[65536];
@@ -844,7 +918,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        web.saveState(outState);
+        if (web != null) web.saveState(outState);
     }
 
     @Override
@@ -852,7 +926,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (popup != null) { root.removeView(popup); popup.destroy(); popup = null; return; }
         if (customView != null) { chrome.onHideCustomView(); return; }
-        if (web.canGoBack()) { web.goBack(); return; }
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
     }
 
