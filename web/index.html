@@ -1595,7 +1595,11 @@ async function handle(d) {
     }
     case 'play': S.resumeAfterBuffer = false; applyState(d.t, false); announce('▶️', 'resumed'); break;
     case 'pause': S.resumeAfterBuffer = false; applyState(d.t, true); announce('⏸️', 'paused'); break;
-    case 'seek': applyState(d.t, d.paused); break;
+    case 'seek':
+      S.seekQuietUntil = Date.now() + 5000;
+      if (!d.paused) { S.resumeAfterBuffer = false; S.remoteBuffering = false; S.localWaiting = false; $('#bufferNote').classList.remove('show'); }
+      applyState(d.t, d.paused);
+      break;
     case 'sync':
       if (S.isHost || !S.current || d.fileId !== S.current.id) break;
       if (!P.ok()) break;
@@ -1611,6 +1615,7 @@ async function handle(d) {
       }
       break;
     case 'buffering':
+      if (seekQuiet()) break; // just loading the spot one of you jumped to
       S.remoteBuffering = true;
       if (!P.paused()) { S.resumeAfterBuffer = true; quietly(() => P.pause()); $('#bufferNote').classList.add('show'); }
       break;
@@ -1973,6 +1978,7 @@ video.addEventListener('play', () => { if (P.embed() || quiet()) return; markLoc
 video.addEventListener('pause', () => { if (P.embed() || quiet() || video.ended) return; markLocal(); send({ type: 'pause', t: P.time() }); });
 video.addEventListener('seeked', () => { if (P.embed() || quiet()) return; markLocal(); send({ type: 'seek', t: P.time(), paused: P.paused() }); });
 video.addEventListener('waiting', () => {
+  if (seekQuiet()) return; // loading after a jump: not a stall, nothing to tell the partner
   if (P.isYT()) ytStall();
   if (P.embed() || P.paused() || S.localWaiting) return;
   S.localWaiting = true; send({ type: 'buffering', t: P.time() });
@@ -3084,7 +3090,7 @@ function ytState(e) {
     if (expecting('pause') || quiet()) S.ytExpect = null;
     else { markLocal(); send({ type: 'pause', t: P.time() }); }
   } else if (st === 3) {
-    if (S.ytWasPlaying && !S.localWaiting && !quiet()) { S.localWaiting = true; send({ type: 'buffering', t: P.time() }); }
+    if (S.ytWasPlaying && !S.localWaiting && !quiet() && !seekQuiet()) { S.localWaiting = true; send({ type: 'buffering', t: P.time() }); }
   }
   S.ytWasPlaying = st === 1;
   if (st === 1) setWatching(true); else if (st === 2 || st === 0) setWatching(false);
@@ -3422,10 +3428,24 @@ function userPlayPause() {
   else video.paused ? video.play().catch(() => $('#tapToPlay').classList.add('show')) : video.pause();
 }
 function duration() { if (P.embed()) return P.ok() ? P.yt.getDuration() || 0 : 0; if (P.native()) return S.ytDuration || 0; return isFinite(video.duration) ? video.duration : 0; }
+// A jump you make yourself keeps playing (like YouTube). Both apps load the new
+// spot at the same time, so the "wait, I'm buffering" exchange is skipped for a
+// few seconds: it used to pause each side in turn and leave both stopped.
+function seekQuiet() { return Date.now() < (S.seekQuietUntil || 0); }
 function userSeek(t) {
   if (!S.current) return;
   const d = duration(); t = Math.max(0, d ? Math.min(d - 0.5, t) : t);
-  if (P.embed()) { if (P.ok()) P.yt.seekTo(t, true); } else P.seek(t);
+  const keepPlaying = !P.paused() || S.resumeAfterBuffer;
+  S.seekQuietUntil = Date.now() + 5000;
+  S.resumeAfterBuffer = false; S.remoteBuffering = false; S.localWaiting = false;
+  $('#bufferNote').classList.remove('show');
+  S.ignoreUntil = Date.now() + 1500; // our own seeked/play events: the message below covers them
+  if (P.embed()) { if (P.ok()) P.yt.seekTo(t, true); S.ytLastT = t; S.ytLastAt = Date.now(); } else P.seek(t);
+  if (keepPlaying && P.paused()) {
+    const p = P.play();
+    if (p && p.catch) p.catch(() => $('#tapToPlay').classList.add('show'));
+  }
+  markLocal(); send({ type: 'seek', t, paused: !keepPlaying });
   updateCtl();
 }
 function setVolume(v, muted) {
