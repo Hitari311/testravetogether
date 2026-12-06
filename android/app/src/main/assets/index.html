@@ -2658,7 +2658,13 @@ async function ytHlsStart(url) {
   await hlsLib();
   ytHlsDestroy();
   const options = { maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 20, enableWorker: false, abrEwmaDefaultEstimate: 2500000 };
-  if (window.DWNative && window.DWNative.httpGet) {
+  if (window.DWNative && window.DWNative.hasProxy && /^https:/.test(location.origin)) {
+    // Android app 1.0.99+: pieces are streamed by the app as normal downloads.
+    const viaApp = u => location.origin + '/__dwproxy?u=' + encodeURIComponent(u);
+    options.xhrSetup = (xhr, u) => { if (!/\/__dwproxy\?/.test(u)) xhr.open('GET', viaApp(u), true); };
+  } else if (window.DWNative && window.DWNative.httpGet) {
+    // Older Android apps hand pieces over as text, which costs a lot of memory: keep less buffered.
+    options.maxBufferLength = 12; options.maxMaxBufferLength = 20; options.backBufferLength = 0;
     const Base = Hls.DefaultConfig.loader;
     const Loader = class extends Base {
       load(ctx, conf, cbs) {

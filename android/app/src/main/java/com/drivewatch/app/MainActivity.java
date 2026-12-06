@@ -185,6 +185,48 @@ public class MainActivity extends Activity {
                 }
             }
 
+            // YouTube video pieces for the page's player: the page asks for
+            // <site>/__dwproxy?u=<googlevideo address> and gets the bytes streamed
+            // straight from here. (Passing them as text through evaluateJavascript
+            // used up the page's memory and crashed it on every seek.)
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if (!"https".equals(u.getScheme()) || !Uri.parse(REMOTE_URL).getHost().equals(u.getHost())
+                        || !"/__dwproxy".equals(u.getPath())) return null;
+                java.util.Map<String, String> out = new java.util.HashMap<>();
+                out.put("Access-Control-Allow-Origin", "*");
+                out.put("Cache-Control", "no-store");
+                try {
+                    String target = u.getQueryParameter("u");
+                    Uri t = Uri.parse(target == null ? "" : target);
+                    String host = t.getHost() == null ? "" : t.getHost();
+                    if (!"https".equals(t.getScheme()) || !(host.endsWith(".googlevideo.com") || host.equals("googlevideo.com")))
+                        return new WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", out, new java.io.ByteArrayInputStream(new byte[0]));
+                    HttpURLConnection c = (HttpURLConnection) new URL(target).openConnection();
+                    c.setInstanceFollowRedirects(true);
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(25000);
+                    c.setRequestProperty("Accept", "*/*");
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+                    java.util.Map<String, String> rh = req.getRequestHeaders();
+                    if (rh != null) for (java.util.Map.Entry<String, String> e : rh.entrySet())
+                        if ("Range".equalsIgnoreCase(e.getKey())) c.setRequestProperty("Range", e.getValue());
+                    int code = c.getResponseCode();
+                    if (code < 200 || code > 599 || (code >= 300 && code < 400)) code = 502;
+                    InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+                    if (in == null) in = new java.io.ByteArrayInputStream(new byte[0]);
+                    String cr = c.getHeaderField("Content-Range");
+                    if (cr != null) out.put("Content-Range", cr);
+                    String type = c.getContentType();
+                    String mime = type == null ? "application/octet-stream" : type.split(";")[0].trim();
+                    String msg = c.getResponseMessage();
+                    return new WebResourceResponse(mime, null, code, msg == null || msg.isEmpty() ? "OK" : msg, out, in);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", out, new java.io.ByteArrayInputStream(new byte[0]));
+                }
+            }
+
             // The page's engine died (out of memory, graphics driver). Without this
             // Android closes the whole app; instead start the screen again.
             @Override
@@ -403,6 +445,10 @@ public class MainActivity extends Activity {
                 runJs(js);
             }).start();
         }
+
+        // The page can fetch YouTube video pieces through <site>/__dwproxy (see shouldInterceptRequest).
+        @JavascriptInterface
+        public boolean hasProxy() { return true; }
 
         // True when the WebView holds YouTube cookies (the player can use the sign-in).
         @JavascriptInterface
