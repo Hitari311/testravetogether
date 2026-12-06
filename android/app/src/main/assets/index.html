@@ -2699,13 +2699,13 @@ function ytHlsH264Only(text) {
   }
   return out.join('\n');
 }
-async function ytHlsStart(url) {
+async function ytHlsStart(url, legacy) {
   await hlsLib();
   ytHlsDestroy();
   const options = { maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 20, enableWorker: false, abrEwmaDefaultEstimate: 2500000 };
   // phones: keep less video in memory (a big buffer can get the page killed)
   if (window.DWNative) Object.assign(options, { maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10, maxBufferSize: 30 * 1000 * 1000 });
-  if (window.DWNative && window.DWNative.hasProxy && /^https:/.test(location.origin)) {
+  if (!legacy && window.DWNative && window.DWNative.hasProxy && /^https:/.test(location.origin)) {
     // Android app 1.0.99+: pieces are streamed by the app as normal downloads
     // (handing them over as text used up the page's memory and crashed it).
     const viaApp = u => location.origin + '/__dwproxy?u=' + encodeURIComponent(u);
@@ -2761,6 +2761,9 @@ async function ytHlsStart(url) {
   S.ytHls = true;
   h.on(Hls.Events.ERROR, (_e, d) => {
     if (!d.fatal) return;
+    dlog('hls fatal ' + d.type + ' ' + d.details + (d.response && d.response.code ? ' http=' + d.response.code : ''));
+    // still starting: fail now (ytWaitMeta listens for this) instead of after 15 s
+    if (S.ytAttaching) { try { video.dispatchEvent(new Event('error')); } catch (e) {} return; }
     if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { try { h.recoverMediaError(); return; } catch (e) {} }
     if (S.current && !S.ytAttaching && S.ytRecover < 2) { S.ytRecover++; ytReconnect(S.current); }
   });
@@ -2894,9 +2897,21 @@ async function ytAttach(keepPlace) {
     if (ytHlsAvailable()) {
       try {
         ytAudio.pause(); ytAudio.removeAttribute('src'); ytAudio.load();
-        await ytHlsStart(S.ytInfo.hls);
-        if (seq !== S.ytSeq) return;
-        await ytWaitMeta(15000);
+        try {
+          await ytHlsStart(S.ytInfo.hls);
+          if (seq !== S.ytSeq) return;
+          await ytWaitMeta(15000);
+          dlog('hls ok');
+        } catch (e) {
+          // Android: if streaming through the app fails, try the older way once
+          // before giving up (the YouTube embed crashes the page on some phones)
+          dlog('hls fail ' + (e && e.message));
+          if (!(window.DWNative && window.DWNative.hasProxy && window.DWNative.httpGet) || seq !== S.ytSeq) throw e;
+          await ytHlsStart(S.ytInfo.hls, true);
+          if (seq !== S.ytSeq) return;
+          await ytWaitMeta(15000);
+          dlog('hls ok (legacy)');
+        }
         if (seq !== S.ytSeq) return;
         if (pos > 0.2) video.currentTime = pos;
         applyVolume();
@@ -2907,6 +2922,7 @@ async function ytAttach(keepPlace) {
         if (playing) ytTryPlay();
         return;
       } catch (e) {
+        dlog('hls gave up ' + (e && e.message));
         ytHlsDestroy();
         S.ytHlsFailed = true;
       }

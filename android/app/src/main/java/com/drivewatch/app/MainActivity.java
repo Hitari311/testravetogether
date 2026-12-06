@@ -207,8 +207,9 @@ public class MainActivity extends Activity {
                     c.setInstanceFollowRedirects(true);
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(25000);
+                    // Same bare request as httpGet (which YouTube accepted): its links are
+                    // tied to the client that asked for them, so no browser identity here.
                     c.setRequestProperty("Accept", "*/*");
-                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
                     java.util.Map<String, String> rh = req.getRequestHeaders();
                     if (rh != null) for (java.util.Map.Entry<String, String> e : rh.entrySet())
                         if ("Range".equalsIgnoreCase(e.getKey())) c.setRequestProperty("Range", e.getValue());
