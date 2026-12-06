@@ -2699,6 +2699,7 @@ function ytNativeStop() {
 function ytNativeFailed(why) {
   if (!S.ytNative) return;
   S.ytNativeFailed = true;
+  S.ytNativeFailCb = null;
   const wait = S.ytReadyWait; S.ytReadyWait = null;
   ytNativeStop();
   toast('Native player failed (' + why + ')', 4000);
@@ -2706,7 +2707,8 @@ function ytNativeFailed(why) {
 }
 // ExoPlayer reports back here; the page mirrors it into the normal controls/sync.
 window.__dwPl = (evt, v) => {
-  if (!S.current || !S.ytNative) return;
+  if (!S.ytNative && evt !== 'error') return;
+  if (!S.current) return;
   if (evt === 'pos') { S.ytTime = v; return; }
   if (evt === 'dur') { S.ytDuration = v; return; }
   if (evt === 'ready') {
@@ -2723,7 +2725,12 @@ window.__dwPl = (evt, v) => {
     return;
   }
   if (evt === 'ended') { S.ytPaused = true; video.dispatchEvent(new Event('pause')); return; }
-  if (evt === 'error') ytNativeFailed(String(v));
+  if (evt === 'error') {
+    // resolve whichever wait is pending, then mark the failure
+    const wait = S.ytReadyWait; S.ytReadyWait = null;
+    if (wait) wait();
+    if (S.ytNative) ytNativeFailed(String(v));
+  }
 };
 // Load (or switch quality of) the current video without losing your place.
 async function ytAttach(keepPlace) {
@@ -2740,6 +2747,8 @@ async function ytAttach(keepPlace) {
         await new Promise((res, rej) => {
           const timer = setTimeout(() => rej(new Error('native timeout')), 15000);
           S.ytReadyWait = () => { clearTimeout(timer); res(); };
+          // failed before 'ready'? resolve the wait now; the throw below happens after
+          S.ytNativeFailCb = () => { clearTimeout(timer); res(); };
           if (DWNative.playerBg) DWNative.playerBg(true);
           DWNative.playerStart(S.ytInfo.hls, true, pos, S.rate || 1, (vol.v || 0) / 100, !!vol.muted);
         });
@@ -2753,6 +2762,7 @@ async function ytAttach(keepPlace) {
       } catch (e) {
         ytNativeStop(); S.ytNativeFailed = true;
       }
+      // wait: on failure we still fall through to the in-page player below
     }
     if (ytHlsAvailable()) {
       try {

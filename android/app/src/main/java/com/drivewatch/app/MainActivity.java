@@ -518,7 +518,13 @@ public class MainActivity extends Activity {
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean playing) { emit("playing", playing ? 1 : 0); }
-            @Override public void onPlayerError(PlaybackException e) { emit("error", e.errorCode); }
+            @Override public void onPlayerError(PlaybackException e) {
+                // ExoPlayer error codes are 1000+; YouTube bot blocks come back as
+                // HTTP 403 inside the loader, so report the real cause.
+                String why = e.errorCodeName != null ? e.errorCodeName : String.valueOf(e.errorCode);
+                if (e.getCause() != null && e.getCause().getMessage() != null) why += ": " + e.getCause().getMessage();
+                emit("error", why);
+            }
             @Override public void onPlaybackStateChanged(int st) {
                 if (st == Player.STATE_READY && player != null) emit("dur", player.getDuration() / 1000.0);
                 if (st == Player.STATE_ENDED) emit("ended", 1);
@@ -538,6 +544,13 @@ public class MainActivity extends Activity {
             ensurePlayer();
             player.stop();
             player.clearMediaItems();
+            // Same headers the page sends: googlevideo can refuse bare requests,
+            // and cookies keep the session consistent with the extraction step.
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                    .setUserAgent("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                    .setAllowCrossProtocolRedirects(true)
+                    .setDefaultRequestProperties(buildPlaybackHeaders());
+            hlsFactory = new HlsMediaSource.Factory(http);
             MediaItem item = MediaItem.fromUri(url);
             if (hls) player.setMediaSource(hlsFactory.createMediaSource(item));
             else player.setMediaItem(item);
@@ -555,6 +568,18 @@ public class MainActivity extends Activity {
             if (player != null) { player.setPlayWhenReady(false); player.stop(); player.clearMediaItems(); }
             emit("stopped", 1);
         });
+    }
+
+    // Headers ExoPlayer needs to fetch googlevideo manifests/segments. Referer
+    // and Origin make the request look like it came from the page, and a stale
+    // or bare request is exactly what googlevideo 403s.
+    private java.util.Map<String, String> buildPlaybackHeaders() {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        h.put("Referer", "https://www.youtube.com/");
+        h.put("Origin", "https://www.youtube.com");
+        String cookie = CookieManager.getInstance().getCookie("https://www.youtube.com");
+        if (cookie != null && !cookie.isEmpty()) h.put("Cookie", cookie);
+        return h;
     }
 
     private void plBg(final boolean on) {
