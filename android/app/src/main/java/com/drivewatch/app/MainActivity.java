@@ -128,6 +128,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
     }
 
+    private volatile float pendingBright = -1f;
+    private volatile boolean brightPosted = false;
+    private volatile int volMax = 0, volSent = -1;
+    private final java.util.concurrent.ExecutorService volExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private boolean tickOn = false;
     private void startTick() { if (!tickOn) { tickOn = true; ui.postDelayed(tick, 500); } }
     private PermissionRequest pendingMic;
@@ -499,13 +504,25 @@ public class MainActivity extends Activity {
             try { return Math.min(1f, Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f); }
             catch (Exception e) { return 0.5f; }
         }
+        // Swipes call these many times a second: never do the slow system work on the
+        // page's call (that froze the page and crashed it on a Samsung). Brightness:
+        // only the newest value is applied, once per frame. Volume: on its own thread.
         @JavascriptInterface
         public void setBrightness(final float f) {
-            runOnUiThread(() -> {
-                WindowManager.LayoutParams lp = getWindow().getAttributes();
-                lp.screenBrightness = f < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(0.01f, Math.min(1f, f));
-                getWindow().setAttributes(lp);
-            });
+            pendingBright = f;
+            if (brightPosted) return;
+            brightPosted = true;
+            ui.postDelayed(() -> {
+                brightPosted = false;
+                float b = pendingBright;
+                try {
+                    WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    float nb = b < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(0.01f, Math.min(1f, b));
+                    if (Math.abs(lp.screenBrightness - nb) < 0.004f) return;
+                    lp.screenBrightness = nb;
+                    getWindow().setAttributes(lp);
+                } catch (Exception ignored) { }
+            }, 33);
         }
         @JavascriptInterface
         public float getMediaVolume() {
@@ -518,11 +535,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public float setMediaVolume(float f) {
             try {
-                android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
-                int v = Math.round(Math.max(0f, Math.min(1f, f)) * max);
-                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0);
-                return max > 0 ? v / (float) max : 0f;
+                final android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (volMax <= 0) volMax = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                final int v = Math.round(Math.max(0f, Math.min(1f, f)) * volMax);
+                if (v != volSent) {
+                    volSent = v;
+                    volExec.execute(() -> {
+                        try { if (volSent == v) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0); } catch (Exception ignored) { }
+                    });
+                }
+                return volMax > 0 ? v / (float) volMax : 0f;
             } catch (Exception e) { return -1f; }
         }
 

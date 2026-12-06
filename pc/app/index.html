@@ -3671,16 +3671,14 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
     const s = store.get('vol', { v: 100, muted: false });
     return s.muted ? 0 : clamp(Number(s.v) / 100);
   };
+  // phone volume is what the swipe moves: if the app's own volume is muted or turned
+  // down, open it fully once at the start of the swipe so the change can be heard
+  const unmuteApp = () => { const s = store.get('vol', { v: 100, muted: false }); if (s.muted || s.v < 100) setVolume(100, false); };
   const setVol = v => {
     v = clamp(v);
     if (NV) {
       const r = Number(NV.setMediaVolume(v));
-      if (r >= 0) {
-        // phone volume going up while the app itself is muted or turned down: let the sound through
-        const s = store.get('vol', { v: 100, muted: false });
-        if (r > 0 && (s.muted || s.v < 100)) setVolume(100, false);
-        return r;
-      }
+      if (r >= 0) return r;
     }
     setVolume(Math.round(v * 100), false);
     return v;
@@ -3698,6 +3696,21 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
     const r = stage.getBoundingClientRect(), t = e.touches[0];
     g = { x: t.clientX, y: t.clientY, side: t.clientX < r.left + r.width / 2 ? 'l' : 'r', h: r.height, on: false, start: 0 };
   }, { capture: true, passive: true });
+  // The finger moves up to ~120 times a second; the phone's brightness/volume is set at
+  // most once per frame and only when the value really changed (calling the app on
+  // every move crashed the page on a Samsung).
+  let raf = 0, want = null;
+  const apply = () => {
+    raf = 0; if (!want) return;
+    const { side, v } = want; want = null;
+    try {
+      const last = side === 'l' ? g && g.lastB : g && g.lastV;
+      if (last != null && Math.abs(last - v) < 0.01) return;
+      const got = side === 'l' ? setBright(v) : setVol(v);
+      if (g) { if (side === 'l') g.lastB = v; else g.lastV = v; }
+      showHud(side, got);
+    } catch (e) {}
+  };
   document.addEventListener('touchmove', e => {
     if (!g || e.touches.length !== 1) return;
     const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
@@ -3705,11 +3718,14 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
       // only a clearly vertical slide counts; sideways movement leaves it alone
       if (Math.abs(dy) < 14 || Math.abs(dy) < Math.abs(dx) * 1.4) { if (Math.abs(dx) > 30) g = null; return; }
       g.on = true; g.y = t.clientY; g.start = g.side === 'l' ? getBright() : getVol();
+      if (g.side === 'r' && NV) unmuteApp();
     }
     e.preventDefault(); e.stopPropagation();
     // sliding across ~80% of the player's height goes from 0 to 100%
     const v = clamp(g.start + (g.y - t.clientY) / (g.h * 0.8));
-    showHud(g.side, g.side === 'l' ? setBright(v) : setVol(v));
+    showHud(g.side, v);
+    want = { side: g.side, v };
+    if (!raf) raf = requestAnimationFrame(apply);
   }, { capture: true, passive: false });
   const end = () => { if (g && g.on) S.gestEnd = Date.now(); g = null; };
   document.addEventListener('touchend', end, { capture: true, passive: true });
