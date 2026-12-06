@@ -2307,26 +2307,38 @@ function ytReadInfo(j) {
 async function ytResolvePiped(id) {
   let why = 'mirror';
   for (const base of YT_MIRRORS) {
-    try {
-      const r = await fetch(`${base}/streams/${encodeURIComponent(id)}`, { credentials: 'omit', headers: { Accept: 'application/json' } });
-      if (!r.ok) { why = 'HTTP ' + r.status; continue; }
-      const j = await r.json();
-      const info = { video: [], audio: [], muxed: [], title: j.title || '' };
-      const add = (s, muxed) => {
-        const url = s && s.url; if (!url) return;
-        const mime = String(s.mimeType || ''), m = /^(\d+)p$/.exec(String(s.quality || ''));
-        const item = { url, mime, h: m ? Number(m[1]) : 0, br: Number(s.bitrate) || 0 };
-        if (/^audio\//.test(mime)) info.audio.push(item);
-        else if (/^video\//.test(mime)) (muxed ? info.muxed : info.video).push(item);
-      };
-      (j.videoStreams || []).forEach(s => add(s, !s.videoOnly));
-      (j.audioStreams || []).forEach(s => add(s, true));
-      if (!info.video.length && !info.muxed.length) { why = 'mirror has no stream'; continue; }
-      if (!info.video.length) info.video = info.muxed.splice(0);
-      return info;
-    } catch (e) { why = String(e.message || e); }
+    for (const variant of ['', '?local=true']) {
+      try {
+        const r = await fetch(`${base}/streams/${encodeURIComponent(id)}${variant}`, { credentials: 'omit', headers: { Accept: 'application/json' } });
+        if (!r.ok) { why = 'HTTP ' + r.status; continue; }
+        const j = await r.json();
+        const info = { video: [], audio: [], muxed: [], title: j.title || '' };
+        const add = (s, muxed) => {
+          const url = s && s.url; if (!url) return;
+          const mime = String(s.mimeType || ''), m = /^(\d+)p$/.exec(String(s.quality || ''));
+          const item = { url, mime, h: m ? Number(m[1]) : 0, br: Number(s.bitrate) || 0 };
+          if (/^audio\//.test(mime)) info.audio.push(item);
+          else if (/^video\//.test(mime)) (muxed ? info.muxed : info.video).push(item);
+        };
+        (j.videoStreams || []).forEach(s => add(s, !s.videoOnly));
+        (j.audioStreams || []).forEach(s => add(s, true));
+        if (!info.video.length && !info.muxed.length) { why = 'mirror has no stream'; continue; }
+        if (!info.video.length) info.video = info.muxed.splice(0);
+        return info;
+      } catch (e) { why = String(e.message || e); }
+    }
   }
   throw new Error(why);
+}
+// HEAD-like probe with a tiny range so a dead mirror link is caught early.
+async function probeUrl(url) {
+  try {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 6000);
+    const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1' }, signal: c.signal });
+    clearTimeout(t);
+    return r.ok || r.status === 206;
+  } catch (e) { return false; }
 }
 async function ytViaClients(id) {
   const clients = ytHasCookies() ? [...YT_CLIENTS, ...YT_COOKIE_CLIENTS.map(c => ({ ...c, cookies: true }))] : YT_CLIENTS;
