@@ -243,7 +243,8 @@ public class MainActivity extends Activity {
                     long last = sp.getLong("renderGoneAt", 0), now = System.currentTimeMillis();
                     sp.edit().putLong("renderGoneAt", now).commit();
                     if (now - last > 30000) {
-                        startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                        startActivity(new Intent(MainActivity.this, MainActivity.class).putExtra("rendererCrashed", true)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
                     } else {
                         Toast.makeText(MainActivity.this, "DriveWatch stopped twice. Open it again.", Toast.LENGTH_LONG).show();
                     }
@@ -351,7 +352,7 @@ public class MainActivity extends Activity {
         else {
             web.clearCache(true); // always fetch the newest version
             readOldStorage();
-            web.loadUrl(debugUrl());
+            web.loadUrl(startUrl());
             showLastCrash();
             checkForUpdate();
         }
@@ -752,13 +753,11 @@ public class MainActivity extends Activity {
         catch (Exception e) { return "?"; }
     }
 
-    // The address the app opens. Another app may launch us with a link, but only
-    // DriveWatch's own site is accepted (the page gets the DWNative bridge).
-    private String debugUrl() {
-        Uri data = getIntent() != null ? getIntent().getData() : null;
-        if (data != null && "https".equals(data.getScheme())
-                && Uri.parse(REMOTE_URL).getHost().equals(data.getHost())) return data.toString();
-        return remoteUrl();
+    // The address the app opens. After a page engine crash the page is told, so
+    // YouTube stays at 480p for a while.
+    private String startUrl() {
+        boolean crashed = getIntent() != null && getIntent().getBooleanExtra("rendererCrashed", false);
+        return remoteUrl() + (crashed ? "&recovered=1" : "");
     }
 
     private String remoteUrl() {

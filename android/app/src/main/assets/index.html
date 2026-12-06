@@ -2429,7 +2429,7 @@ function ytPairs(info, want, muxedOnly, trackId) {
   if (muxedOnly && info.muxed.length) {
     return info.muxed.slice().sort((a, b) => b.h - a.h).map(m => ({ video: m.url, audio: '' }));
   }
-  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? (S.ytAutoCap || 480) : Number(want) || 480;
+  const cap = want === 'best' ? 1e5 : want === 'auto' || !want ? (S.ytAutoCap || ytAutoMax()) : Number(want) || ytAutoMax();
   const below = info.video.filter(f => f.h && f.h <= cap);
   const pool = (below.length ? below : info.video).slice().sort((a, b) => (b.h - a.h) || (ytCodec(b.mime) - ytCodec(a.mime)) || (b.br - a.br));
   const sameTrack = trackId ? info.audio.filter(a => a.track && a.track.id === trackId) : [];
@@ -2508,7 +2508,10 @@ function ytTryPlay(tries) {
   });
 }
 // Slow connection: drop a step automatically instead of letting it stutter.
-const YT_STEPS = [480, 360, 240];
+// Android app: Auto goes up to 720p (H.264 only, see ytHlsH264Only). Elsewhere 480p.
+// After the app had to restart from a crash, stay at 480p for a day.
+const ytAutoMax = () => (window.DWNative && Date.now() - (store.get('ytCrashAt', 0) || 0) > 864e5 ? 720 : 480);
+const YT_STEPS = [720, 480, 360, 240];
 async function ytStall() {
   if (!P.isYT() || P.embed() || S.ytAttaching || video.currentTime < 2) return;
   const now = Date.now();
@@ -2521,7 +2524,7 @@ async function ytStall() {
     return;
   }
   if (!S.ytCompatAuto && cfg.ytMode !== 'best' && await ytGoCompat()) return;
-  const cur = S.ytAutoCap || 480;
+  const cur = S.ytAutoCap || ytAutoMax();
   const avail = (S.ytInfo.video.length ? S.ytInfo.video : S.ytInfo.muxed).map(f => f.h).filter(Boolean);
   const next = YT_STEPS.slice(YT_STEPS.indexOf(cur) + 1).find(h => avail.some(a => a <= h));
   if (!next) return;
@@ -2614,7 +2617,7 @@ function ytWaitMeta(ms) {
 function ytHlsQuality() {
   const h = S.hls;
   if (!h || !h.levels.length) return;
-  const cap = q => q === 'best' ? 1e9 : q === 'auto' || !q ? (S.ytAutoCap || 480) : Number(q) || 480;
+  const cap = q => q === 'best' ? 1e9 : q === 'auto' || !q ? (S.ytAutoCap || ytAutoMax()) : Number(q) || ytAutoMax();
   const idx = Math.max(0, h.levels.reduce((best, l, i) => ((l.height || 0) <= cap(cfg.ytq) ? i : best), 0));
   if (cfg.ytq === 'auto') { h.autoLevelCapping = idx; h.nextLevel = idx; }
   else { h.autoLevelCapping = -1; h.currentLevel = idx; }
@@ -2654,14 +2657,46 @@ function ytHlsAvailable() {
   return !!S.ytInfo && !!S.ytInfo.hls && !S.ytHlsFailed && cfg.ytMode !== 'compat'
     && !!(window.DWDesktop || (window.DWNative && window.DWNative.httpGet));
 }
+// Phones decode H.264 in hardware; VP9/AV1 often fall back to the CPU and
+// stutter at 720p. Every height YouTube offers has an avc1 version, so drop
+// the rest from the playlist (only if at least one avc1 variant exists).
+function ytHlsH264Only(text) {
+  const lines = text.split(/\r?\n/);
+  if (!lines.some(l => l.startsWith('#EXT-X-STREAM-INF') && /avc[13]/.test(l))) return text;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXT-X-STREAM-INF') && !/avc[13]/.test(lines[i])) {
+      while (i + 1 < lines.length && (!lines[i + 1] || lines[i + 1].startsWith('#'))) i++;
+      i++; // skip its URI line
+      continue;
+    }
+    out.push(lines[i]);
+  }
+  return out.join('\n');
+}
 async function ytHlsStart(url) {
   await hlsLib();
   ytHlsDestroy();
   const options = { maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 20, enableWorker: false, abrEwmaDefaultEstimate: 2500000 };
+  // phones: keep less video in memory (a big buffer can get the page killed)
+  if (window.DWNative) Object.assign(options, { maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 10, maxBufferSize: 30 * 1000 * 1000 });
   if (window.DWNative && window.DWNative.hasProxy && /^https:/.test(location.origin)) {
-    // Android app 1.0.99+: pieces are streamed by the app as normal downloads.
+    // Android app 1.0.99+: pieces are streamed by the app as normal downloads
+    // (handing them over as text used up the page's memory and crashed it).
     const viaApp = u => location.origin + '/__dwproxy?u=' + encodeURIComponent(u);
     options.xhrSetup = (xhr, u) => { if (!/\/__dwproxy\?/.test(u)) xhr.open('GET', viaApp(u), true); };
+    // keep only H.264 renditions in the playlist (see ytHlsH264Only)
+    const Base = Hls.DefaultConfig.loader;
+    options.pLoader = class extends Base {
+      load(ctx, conf, cbs) {
+        const ok = cbs.onSuccess;
+        if (ctx.type === 'manifest') cbs = Object.assign({}, cbs, { onSuccess: (r, st, c, n) => {
+          if (r && typeof r.data === 'string') r.data = ytHlsH264Only(r.data);
+          ok(r, st, c, n);
+        } });
+        super.load(ctx, conf, cbs);
+      }
+    };
   } else if (window.DWNative && window.DWNative.httpGet) {
     // Older Android apps hand pieces over as text, which costs a lot of memory: keep less buffered.
     options.maxBufferLength = 12; options.maxMaxBufferLength = 20; options.backBufferLength = 0;
@@ -2676,7 +2711,8 @@ async function ytHlsStart(url) {
           try {
             const bin = atob(b64), buf = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-            const data = ctx.responseType === 'text' ? new TextDecoder().decode(buf) : buf.buffer;
+            let data = ctx.responseType === 'text' ? new TextDecoder().decode(buf) : buf.buffer;
+            if (ctx.type === 'manifest' && typeof data === 'string') data = ytHlsH264Only(data);
             const now = performance.now();
             const stats = {
               aborted: false, loaded: buf.length, retry: 0, total: buf.length, chunkCount: 0, bwEstimate: 0,
@@ -6416,6 +6452,11 @@ function sendGif(url, sticker) {
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 $('#codeChip').title = versionText();
+if (window.DWNative && new URLSearchParams(location.search).get('recovered')) {
+  store.set('ytCrashAt', Date.now());
+  setTimeout(() => toast('The app had to restart (the phone ran low on memory). YouTube will use 480p for today.', 8000), 1500);
+}
+if (window.DWNative) { const o = document.querySelector('#fYtq option[value="auto"]'); if (o) o.textContent = 'Automatic (up to ' + ytAutoMax() + 'p)'; }
 if (cfg.name) goLobby(); else { fillSetup(); show('setup'); }
 </script>
 </body>
