@@ -158,6 +158,33 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+/* 🎂 birthday theme (Habiba's birthday) */
+body.bday{--accent:#ff4f9a;--accent2:#ffb347}
+body.bday .logo span{background:linear-gradient(90deg,#ff4f9a,#ffb347,#ffd84d,#ff4f9a);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:bdShine 4s linear infinite}
+body.bday .logo::after{content:" 🎂";font-size:.8em}
+@keyframes bdShine{to{background-position:300% 0}}
+#bdayBanner{display:flex;align-items:center;gap:12px;margin:2px 0 10px;padding:12px 14px;border-radius:16px;cursor:pointer;
+  background:linear-gradient(120deg,rgba(255,79,154,.28),rgba(255,179,71,.22),rgba(139,108,255,.25));border:1px solid rgba(255,216,77,.45);box-shadow:0 0 30px rgba(255,79,154,.25)}
+#bdayBanner b{display:block;font-size:17px;background:linear-gradient(90deg,#fff,#ffd84d,#ff9ac6,#fff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:bdShine 3s linear infinite}
+#bdayBanner small{color:#ffe2ef;font-size:12.5px}
+#bdayBanner div{flex:1;text-align:center}
+.bd-cake{font-size:30px;animation:bdBob 1.6s ease-in-out infinite}
+.bd-cake:last-child{animation-delay:.8s}
+@keyframes bdBob{50%{transform:translateY(-5px) rotate(-6deg)}}
+#roomBday{display:none;font-weight:800;font-size:13px;padding:4px 10px;border-radius:999px;cursor:pointer;background:linear-gradient(90deg,rgba(255,79,154,.35),rgba(255,179,71,.3));border:1px solid rgba(255,216,77,.4);white-space:nowrap}
+body.bday #roomBday{display:inline-block}
+@media (max-width:600px){#roomBday .lbl{display:none}}
+#bdayFx{position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden;display:none}
+body.bday:has(#room.active) #bdayFx{display:none}
+body.bday #bdayFx{display:block}
+#bdayFx i{position:absolute;bottom:-90px;font-style:normal;font-size:34px;opacity:.55;animation:bdFloat linear infinite;filter:drop-shadow(0 4px 8px rgba(0,0,0,.4))}
+@keyframes bdFloat{0%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-55vh) translateX(20px) rotate(6deg)}100%{transform:translateY(-115vh) rotate(-6deg)}}
+body.bday.watching #bdayFx{display:none}
+#confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:120;display:none}
+.av.bd-hat{position:relative;overflow:visible}
+.av.bd-hat::after{content:"🥳";position:absolute;right:-6px;top:-8px;font-size:.55em;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+body.bday .msg.bd-wish{box-shadow:0 0 0 2px rgba(255,216,77,.6),0 0 22px rgba(255,79,154,.35)}
+
 #gifPop{position:fixed;z-index:62;width:min(380px,94vw);padding:10px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.6)}
 #gifPop input{flex:1;min-width:0}
 #gifTabs button{padding:5px 10px;font-size:12.5px}
@@ -827,6 +854,7 @@ body.native-yt .aurora{display:none}
 <section id="lobby" class="screen center">
   <div class="card">
     <div class="row"><p class="logo" style="flex:1">Drive<span>Watch</span></p><button class="icon openFriends" title="Friends" style="position:relative">👥<span class="frBadge" hidden></span></button><button class="icon" id="openSettings" title="Settings">⚙️</button></div>
+    <div id="bdayBanner" hidden><span class="bd-cake">🎂</span><div><b>Happy Birthday, Habiba!</b><small>Today is all about you 💖</small></div><span class="bd-cake">🎉</span></div>
     <div class="row" style="gap:12px;margin:6px 0 4px"><div id="lobbyAv" class="av lg" style="width:48px;height:48px;font-size:26px"></div><p class="sub" id="hello" style="margin:0">Hi 👋</p></div>
     <label>Your room code</label>
     <div class="row">
@@ -859,6 +887,7 @@ body.native-yt .aurora{display:none}
     <span class="spacer"></span>
     <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇<span class="lbl"> Mic off</span></button>
     <button class="ghost openFriends" title="Friends &amp; messages" style="padding:6px 10px;position:relative">👥<span class="frBadge" hidden></span></button>
+    <span id="roomBday" title="Happy Birthday, Habiba! (tap for confetti)">🎂<span class="lbl"> Happy Birthday, Habiba!</span></span>
     <button class="ghost" id="roomSettingsBtn" title="Settings" style="padding:6px 10px">⚙️</button>
     <button class="ghost" id="leaveBtn" style="padding:6px 12px" title="Leave the room">🚪<span class="lbl"> Leave</span></button>
   </header>
@@ -1069,6 +1098,8 @@ body.native-yt .aurora{display:none}
 <div id="lightbox" hidden><img id="lightImg" alt=""></div>
 <input type="file" id="galFile" accept="image/*" hidden>
 <div id="vmenu" hidden></div>
+<div id="bdayFx" aria-hidden="true"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
 <div id="gifPop" hidden><div class="row" style="gap:6px"><input id="gifQ" placeholder="Search GIFs" autocomplete="off"><div class="seg" id="gifTabs"><button data-k="gif" class="on">GIFs</button><button data-k="sticker">Stickers</button></div></div>
   <div id="gifGrid"></div><div class="gif-by">Powered by GIPHY</div></div>
 <div id="imgAsk" class="modal" hidden><div class="card" style="max-width:420px;text-align:center"><b style="font-size:16px" id="imgAskT">Send this picture?</b>
@@ -6707,6 +6738,87 @@ function sendGif(url, sticker) {
   o();
   store.get(chatLogKey(), []).forEach(m => { if (m.gif && !m.deleted) { const u = okGifUrl(m.gif); if (u) putGif(m.id, u, m.sticker); } });
 }; })();
+
+/* 🎂 Habiba's birthday: theme, balloons, confetti, and a party hat on her picture.
+   It switches itself on for her birthday (Cairo time, 7 and 8 December) and can be turned off in Settings. */
+const BDAY = { days: ['12-07', '12-08'], name: /habiba|حبوبه|حبيبة|habibasharaf/i };
+function bdayToday() {
+  try { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', month: '2-digit', day: '2-digit' }).format(new Date()); return BDAY.days.includes(d); }
+  catch (e) { const n = new Date(); return BDAY.days.includes(String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0')); }
+}
+const bdayOn = () => bdayToday() && store.get('bdayOff', '') !== new Date().getFullYear() + '';
+function confetti(ms = 3500) {
+  const cv = $('#confetti'), g = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight; cv.style.display = 'block';
+  const cols = ['#ff4f9a', '#ffb347', '#ffd84d', '#8b6cff', '#3ddc97', '#5fb4ff', '#fff'];
+  const parts = Array.from({ length: Math.min(220, Math.round(innerWidth / 5)) }, () => ({
+    x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * 0.5, w: 6 + Math.random() * 6, h: 8 + Math.random() * 8,
+    vx: -1.5 + Math.random() * 3, vy: 2 + Math.random() * 3.5, r: Math.random() * 6, vr: -0.2 + Math.random() * 0.4, c: cols[Math.random() * cols.length | 0] }));
+  const end = performance.now() + ms; cancelAnimationFrame(confetti.raf);
+  const tick = t => {
+    g.clearRect(0, 0, cv.width, cv.height);
+    const fade = Math.max(0, Math.min(1, (end - t) / 800));
+    parts.forEach(p => { p.x += p.vx + Math.sin((t / 400) + p.r) * 0.6; p.y += p.vy; p.r += p.vr;
+      g.save(); g.globalAlpha = fade; g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore(); });
+    if (t < end) confetti.raf = requestAnimationFrame(tick); else { g.clearRect(0, 0, cv.width, cv.height); cv.style.display = 'none'; }
+  };
+  confetti.raf = requestAnimationFrame(tick);
+}
+function bdayBalloons() {
+  const box = $('#bdayFx'); if (box.children.length) return;
+  const items = ['🎈', '🎈', '🎈', '🎉', '🎂', '🎈', '💖', '🎁', '🎈', '✨', '🎈', '🥳'];
+  items.forEach((e, i) => box.append(el('i', { text: e, style: `left:${(i * 8.3 + Math.random() * 5).toFixed(1)}%;animation-duration:${14 + Math.random() * 10}s;animation-delay:-${(Math.random() * 20).toFixed(1)}s;font-size:${26 + Math.random() * 18}px` })));
+}
+function bdayHats() {
+  if (!document.body.classList.contains('bday')) return;
+  const her = n => BDAY.name.test(n || '');
+  $$('.av-me').forEach(a => a.classList.toggle('bd-hat', her(cfg.name)));
+  $$('.av-peer').forEach(a => a.classList.toggle('bd-hat', her(S.peerName || (S.peerProfile && S.peerProfile.name))));
+}
+function applyBday() {
+  const on = bdayOn();
+  document.body.classList.toggle('bday', on);
+  $('#bdayBanner').hidden = !on;
+  $('#fBday') && ($('#fBday').checked = on);
+  if (on) { bdayBalloons(); bdayHats(); }
+}
+$('#bdayBanner').onclick = () => confetti();
+$('#roomBday').onclick = () => { confetti(); send({ type: 'confetti' }); };
+// wishing "happy birthday" in chat throws confetti on both screens
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
+  const rid = o(name, text, me, id, reply);
+  if (!S.replaying && document.body.classList.contains('bday') && /happy\s*b(irth)?day|hbd|عيد\s*ميلاد|كل\s*سنة|🎂|🥳/i.test(text || '')) {
+    const row = msgRow(rid); if (row) row.querySelector('.msg').classList.add('bd-wish');
+    confetti(2800);
+  }
+  setTimeout(bdayHats, 0);
+  return rid;
+}; })();
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'confetti' && (S.isHost || S.welcomed)) { if (document.body.classList.contains('bday')) confetti(); return; }
+  const r = await o(d);
+  if (d && (d.type === 'welcome' || d.type === 'hello' || d.type === 'profile')) setTimeout(bdayHats, 300);
+  return r;
+}; })();
+(() => { const o = enterRoom; enterRoom = (...a) => {
+  const r = o(...a);
+  if (document.body.classList.contains('bday')) {
+    sysMsg('🎂 Today is Habiba\'s birthday! Tap the 🎂 at the top for confetti');
+    setTimeout(() => confetti(3000), 400);
+  }
+  return r;
+}; })();
+// Settings switch
+(() => {
+  const row = el('label', { id: 'bdayRow', style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fBday', style: 'width:auto' }), '🎂 Birthday theme');
+  const anchor = $('#fNc') && $('#fNc').closest('label');
+  if (anchor) anchor.before(row);
+  row.hidden = !bdayToday();
+  $('#fBday').onchange = () => { store.set('bdayOff', $('#fBday').checked ? '' : new Date().getFullYear() + ''); applyBday(); };
+})();
+applyBday();
+setInterval(() => { const want = bdayOn(); if (want !== document.body.classList.contains('bday')) applyBday(); else if (want) bdayHats(); }, 60000);
+if (bdayOn()) setTimeout(() => confetti(4000), 700);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
