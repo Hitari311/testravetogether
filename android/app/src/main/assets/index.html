@@ -6771,7 +6771,7 @@ function bdayBalloons() {
 function bdayHats() {
   if (!document.body.classList.contains('bday')) return;
   const her = n => BDAY.name.test(n || '');
-  $$('.av-me').forEach(a => a.classList.toggle('bd-hat', her(cfg.name)));
+  $$('.av-me, #lobbyAv').forEach(a => a.classList.toggle('bd-hat', her(cfg.name)));
   $$('.av-peer').forEach(a => a.classList.toggle('bd-hat', her(S.peerName || (S.peerProfile && S.peerProfile.name))));
 }
 function applyBday() {
