@@ -613,6 +613,7 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 @keyframes fade{0%{opacity:0;transform:translateY(8px)}8%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
 .note{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(20,18,28,.9);border-radius:999px;padding:6px 14px;font-size:13px;display:none}
 .note.show{display:block}
+#bufferNote{cursor:pointer;pointer-events:auto;z-index:6}
 #errNote{top:auto;bottom:80px;max-width:90%;border-radius:12px;text-align:center;color:#ffd1d1}
 #tapToPlay{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #tapToPlay.show{display:flex}
@@ -1660,8 +1661,8 @@ async function handle(d) {
       await loadFile(f, false);
       break;
     }
-    case 'play': S.resumeAfterBuffer = false; applyState(d.t, false); announce('▶️', 'resumed'); break;
-    case 'pause': S.resumeAfterBuffer = false; applyState(d.t, true); announce('⏸️', 'paused'); break;
+    case 'play': S.resumeAfterBuffer = false; clearPeerBuffering(); applyState(d.t, false); announce('▶️', 'resumed'); break;
+    case 'pause': S.resumeAfterBuffer = false; clearPeerBuffering(); applyState(d.t, true); announce('⏸️', 'paused'); break;
     case 'seek':
       S.seekQuietUntil = Date.now() + 5000;
       if (!d.paused) { S.resumeAfterBuffer = false; S.remoteBuffering = false; S.localWaiting = false; $('#bufferNote').classList.remove('show'); }
@@ -1683,7 +1684,7 @@ async function handle(d) {
       break;
     case 'buffering':
       if (seekQuiet()) break; // just loading the spot one of you jumped to
-      S.remoteBuffering = true;
+      S.remoteBuffering = true; S.remoteBufAt = Date.now();
       if (!P.paused()) { S.resumeAfterBuffer = true; quietly(() => P.pause()); $('#bufferNote').classList.add('show'); }
       break;
     case 'ready':
@@ -6819,6 +6820,37 @@ $('#roomBday').onclick = () => { confetti(); send({ type: 'confetti' }); };
 applyBday();
 setInterval(() => { const want = bdayOn(); if (want !== document.body.classList.contains('bday')) applyBday(); else if (want) bdayHats(); }, 60000);
 if (bdayOn()) setTimeout(() => confetti(4000), 700);
+
+/* "Waiting for your partner to buffer" can never get stuck */
+function clearPeerBuffering() {
+  S.remoteBuffering = false; S.remoteBufAt = 0;
+  const n = $('#bufferNote'); if (/partner to buffer/.test(n.textContent)) n.classList.remove('show');
+}
+// tap the note to stop waiting and play now
+$('#bufferNote').addEventListener('click', () => {
+  if (!S.remoteBuffering) return;
+  S.resumeAfterBuffer = false; clearPeerBuffering();
+  if (S.current && P.paused()) userPlayPause();
+});
+$('#bufferNote').title = 'Tap to stop waiting and play';
+setInterval(() => {
+  if (!S.current) return;
+  let t = 0, paused = true; try { t = P.time(); paused = P.paused(); } catch (e) {}
+  // my side: I told my partner I'm buffering, but I'm actually playing again (a missed "playing" event)
+  if (S.localWaiting) {
+    if (!paused && S.lwLastT != null && t - S.lwLastT > 0.4) { S.localWaiting = false; send({ type: 'ready', t }); }
+    else if (paused && Date.now() - (S.lwPausedSince || (S.lwPausedSince = Date.now())) > 8000) { S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'pause', t }); }
+    if (!paused) S.lwPausedSince = 0;
+  } else S.lwPausedSince = 0;
+  S.lwLastT = t;
+  // their side: if they never say they're ready, stop waiting after 20 seconds
+  if (S.remoteBuffering && S.remoteBufAt && Date.now() - S.remoteBufAt > 20000) {
+    const resume = S.resumeAfterBuffer; S.resumeAfterBuffer = false; clearPeerBuffering();
+    if (resume && P.paused()) { userPlayPause(); toast(`${S.peerName || 'Your partner'}'s connection is slow. Playing anyway; they'll catch up`, 4500); }
+  }
+  // a stale note while the video is clearly playing
+  if (!S.remoteBuffering && !paused && /partner to buffer/.test($('#bufferNote').textContent)) $('#bufferNote').classList.remove('show');
+}, 1000);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
