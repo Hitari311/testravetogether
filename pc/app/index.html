@@ -158,6 +158,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+.msg[dir=rtl]{text-align:right}
+.msg[dir=rtl] .who{margin-right:0;margin-left:6px}
 /* 🎂 birthday theme (Haboba's birthday) */
 body.bday{--accent:#ff4f9a;--accent2:#ffb347}
 body.bday .logo span{background:linear-gradient(90deg,#ff4f9a,#ffb347,#ffd84d,#ff4f9a);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:bdShine 4s linear infinite}
@@ -6873,6 +6875,18 @@ $('#slowRetry').onclick = e => {
   S.bypassPick = true; try { loadFile(f, false); } finally { S.bypassPick = false; }
   sysMsg('↻ Reloading the video on this device');
 };
+
+/* Arabic (right-to-left) messages: lay the whole bubble out right-to-left so it reads naturally */
+const RTL_FIRST = /^[^A-Za-z\u00C0-\u024F\u0590-\u08FF]*[\u0590-\u08FF]/;
+function setMsgDir(row, text) {
+  const msg = row && row.querySelector('.msg'); if (!msg) return;
+  const rtl = RTL_FIRST.test(text || '');
+  if (rtl) msg.setAttribute('dir', 'rtl'); else msg.removeAttribute('dir');
+  const who = msg.querySelector('.who'); if (who) who.setAttribute('dir', 'auto');
+  const tm = msg.querySelector('.tm'); if (tm) tm.setAttribute('dir', 'ltr');
+}
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => { const rid = o(name, text, me, id, reply); setMsgDir(msgRow(rid), text); return rid; }; })();
+(() => { const o = applyEdit; applyEdit = (id, text) => { o(id, text); setMsgDir(msgRow(id), text); }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
