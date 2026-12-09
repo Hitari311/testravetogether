@@ -5759,6 +5759,7 @@ function startCountdown() {
 }
 // the first press of play on something new counts down for both of you
 function maybeCountdown() {
+  return false; // the 3-2-1 countdown is switched off (it caused more trouble than it helped)
   if (S.counting) return true;
   if (!S.current || !partnerHere() || S.cdFor === S.current.id) return false;
   let paused = false; try { paused = P.paused(); } catch (e) {}
@@ -5834,7 +5835,7 @@ function autoStart(id) {
     let ok = false; try { ok = P.ok() && duration() > 0; } catch (e) {}
     if (!ok) return;
     clearInterval(iv);
-    if (partnerHere()) startCountdown(); else if (P.paused()) userPlayPause();
+    if (P.paused()) userPlayPause();
   }, 400);
 }
 function renderPick() {
