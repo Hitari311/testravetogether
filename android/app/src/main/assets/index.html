@@ -613,6 +613,8 @@ button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 @keyframes fade{0%{opacity:0;transform:translateY(8px)}8%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}
 .note{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(20,18,28,.9);border-radius:999px;padding:6px 14px;font-size:13px;display:none}
 .note.show{display:block}
+#slowNote{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:14px;background:rgba(20,18,28,.92);border:1px solid rgba(255,255,255,.14);font-size:13px}
+#slowNote[hidden]{display:none}
 #bufferNote{cursor:pointer;pointer-events:auto;z-index:6}
 #errNote{top:auto;bottom:80px;max-width:90%;border-radius:12px;text-align:center;color:#ffd1d1}
 #tapToPlay{position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
@@ -901,6 +903,7 @@ body.native-yt .aurora{display:none}
       <div id="musicCover"><div id="mcBg"></div><div id="mcArt"></div><div id="mcTitle" dir="auto"></div><div id="mcSub"></div><div class="eq"><i></i><i></i><i></i><i></i><i></i></div></div>
       <button id="skipTop" title="Skip">Skip ⏭</button>
       <div id="sleepChip" hidden></div>
+      <div id="slowNote" hidden><span>Still loading the video on this device…</span><button class="primary sm" id="slowRetry">↻ Retry</button></div>
       <div id="keysHelp" hidden></div>
       <div id="gestHud"><span class="ic"></span><span class="bar"><i></i></span><span class="pc"></span></div>
       <button id="lockFloat" title="Locked: taps won't pause. Tap here to unlock">🔒</button>
@@ -6852,6 +6855,24 @@ setInterval(() => {
   // a stale note while the video is clearly playing
   if (!S.remoteBuffering && !paused && /partner to buffer/.test($('#bufferNote').textContent)) $('#bufferNote').classList.remove('show');
 }, 1000);
+
+/* a video that never starts loading on this device: say so and offer a retry */
+(() => { const o = loadFile; loadFile = (f, b) => { S.loadedAt = Date.now(); S.slowShown = false; $('#slowNote').hidden = true; return o(f, b); }; })();
+setInterval(() => {
+  if (!S.current || !S.loadedAt || S.slowShown || document.hidden) return;
+  if (Date.now() - S.loadedAt < 20000) return;
+  let ready = true;
+  try { ready = P.embed() ? P.ok() : (video.readyState >= 2 || !!video.error); } catch (e) {}
+  if (ready || $('#errNote').classList.contains('show')) return;
+  S.slowShown = true; $('#slowNote').hidden = false;
+}, 2000);
+$('#slowRetry').onclick = e => {
+  e.stopPropagation(); $('#slowNote').hidden = true;
+  const f = S.current; if (!f) return;
+  let t = 0; try { t = P.time(); } catch (x) {}
+  S.bypassPick = true; try { loadFile(f, false); } finally { S.bypassPick = false; }
+  sysMsg('↻ Reloading the video on this device');
+};
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
