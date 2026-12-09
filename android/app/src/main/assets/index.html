@@ -2189,6 +2189,18 @@ video.addEventListener('error', async () => {
     }, 1500 * S.recoverTries);
     return;
   }
+  // "Not supported" with no reason, before anything played, can also be a dropped first request (slow or VPN
+  // connections): try a fresh link once before calling it a format problem
+  if (code === 4 && !detail && !S.hadPlayed && S.fmtRetryFor !== file.id) {
+    S.fmtRetryFor = file.id;
+    n.textContent = 'Retrying the video…'; n.classList.add('show');
+    setTimeout(() => {
+      if (S.current !== file) return;
+      quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
+      whenReady().then(() => { if (S.current === file && !video.error) { n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…'; } });
+    }, 1200);
+    return;
+  }
   n.classList.remove('show');
   const fmt = /DEMUXER|DECODE|codec|NO_SUPPORTED_STREAMS|FFmpeg/i.test(detail) || (code === 4 && !S.hadPlayed);
   showErr((fmt
