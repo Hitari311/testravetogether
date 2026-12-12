@@ -7652,7 +7652,8 @@ function markDone(id) {
   try { if (S.current && !P.embed()) { const t = P.native() ? S.ytTime : video.currentTime, d = P.native() ? S.ytDuration : video.duration; if (d && isFinite(d) && d > 120 && t > d - 90) markDone(S.current.id); } } catch (e) {}
   return o();
 }; })();
-video.addEventListener('ended', () => { if (S.current && !P.embed()) markDone(S.current.id); });
+video.addEventListener('ended', () => { if (S.current && !P.embed()) markDone(S.current.id); setTimeout(() => { try { decorateLib(); } catch (e) {} }, 300); });
+setInterval(() => { if (!document.hidden && S.current && $('#pane-lib') && $('#pane-lib').classList.contains('on')) { try { savePos(); decorateLib(); } catch (e) {} } }, 30000);
 function decorateLib() {
   const done = store.get('done', {}), pos = store.get('pos', {});
   $$('#libList .item').forEach(it => {
