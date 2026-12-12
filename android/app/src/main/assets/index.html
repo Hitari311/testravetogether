@@ -7721,6 +7721,50 @@ function decorateLib() {
   }
   return items;
 }; })();
+/* next episode, ready before it's needed: near the end of a Drive video, look up what comes next (once),
+   fetch its subtitles, and ask Drive for its first bytes, so Up next / ⏭ start without the usual wait */
+(() => {
+  const found = {}; // id -> next file (only successful lookups are kept; a failed one is tried again later)
+  const o = findNextEpisode;
+  findNextEpisode = async cur => {
+    if (cur && found[cur.id]) return Object.assign({}, found[cur.id]);
+    const n = await o(cur);
+    if (n && cur) found[cur.id] = Object.assign({}, n);
+    return n;
+  };
+  const subBufs = new Map(); // subtitle url -> ArrayBuffer, used once
+  const ofb = fetchBinary;
+  fetchBinary = url => { if (subBufs.has(url)) { const b = subBufs.get(url); subBufs.delete(url); return Promise.resolve(b.slice(0)); } return ofb(url); };
+  let pre = null; // { from, id, el, at }
+  const drop = () => { if (!pre) return; const ac = pre.el; pre = null; if (ac) try { ac.abort(); } catch (e) {} };
+  S.preNext = () => pre && { from: pre.from, id: pre.id, warm: !!pre.warm };
+  const saver = () => { try { return !!(navigator.connection && navigator.connection.saveData); } catch (e) { return false; } };
+  setInterval(() => {
+    const cur = S.current;
+    if (!cur || cur.kind !== 'drive' || P.embed() || S.queue.length || cfg.upNext === false || saver()) { if (pre && (!cur || pre.from !== cur.id)) drop(); return; }
+    if (pre && pre.from !== cur.id) drop();
+    if (pre) return;
+    const d = video.duration, t = video.currentTime;
+    if (!(d > 0) || !isFinite(d) || d < 120 || video.paused) return;
+    if (d - t > 75) return; // the last 75 seconds
+    pre = { from: cur.id, id: null, el: null, at: Date.now() };
+    const mine = pre;
+    findNextEpisode(cur).then(n => {
+      if (pre !== mine || !n || !S.current || S.current.id !== cur.id) { if (pre === mine && !n) pre.id = false; return; }
+      mine.id = n.id;
+      if (n.sub) { const u = mediaUrl(n.sub); ofb(u).then(b => { if (b && b.byteLength < 3e6) { subBufs.clear(); subBufs.set(u, b); } }).catch(() => {}); }
+      // a small ranged read wakes the file up on Drive's side (no second player, so no extra decoder on phones)
+      const ac = new AbortController(); mine.el = ac;
+      fetch(mediaUrl(n.id), { headers: { Range: 'bytes=0-524287' }, signal: ac.signal })
+        .then(r => r.ok ? r.arrayBuffer() : null).then(b => { mine.warm = !!(b && b.byteLength); }).catch(() => {})
+        .finally(() => { if (mine.el === ac) mine.el = null; });
+    }).catch(() => {});
+  }, 2000);
+  // the warm-up copy is done as soon as the real player moves on
+  const ol = loadFile; loadFile = (f, b) => { if (pre && (!f || f.id !== pre.from)) drop(); return ol(f, b); };
+  const os = stopPlayback; stopPlayback = b => { const r = os(b); setTimeout(() => { if (!S.current && !S.upNext) drop(); }, 0); return r; };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
