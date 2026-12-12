@@ -160,6 +160,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #likeBtn.on{color:var(--accent)}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
+body .watch-row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
+body .watch-row .watch-link{padding:5px 10px;font-size:12.5px}
 body .lib-all{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 body .lib-all-h{font-size:12.5px;color:var(--muted);padding:6px 4px 8px}
 .item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
@@ -7949,6 +7951,38 @@ setInterval(() => {
     send({ type: 'buffering', t });
   }, 500);
 })();
+
+/* a YouTube or Google Drive video link in chat gets a "▶ Watch together" button */
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
+  const rid = o(name, text, me, id, reply);
+  try {
+    if (!/youtu\.?be|drive\.google\.com/i.test(text || '')) return rid;
+    const row = $(`.mrow[data-id="${CSS.escape(rid)}"]`); const msg = row && row.querySelector('.msg');
+    if (!msg || msg.querySelector('.watch-link')) return rid;
+    const seen = new Set(), files = [];
+    (String(text).match(/https?:\/\/[^\s<>"']+/gi) || []).forEach(u => {
+      const yt = /youtu\.?be/i.test(u) && ytIdFrom(u), dr = /drive\.google\.com/i.test(u) && (u.match(/\/file\/d\/([\w-]{10,200})/) || u.match(/[?&]id=([\w-]{10,200})/) || [])[1];
+      const f = yt ? { kind: 'yt', id: yt } : dr ? { kind: 'drive', id: dr } : null;
+      if (f && !seen.has(f.kind + f.id) && files.length < 3) { seen.add(f.kind + f.id); files.push(f); }
+    });
+    const wrow = files.length ? el('div', { class: 'watch-row' }) : null;
+    if (wrow) msg.append(wrow);
+    files.forEach(f => {
+      const b = el('button', { class: 'ghost sm watch-link', type: 'button', text: f.kind === 'yt' ? '▶ Watch together' : '▶ Play from Drive' });
+      b.onclick = async e => {
+        e.stopPropagation();
+        if (S.current && S.current.id === f.id) return toast('That\'s already playing');
+        b.disabled = true;
+        let nm = f.kind === 'yt' ? 'YouTube video' : 'Drive video';
+        try { if (f.kind === 'yt') nm = (await ytTitle(f.id)) || nm; else if (cfg.apiKey) { const r = await fetch(`${API}/${f.id}?fields=name,mimeType&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() }); const j = await r.json(); if (j.name) nm = j.name; } } catch (x) {}
+        b.disabled = false;
+        loadFile({ kind: f.kind, id: f.id, name: nm }, true);
+      };
+      wrow.append(b);
+    });
+  } catch (e) {}
+  return rid;
+}; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
