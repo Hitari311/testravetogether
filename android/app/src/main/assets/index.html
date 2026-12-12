@@ -5590,7 +5590,7 @@ setInterval(() => {
   if (S.sleep && S.sleep.end) { sleepFire(); return; }
   if (S.isHost || !S.conn || !S.conn.open) {
     if (S.queue.length) { sysMsg('⏭ Playing the next one in the queue'); skipNext(true); }
-    else stopPlayback(true);
+    else { S.endStop = true; try { stopPlayback(true); } finally { S.endStop = false; } }
   }
 }, 1000);
 (() => { const o = handle; handle = async d => {
@@ -7279,7 +7279,12 @@ async function offerUpNext(cur) {
 // replaces the plain "stop" at the end of a video when there's a next episode
 (() => { const o = stopPlayback; stopPlayback = broadcast => {
   const cur = S.current;
-  if (S.endingNow && broadcast && cur && cur.kind === 'drive' && cfg.upNext !== false && (S.isHost || !S.conn || !S.conn.open)) {
+  // (the end loop marks the video as ended just before calling this, so also check the video itself: the two timers race)
+  let atEnd = S.endingNow;
+  if (!atEnd && S.endStop && cur && S.endedFor === cur.id && !S.queue.length && !(S.sleep && S.sleep.end)) {
+    try { atEnd = !P.embed() && (video.ended || (video.duration > 0 && isFinite(video.duration) && video.currentTime >= video.duration - 0.3)); } catch (e) {}
+  }
+  if (atEnd && broadcast && cur && cur.kind === 'drive' && cfg.upNext !== false && (S.isHost || !S.conn || !S.conn.open)) {
     S.endingNow = false;
     offerUpNext(cur).then(ok => { if (!ok && S.current === cur) { S.stopIsEnd = true; try { o(broadcast); } finally { S.stopIsEnd = false; } } });
     return;
