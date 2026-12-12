@@ -7164,6 +7164,22 @@ setInterval(() => { if (S.hostWelcomed && (!S.conn || !S.conn.open)) S.hostWelco
   if (plain) { S.ignoreUntil = 0; markLocal(); if (!video.paused) S.resumeAfterBuffer = false; send({ type: video.paused ? 'pause' : 'play', t: P.time() }); }
   return r;
 }; })();
+
+/* when the video fails on one side, the other side sees why (so you don't have to read it off her screen) */
+(() => { const o = showErr; showErr = t => {
+  o(t);
+  try {
+    const key = (S.current && S.current.id) + '|' + String(t).slice(0, 40);
+    if (S.current && S.errToldKey !== key) { S.errToldKey = key; send({ type: 'peerErr', id: S.current.id, text: String(t).slice(0, 400) }); }
+  } catch (e) {}
+}; })();
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'peerErr' && (S.isHost || S.welcomed)) {
+    if (S.current && d.id === S.current.id) sysMsg(`⚠️ ${S.peerName || 'Partner'}'s player: ${str(d.text, 400)}`);
+    return;
+  }
+  return o(d);
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
