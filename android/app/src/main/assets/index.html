@@ -7198,7 +7198,7 @@ function flushOutbox() {
   });
 }
 (() => { const o = send; send = d => {
-  if (d && ['chat', 'chatimg', 'chatgif'].includes(d.type) && !connReady() && $('#room').classList.contains('active')) {
+  if (d && ['chat', 'chatimg', 'chatgif', 'medit', 'mdel', 'mreact'].includes(d.type) && !connReady() && $('#room').classList.contains('active')) {
     if (S.outbox.length < 30) {
       S.outbox.push(d);
       setTimeout(() => { const row = d.id && $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.add('unsent'); }, 0);
@@ -7348,6 +7348,12 @@ setInterval(() => {
     d.t += (S.rtt / 2000) * (S.rate || 1);
   return o(d);
 }; })();
+
+// editing or deleting a message that hasn't gone out yet changes what will be sent
+(() => { const oe = applyEdit, od = applyDelete;
+  applyEdit = (id, text) => { const m = S.outbox.find(d => d.id === id && d.type === 'chat'); if (m) m.text = text; return oe(id, text); };
+  applyDelete = id => { S.outbox = S.outbox.filter(d => d.id !== id); return od(id); };
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
