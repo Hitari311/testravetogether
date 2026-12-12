@@ -8298,6 +8298,23 @@ setInterval(() => {
   window.__fixArPunct = fix;
 })();
 
+/* Settings → hide sound descriptions in subtitles ("[MUSIC PLAYING]", "(laughs)", "♪"), for subtitles made for the hard of hearing */
+(() => {
+  const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fNoHI', style: 'width:auto' }), '💬 Hide sound descriptions in subtitles ([music], (laughs))');
+  $('#watchOpts').append(row);
+  $('#fNoHI').checked = !!cfg.subNoHI;
+  $('#fNoHI').onchange = () => { cfg.subNoHI = $('#fNoHI').checked; store.set('cfg', cfg); S.subKey = null; try { drawSubs(); } catch (e) {} };
+  const strip = t => String(t).split('\n').map(l => l.replace(/\[[^\]]*\]|\([^)]*\)|♪+|#{1,2}(?=\s|$)/g, '').replace(/^\s*-\s*$/, '').replace(/\s{2,}/g, ' ').trim()).filter(l => l && l !== '-').join('\n');
+  const o = cueNodes; cueNodes = text => o(cfg.subNoHI ? strip(text) : text);
+  window.__stripHI = strip;
+  const od = drawSubs; drawSubs = () => { // a line that was only a sound description leaves no empty box behind
+    const r = od();
+    if (cfg.subNoHI) { const box = $('#subBox'); if (box) { box.querySelectorAll('.cue').forEach(c => { if (!c.textContent.trim()) c.remove(); }); while (box.firstChild && box.firstChild.nodeName === 'BR') box.firstChild.remove(); while (box.lastChild && box.lastChild.nodeName === 'BR') box.lastChild.remove(); } }
+    return r;
+  };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
