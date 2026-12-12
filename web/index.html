@@ -7709,6 +7709,18 @@ function decorateLib() {
     return id;
   }; })();
 })();
+
+// right-click / long-press a Drive video: mark it watched or unwatched by hand
+(() => { const o = videoMenuItems; videoMenuItems = f => {
+  const items = o(f);
+  if (f && (f.kind || 'drive') === 'drive') {
+    const done = !!store.get('done', {})[f.id];
+    items.push('-', done
+      ? { i: '↺', t: 'Mark as not watched', fn: () => { const a = store.get('done', {}); delete a[f.id]; store.set('done', a); decorateLib(); toast('Marked as not watched'); } }
+      : { i: '✓', t: 'Mark as watched', fn: () => { markDone(f.id); const p = store.get('pos', {}); delete p[f.id]; store.set('pos', p); decorateLib(); toast('Marked as watched'); } });
+  }
+  return items;
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
