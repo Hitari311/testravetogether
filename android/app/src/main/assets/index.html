@@ -2268,13 +2268,15 @@ video.addEventListener('playing', () => {
   if (S.localWaiting) { S.localWaiting = false; send({ type: 'ready', t: video.currentTime }); }
 });
 /* ---------- remember where you stopped ---------- */
+// the last bit of a video counts as finished: 90 seconds, or the last 5% of a long film (its credits), at most 10 minutes
+function endZone(d) { return Math.max(90, Math.min((d || 0) * 0.05, 600)); }
 function savePos() {
   if (!S.current || P.embed()) return;
   const t = P.native() ? S.ytTime : video.currentTime;
   const d = P.native() ? S.ytDuration : video.duration;
   if (!d || !isFinite(d)) return;
   const all = store.get('pos', {});
-  if (t > d - 90) delete all[S.current.id];
+  if (t > d - endZone(d)) delete all[S.current.id];
   else if (t > 30) all[S.current.id] = { t: Math.floor(t), d: Math.floor(d), at: Date.now() };
   else return;
   const keys = Object.keys(all);
@@ -5702,7 +5704,7 @@ async function renderSuggest() {
   const watched = new Set(Object.values(st.vids).map(v => v.id).concat(doneIds).filter(id => !undone[id])), hidden = new Set(store.get('sgHide', []));
   const parts = [];
   // continue watching (anything you stopped part-way)
-  const contIds = Object.keys(pos).filter(id => !hidden.has(id) && pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8);
+  const contIds = Object.keys(pos).filter(id => !hidden.has(id) && pos[id].d && pos[id].t < pos[id].d - endZone(pos[id].d)).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8);
   const names = {}, driveSet = new Set();
   try { (await driveCrawl()).forEach(f => { names[f.id] = f.name; driveSet.add(f.id); }); } catch (e) {}
   const ytNeed = contIds.filter(id => isYtId(id) && !driveSet.has(id) && !(st.vids['yt:' + id] || {}).name);
@@ -7816,7 +7818,7 @@ function markDone(id) {
   store.set('done', all);
 }
 (() => { const o = savePos; savePos = () => {
-  try { if (S.current && !P.embed()) { const t = P.native() ? S.ytTime : video.currentTime, d = P.native() ? S.ytDuration : video.duration; if (d && isFinite(d) && d > 120 && t > d - 90) markDone(S.current.id); } } catch (e) {}
+  try { if (S.current && !P.embed()) { const t = P.native() ? S.ytTime : video.currentTime, d = P.native() ? S.ytDuration : video.duration; if (d && isFinite(d) && d > 120 && t > d - endZone(d)) markDone(S.current.id); } } catch (e) {}
   return o();
 }; })();
 video.addEventListener('ended', () => { if (S.current && !P.embed()) markDone(S.current.id); setTimeout(() => { try { decorateLib(); } catch (e) {} }, 300); });
