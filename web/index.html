@@ -8081,7 +8081,7 @@ if ('mediaSession' in navigator) {
   return r;
 }; })();
 
-/* Settings → "Skip intros by themselves": once a show's intro is known, jump over it without a tap (the host does it for both) */
+/* Settings → "Skip intros by themselves": once a show's intro is known, jump over it without a tap (for both of you) */
 (() => {
   const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
     el('input', { type: 'checkbox', id: 'fAutoIntro', style: 'width:auto' }), '⏩ Skip intros by themselves (once you\'ve skipped one in that show)');
@@ -8091,7 +8091,7 @@ if ('mediaSession' in navigator) {
   let doneFor = null;
   setInterval(() => {
     const cur = S.current;
-    if (!cfg.autoIntro || !cur || cur.kind !== 'drive' || P.embed() || (S.conn && S.conn.open && !S.isHost)) return;
+    if (!cfg.autoIntro || !cur || cur.kind !== 'drive' || P.embed()) return; // either of you having it on is enough (you'd both jump to the same spot)
     if (doneFor === cur.id || S.introDoneFor === cur.id) return;
     const learned = store.get('intro', {})[introKey()];
     if (!learned || !(learned.to > learned.from)) return;
