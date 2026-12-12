@@ -158,6 +158,7 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+body .setdet select{max-width:100%;text-overflow:ellipsis}
 .item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
 .item.done .thumb::after{content:'✓';position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:rgba(20,18,28,.85);color:#7ee787;font-size:12px;display:grid;place-items:center}
 
@@ -5601,7 +5602,9 @@ async function renderSuggest() {
   const body = $('#sgBody');
   if (!body.children.length) body.append(el('div', { class: 'sg-loading', text: 'Finding something to watch…' }));
   const st = stats(), pos = store.get('pos', {});
-  const watched = new Set(Object.values(st.vids).map(v => v.id)), hidden = new Set(store.get('sgHide', []));
+  // watched = played before or marked ✓ by hand, minus anything marked "not watched" since
+  const undone = store.get('undone', {}), doneIds = Object.keys(store.get('done', {}));
+  const watched = new Set(Object.values(st.vids).map(v => v.id).concat(doneIds).filter(id => !undone[id])), hidden = new Set(store.get('sgHide', []));
   const parts = [];
   // continue watching (anything you stopped part-way)
   const contIds = Object.keys(pos).filter(id => !hidden.has(id) && pos[id].d && pos[id].t < pos[id].d - 90).sort((a, b) => pos[b].at - pos[a].at).slice(0, 8);
@@ -7655,6 +7658,7 @@ $('#syncInfo').title = 'Tap to sync up';
 /* library marks: ✓ on episodes you finished, a progress line on ones you started */
 function markDone(id) {
   if (!id) return; const all = store.get('done', {}); all[id] = Date.now();
+  const u = store.get('undone', {}); if (u[id]) { delete u[id]; store.set('undone', u); }
   const k = Object.keys(all); if (k.length > 1500) k.sort((a, b) => all[a] - all[b]).slice(0, k.length - 1500).forEach(x => delete all[x]);
   store.set('done', all);
 }
@@ -7716,8 +7720,8 @@ function decorateLib() {
   if (f && (f.kind || 'drive') === 'drive') {
     const done = !!store.get('done', {})[f.id];
     items.push('-', done
-      ? { i: '↺', t: 'Mark as not watched', fn: () => { const a = store.get('done', {}); delete a[f.id]; store.set('done', a); decorateLib(); toast('Marked as not watched'); } }
-      : { i: '✓', t: 'Mark as watched', fn: () => { markDone(f.id); const p = store.get('pos', {}); delete p[f.id]; store.set('pos', p); decorateLib(); toast('Marked as watched'); } });
+      ? { i: '↺', t: 'Mark as not watched', fn: () => { const a = store.get('done', {}); delete a[f.id]; store.set('done', a); const u = store.get('undone', {}); u[f.id] = Date.now(); const k = Object.keys(u); if (k.length > 500) k.sort((x, y) => u[x] - u[y]).slice(0, k.length - 500).forEach(x => delete u[x]); store.set('undone', u); decorateLib(); if (!S.current) renderSuggest(); toast('Marked as not watched'); } }
+      : { i: '✓', t: 'Mark as watched', fn: () => { markDone(f.id); const p = store.get('pos', {}); delete p[f.id]; store.set('pos', p); decorateLib(); if (!S.current) renderSuggest(); toast('Marked as watched'); } });
   }
   return items;
 }; })();
