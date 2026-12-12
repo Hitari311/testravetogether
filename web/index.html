@@ -1693,7 +1693,7 @@ async function handle(d) {
       if (!P.paused()) { S.resumeAfterBuffer = true; quietly(() => P.pause()); $('#bufferNote').classList.add('show'); }
       break;
     case 'ready':
-      S.remoteBuffering = false; $('#bufferNote').classList.remove('show');
+      S.remoteBuffering = false; S.remoteBufAt = 0; $('#bufferNote').classList.remove('show');
       if (S.resumeAfterBuffer) { S.resumeAfterBuffer = false; applyState(d.t, false); }
       break;
     case 'chat': hideTyping(); addMsg(str(d.name, 24) || S.peerName, str(d.text, 1000), false, str(d.id, 20) || null,
@@ -6856,8 +6856,11 @@ setInterval(() => {
   let t = 0, paused = true; try { t = P.time(); paused = P.paused(); } catch (e) {}
   // my side: I told my partner I'm buffering, but I'm actually playing again (a missed "playing" event)
   if (S.localWaiting) {
-    if (!paused && S.lwLastT != null && t - S.lwLastT > 0.4) { S.localWaiting = false; send({ type: 'ready', t }); }
-    else if (paused && Date.now() - (S.lwPausedSince || (S.lwPausedSince = Date.now())) > 8000) { S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'pause', t }); }
+    // enough of the video is loaded again: say so, even if we're paused (both of you can stall at once:
+    // each pauses for the other, and a paused video never fires "playing", so nobody would say "ready")
+    let loaded = false; try { loaded = P.embed() ? P.ok() : video.readyState >= 3; } catch (e) {}
+    if ((!paused && S.lwLastT != null && t - S.lwLastT > 0.4) || loaded) { S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'ready', t }); }
+    else if (paused && !S.resumeAfterBuffer && Date.now() - (S.lwPausedSince || (S.lwPausedSince = Date.now())) > 25000) { S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'pause', t }); }
     if (!paused) S.lwPausedSince = 0;
   } else S.lwPausedSince = 0;
   S.lwLastT = t;
