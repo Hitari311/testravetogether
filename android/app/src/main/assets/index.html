@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#seekFlash{position:absolute;top:50%;transform:translateY(-50%);z-index:5;padding:10px 16px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
+#seekFlash.l{left:12%}#seekFlash.r{right:12%}#seekFlash.show{opacity:1}
+
 /* phone turned sideways (not fullscreen): video and chat side by side, video fits the screen height */
 @media (max-width:950px) and (orientation:landscape) and (max-height:520px){
   body .main{grid-template-columns:1fr minmax(240px,36%);grid-template-rows:minmax(0,1fr)}
@@ -3649,8 +3652,31 @@ $('#back10').onclick = () => userSeek(P.time() - 10);
 $('#fwd10').onclick = () => userSeek(P.time() + 10);
 $('#muteBtn').onclick = () => { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v || 60, !s.muted); };
 $('#volSl').oninput = () => setVolume(+$('#volSl').value, false);
-video.addEventListener('click', () => userPlayPause());
-video.addEventListener('dblclick', () => $('#fsBtn').click());
+video.addEventListener('click', e => videoTap(e));
+// phones: one tap plays/pauses, a quick double tap on the left/right side jumps 10s back/forward (like YouTube)
+const COARSE = matchMedia('(pointer: coarse)').matches;
+function videoTap(e) {
+  if (!COARSE) return userPlayPause();
+  const r = video.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, now = Date.now();
+  const side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
+  if (S.tapAt && now - S.tapAt < 300 && S.tapSide === side) {
+    clearTimeout(S.tapT); S.tapAt = 0;
+    if (side) { userSeek(P.time() + side * 10); seekFlash(side); }
+    else $('#fsBtn').click();
+    return;
+  }
+  // keep double-tapping the same side to keep jumping
+  if (S.lastSeekTap && now - S.lastSeekTap < 700 && side && side === S.tapSide) { S.lastSeekTap = now; userSeek(P.time() + side * 10); seekFlash(side); return; }
+  S.tapAt = now; S.tapSide = side;
+  clearTimeout(S.tapT); S.tapT = setTimeout(() => { S.tapAt = 0; userPlayPause(); }, 300);
+}
+function seekFlash(side) {
+  S.lastSeekTap = Date.now();
+  let f = $('#seekFlash'); if (!f) { f = el('div', { id: 'seekFlash' }); $('#stage').append(f); }
+  f.textContent = side < 0 ? '⏪ 10s' : '10s ⏩'; f.className = side < 0 ? 'l' : 'r';
+  void f.offsetWidth; f.classList.add('show'); clearTimeout(seekFlash.t); seekFlash.t = setTimeout(() => f.classList.remove('show'), 600);
+}
+video.addEventListener('dblclick', () => { if (!COARSE) $('#fsBtn').click(); });
 // seek bar
 (() => {
   const bar = $('#seek'); let dragging = false;
