@@ -7392,6 +7392,8 @@ setInterval(() => {
   const nxt = !S.queue.length && e && e.list[e.i + 1];
   const go = n => { S.bypassPick = true; try { sysMsg(`⏭ Next episode: “${displayName(n)}”`); loadFile(n, b !== false); } finally { S.bypassPick = false; } autoStart(n.id); };
   if (nxt) return go(nxt);
+  const ns = !S.queue.length && cur && S.nextSeason && S.nextSeason[cur.id];
+  if (ns) return go(ns);
   if (!S.queue.length && e && e.folder) { // last one in this folder: maybe the next season
     findNextEpisode(cur).then(n => { if (S.current !== cur) return; if (n) go(n); else o(b); });
     return;
@@ -7400,7 +7402,15 @@ setInterval(() => {
 }; })();
 setInterval(() => {
   if (S.queue.length || !S.current) return;
-  const e = S.current.kind === 'drive' && S.folderOf[S.current.id], nxt = e && e.list[e.i + 1];
+  const e = S.current.kind === 'drive' && S.folderOf[S.current.id];
+  let nxt = e && e.list[e.i + 1];
+  // last one in its folder: look up (once) whether a next season follows
+  if (e && !nxt && e.folder) {
+    S.nextSeason = S.nextSeason || {};
+    const id = S.current.id;
+    if (!(id in S.nextSeason)) { S.nextSeason[id] = null; findNextEpisode(S.current).then(n => { S.nextSeason[id] = n || false; }).catch(() => {}); }
+    nxt = S.nextSeason[id] || null;
+  }
   const t = $('#skipTop'), bt = $('#skipBtn');
   const want = nxt ? `Next: ${displayName(nxt)} ⏭` : 'Skip ⏭';
   if (t.textContent !== want) { t.textContent = want; bt.title = t.title = nxt ? `Play the next episode “${displayName(nxt)}”` : 'Stop and pick something else'; }
