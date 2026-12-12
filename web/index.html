@@ -158,6 +158,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#awayInfo{color:var(--wait);font-size:12px;white-space:nowrap}
+
 #rejoinBar{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px 0;border-radius:12px;background:rgba(139,108,255,.14);border:1px solid rgba(139,108,255,.35);font-size:14px}
 #rejoinBar[hidden]{display:none}#rejoinBar span{flex:1;min-width:0;display:flex;flex-direction:column}#rejoinBar small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -931,7 +933,7 @@ body.native-yt .aurora{display:none}
     <p class="logo">Drive<span>Watch</span></p>
     <span class="chip" id="codeChip" title="Click to copy">Room <b id="codeTxt">——</b></span>
     <span class="people" id="people"></span>
-    <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span><span id="netInfo"></span></span>
+    <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span><span id="netInfo"></span><span id="awayInfo"></span></span>
     <span class="spacer"></span>
     <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇<span class="lbl"> Mic off</span></button>
     <button class="ghost openFriends" title="Friends &amp; messages" style="padding:6px 10px;position:relative">👥<span class="frBadge" hidden></span></button>
@@ -7442,6 +7444,19 @@ function dropResume() {
   if (anchor) anchor.before(row);
   $('#fDropPause').checked = cfg.dropPause !== false;
   $('#fDropPause').onchange = () => { cfg.dropPause = $('#fDropPause').checked; store.set('cfg', cfg); };
+})();
+
+/* see when your partner has switched away from the app (so you know why they're not answering) */
+(() => {
+  const tell = () => { if ($('#room').classList.contains('active')) send({ type: 'away', on: document.hidden }); };
+  document.addEventListener('visibilitychange', tell);
+  (() => { const o = send; send = d => { const r = o(d); if (d && d.type === 'welcome' && document.hidden) setTimeout(tell, 300); return r; }; })();
+  const show = on => { $('#awayInfo').textContent = on ? ` · ${S.peerName || 'partner'} switched away` : ''; };
+  (() => { const o = handle; handle = async d => {
+    if (d && d.type === 'away' && (S.isHost || S.welcomed)) { S.peerAway = !!d.on; show(S.peerAway); return; }
+    return o(d);
+  }; })();
+  setInterval(() => { if (!(S.conn && S.conn.open) && S.peerAway) { S.peerAway = false; show(false); } }, 2000);
 })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
