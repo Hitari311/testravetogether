@@ -1421,7 +1421,8 @@ async function subMapDeep(files) {
   } catch (e) {}
   return out;
 }
-const LANG_WORD = [['ar', /arab|\bara?\b/i], ['en', /engl|\beng?\b/i], ['fr', /fren|\bfr[ea]?\b/i], ['es', /span|\bspa?\b/i], ['de', /germ|\b(de|ger|deu)\b/i], ['tr', /turk|\btur?\b/i]];
+// whole language words only ("2_English.srt"): short codes would also match ordinary words in titles ("Casa de Papel")
+const LANG_WORD = [['ar', /arabic|عربي/i], ['en', /english/i], ['fr', /french|fran[cç]ais/i], ['es', /spanish|espa[nñ]ol/i], ['de', /german|deutsch/i], ['tr', /turkish|t[uü]rk[cç]e/i]];
 function subLangGuess(n) { const l = subLangOf(n); if (l && l.lang.length === 2) return l.lang; const w = LANG_WORD.find(([, rx]) => rx.test(String(n).replace(/[._]/g, ' '))); return w ? w[0] : null; }
 function pickSubFile(list) {
   const want = [store.get('subLang', null), 'ar', 'en'].filter(Boolean);
