@@ -1419,7 +1419,7 @@ async function subMapDeep(files) {
     const inner = await listFolder(dir.id);
     const more = subMap(inner);
     Object.keys(more).forEach(k => { if (!out[k]) out[k] = more[k]; });
-    inner.filter(f => f.mimeType === 'application/vnd.google-apps.folder').forEach(f => { S.subDirs[f.name.trim().toLowerCase()] = f.id; });
+    inner.filter(f => f.mimeType === 'application/vnd.google-apps.folder').forEach(f => { const n = f.name.trim(); S.subDirs[(VIDEO_EXT.test(n) ? baseName(n) : n).toLowerCase()] = f.id; }); // ("Show.S01E01" or "Show.S01E01.mkv")
   } catch (e) {}
   return out;
 }
