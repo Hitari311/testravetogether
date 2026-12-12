@@ -158,6 +158,11 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#skipIntro{position:absolute;right:16px;bottom:84px;z-index:5;padding:9px 16px;border-radius:10px;background:rgba(20,18,28,.88);border:1px solid rgba(255,255,255,.35);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+#skipIntro:hover{background:rgba(255,255,255,.18)}
+#skipIntro[hidden]{display:none}
+@media (max-width:700px){#skipIntro{bottom:56px;right:10px;padding:7px 12px;font-size:13px}}
+
 #libFilter{margin:4px 12px 6px;width:calc(100% - 24px);padding:8px 12px;border-radius:10px;font-size:14px}
 #libFilter[hidden],#libList .item[hidden]{display:none}
 
@@ -7213,6 +7218,46 @@ $('#libFilter').addEventListener('input', applyLibFilter);
   if (before !== S.libFilterFor) { $('#libFilter').value = ''; S.libFilterFor = before; }
   if (before === now) { $('#libFilter').hidden = $('#libList').querySelectorAll('.item').length <= 8; applyLibFilter(); }
   return r;
+}; })();
+
+/* Skip intro: shows near the start of long Drive videos. When either of you jumps over the intro in an
+   episode, the next episodes of that folder offer the same jump at the same spot. */
+function introKey() { const e = S.current && S.folderOf && S.folderOf[S.current.id]; return e ? e.list[0].id : null; }
+function introPlan() {
+  if (!S.current || S.current.kind !== 'drive') return null;
+  const learned = (store.get('intro', {})[introKey()] || null);
+  if (learned) return { show: [Math.max(0, learned.from - 20), learned.from + 45], to: learned.to };
+  const d = duration(); if (!d || d < 15 * 60) return null;
+  return { show: [15, 8 * 60], to: null };
+}
+function learnIntro(from, to) {
+  const k = introKey(); if (!k || !(to - from >= 45 && to - from <= 180 && from < 10 * 60)) return;
+  const all = store.get('intro', {}); all[k] = { from: Math.round(from), to: Math.round(to), at: Date.now() };
+  const keys = Object.keys(all); if (keys.length > 100) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 100).forEach(x => delete all[x]);
+  store.set('intro', all);
+}
+setInterval(() => {
+  let b = $('#skipIntro');
+  let show = false, plan = null;
+  try { plan = introPlan(); const t = P.time(); show = !!plan && !P.paused() && t >= plan.show[0] && t < plan.show[1] && S.introDoneFor !== S.current.id; } catch (e) {}
+  if (!show) { if (b) b.hidden = true; return; }
+  if (!b) { b = el('button', { id: 'skipIntro', type: 'button' }); $('#stage').append(b); }
+  b.textContent = plan.to ? 'Skip intro ⏭' : 'Skip intro (+85s) ⏭';
+  b.onclick = e => {
+    e.stopPropagation();
+    const from = P.time(), to = plan.to && plan.to > from ? plan.to : from + 85;
+    S.introDoneFor = S.current.id; b.hidden = true;
+    userSeek(to);
+    if (!plan.to) learnIntro(from, to);
+  };
+  b.hidden = false;
+}, 500);
+// know which folder a video belongs to even when it wasn't opened from the library (for skip intro / up next)
+(() => { const o = loadFile; loadFile = (f, b) => { const r = o(f, b); if (f && (f.kind || 'drive') === 'drive' && !S.folderOf[f.id]) setTimeout(() => { if (S.current && S.current.id === f.id) findNextEpisode(f).catch(() => {}); }, 4000); return r; }; })();
+// a manual jump of 45s–3min in the first 10 minutes is treated as skipping the intro
+(() => { const o = userSeek; userSeek = t => {
+  try { const from = P.time(); if (S.current && S.current.kind === 'drive' && !P.paused() && t - from >= 45 && t - from <= 180 && from < 600 && !(store.get('intro', {})[introKey()])) learnIntro(from, t); } catch (e) {}
+  return o(t);
 }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
