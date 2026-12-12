@@ -1125,7 +1125,7 @@ const ytHasAudio = () => !!ytAudio.getAttribute('src');
 const PREFIX = 'dwatch-';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const VIDEO_EXT = /\.(mp4|m4v|mkv|webm|mov|ogv|avi|ts)$/i;
-const SUB_EXT = /\.(srt|vtt)$/i;
+const SUB_EXT = /\.(srt|vtt|ass|ssa)$/i;
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem('dw_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -1918,12 +1918,35 @@ function showErr(t) { const n = $('#errNote'); n.textContent = t; n.classList.ad
 function clearTracks() { video.querySelectorAll('track').forEach(t => { try { URL.revokeObjectURL(t.src); } catch (e) {} t.remove(); }); }
 /* ---------- subtitles core ---------- */
 function decodeSub(buf) {
-  let text;
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  let text; const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (b[0] === 0xFF && b[1] === 0xFE) text = new TextDecoder('utf-16le').decode(buf);
+  else if (b[0] === 0xFE && b[1] === 0xFF) text = new TextDecoder('utf-16be').decode(buf);
+  else try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
   catch (e) { text = new TextDecoder('windows-1256').decode(buf); } // common for Arabic .srt files
   text = text.replace(/^\uFEFF/, '').replace(/\r/g, '');
+  if (/^\s*\[Script Info\]/i.test(text) || /^Dialogue:/m.test(text)) return assToVtt(text);
   if (!/^WEBVTT/.test(text)) text = 'WEBVTT\n\n' + text.replace(/(\d{1,2}:\d\d:\d\d),(\d{3})/g, '$1.$2');
   return text;
+}
+// .ass / .ssa (anime and fansub subtitles): keep the dialogue lines, drop the styling
+function assToVtt(text) {
+  let fmt = null; const cues = [];
+  const toSec = s => { const m = s.trim().match(/(\d+):(\d+):(\d+)[.:](\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + +('0.' + m[4]) : NaN; };
+  text.split('\n').forEach(line => {
+    const f = line.match(/^Format:\s*(.*)$/i);
+    if (f && /text/i.test(f[1])) { fmt = f[1].split(',').map(x => x.trim().toLowerCase()); return; }
+    const d = line.match(/^Dialogue:\s*(.*)$/i); if (!d) return;
+    const cols = fmt || ['layer', 'start', 'end', 'style', 'name', 'marginl', 'marginr', 'marginv', 'effect', 'text'];
+    const parts = d[1].split(','); const ti = cols.indexOf('text');
+    const get = k => (parts[cols.indexOf(k)] || '');
+    const s = toSec(get('start')), e = toSec(get('end'));
+    let t = parts.slice(ti).join(',');
+    if (/^\{[^}]*\\p[1-9]/.test(t)) return; // vector drawings, not text
+    t = t.replace(/\{[^}]*\}/g, '').replace(/\\N/gi, '\n').replace(/\\h/g, ' ').trim();
+    if (t && isFinite(s) && isFinite(e) && e > s) cues.push({ s, e, t });
+  });
+  cues.sort((a, b) => a.s - b.s);
+  return 'WEBVTT\n\n' + cues.map(c => `${fmtVttTime(c.s)} --> ${fmtVttTime(c.e)}\n${c.t}`).join('\n\n') + '\n';
 }
 function fmtVttTime(sec) {
   let ms = Math.max(0, Math.round(sec * 1000));
@@ -1942,7 +1965,7 @@ function shiftVtt(vtt, off) {
 function parseVtt(vtt) {
   const toSec = (hh, mm, ss, ms) => (+hh || 0) * 3600 + (+mm) * 60 + (+ss) + (+ms) / 1000;
   const out = [];
-  (vtt || '').replace(/\r/g, '').split(/\n{2,}/).forEach(block => {
+  (vtt || '').replace(/\r/g, '').split(/\n[ \t]*\n/).forEach(block => {
     const lines = block.split('\n');
     const i = lines.findIndex(l => l.includes('-->'));
     if (i < 0) return;
@@ -1967,7 +1990,7 @@ function cueNodes(text) {
     if (t) {
       if (!t[1]) { const el = document.createElement(t[2].toLowerCase()); wrap.append(el); stack.push(wrap); wrap = el; }
       else if (stack.length) wrap = stack.pop();
-    } else if (p) wrap.append(p.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' '));
+    } else if (p) wrap.append(p.replace(/\{\\[^}]*\}/g, '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' '));
   });
   return frag;
 }
@@ -2035,7 +2058,7 @@ async function unzipSubs(buf) {
     const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
     const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen));
     p += 46 + nlen + elen + clen;
-    if (!/\.(srt|vtt)$/i.test(name)) continue;
+    if (!SUB_EXT.test(name)) continue;
     const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
     const raw = new Uint8Array(buf, start, csize);
     let data;
@@ -3326,7 +3349,7 @@ async function renderSubs() {
     el.onclick = () => { $('#subModal').hidden = true; chooseSub(f.id, f.name, true); };
     list.append(el);
   });
-  if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No .srt or .vtt files in this folder.</div>';
+  if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No subtitle files (.srt, .vtt, .ass) in this folder.</div>';
 }
 function scopeNote(shared) { return shared ? '' : ' (just for you)'; }
 async function chooseSub(id, name, broadcast) {
@@ -3337,8 +3360,13 @@ async function chooseSub(id, name, broadcast) {
   if (broadcast) sysMsg((id ? `You chose subtitles “${name}”` : 'You turned subtitles off') + scopeNote(share));
   S.subShared = share || !broadcast;
   if (!id) { clearSubs(); updateCc(); return; }
-  try { applySubText(decodeSub(await fetchBinary(mediaUrl(id))), name); }
-  catch (e) { toast('Subtitles failed to load'); }
+  const cur = S.current, seq = S.subSeq = (S.subSeq || 0) + 1;
+  try {
+    const txt = decodeSub(await fetchBinary(mediaUrl(id)));
+    if (S.current !== cur || S.subSeq !== seq) return;
+    applySubText(txt, name);
+  }
+  catch (e) { if (S.current === cur && S.subSeq === seq) toast('Subtitles failed to load'); }
   updateCc();
 }
 
