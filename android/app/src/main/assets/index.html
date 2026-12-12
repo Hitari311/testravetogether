@@ -1859,6 +1859,7 @@ $('#leaveBtn').onclick = () => {
 
 /* ---------- library ---------- */
 async function listFolder(id) {
+  if (!id) throw new Error('No Drive folder is set yet');
   const out = []; let token = '';
   do {
     const p = new URLSearchParams({
