@@ -7157,7 +7157,7 @@ async function offerUpNext(cur) {
   const cur = S.current;
   if (S.endingNow && broadcast && cur && cur.kind === 'drive' && cfg.upNext !== false && (S.isHost || !S.conn || !S.conn.open)) {
     S.endingNow = false;
-    offerUpNext(cur).then(ok => { if (!ok && S.current === cur) o(broadcast); });
+    offerUpNext(cur).then(ok => { if (!ok && S.current === cur) { S.stopIsEnd = true; try { o(broadcast); } finally { S.stopIsEnd = false; } } });
     return;
   }
   upNextCancel(false);
@@ -7480,6 +7480,19 @@ setInterval(() => {
     store.set('seenNews', '2026-12-12');
     sysMsg('✨ New: “Up next” plays the next episode, Skip intro, double-tap the video sides to jump 10s on phones, tap times like 12:34 in chat, and messages wait (⏳) if the connection drops');
   }
+  return r;
+}; })();
+
+// a video that simply finished says so (not "Partner stopped the video")
+(() => { const o = stopPlayback; stopPlayback = b => { S.stopIsEnd = !!(S.current && S.endedFor === S.current.id); try { return o(b); } finally { S.stopIsEnd = false; } }; })();
+(() => { const o = send; send = d => {
+  if (d && d.type === 'stop' && S.stopIsEnd) d.ended = true;
+  if (d && d.ended) setTimeout(() => { const last = [...$('#msgs').querySelectorAll('.sys')].pop(); if (last && /You stopped the video/.test(last.textContent)) last.textContent = '🎬 The video ended'; }, 0);
+  return o(d);
+}; })();
+(() => { const o = handle; handle = async d => {
+  const r = await o(d);
+  if (d && d.type === 'stop' && d.ended) { const last = [...$('#msgs').querySelectorAll('.sys')].pop(); if (last && /stopped the video/.test(last.textContent)) last.textContent = '🎬 The video ended'; }
   return r;
 }; })();
 /* ---------- boot ---------- */
