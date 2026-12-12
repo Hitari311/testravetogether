@@ -8289,6 +8289,15 @@ setInterval(() => {
   if (S.upNext && !S.isHost && S.welcomed === false) { upNextCancel(false); }
 }, 1500);
 
+/* Arabic subtitles saved by older tools often carry their end punctuation at the start of the line (".مرحبا" instead of "مرحبا."):
+   put it back at the end, where it belongs. Dialogue dashes ("- ...") and a leading … (a real continuation) are left alone */
+(() => {
+  const AR = /[؀-ۿ]/, LEAD = /^([.,!?؟،:]+)\s*(?=[؀-ۿ"«(])/;
+  const fix = line => { if (!AR.test(line) || /^(\.\.|…)/.test(line)) return line; const m = LEAD.exec(line); if (!m || /[.,!?؟،…:]$/.test(line.trim())) return line; return line.slice(m[0].length).replace(/\s+$/, '') + m[1]; };
+  const o = cueNodes; cueNodes = text => o(String(text).split('\n').map(fix).join('\n'));
+  window.__fixArPunct = fix;
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
