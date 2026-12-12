@@ -7382,6 +7382,34 @@ $('#rejoinGo').onclick = () => {
 };
 $('#rejoinX').onclick = () => { store.set('activeRoom', null); $('#rejoinBar').hidden = true; };
 (() => { const o = goLobby; goLobby = (...a) => { const r = o(...a); showRejoin(); return r; }; })();
+
+/* times in chat ("look at 12:34") are tappable and jump you both there */
+function linkTimes(rid) {
+  const row = $(`.mrow[data-id="${CSS.escape(rid)}"]`); if (!row) return;
+  const body = [...row.querySelectorAll('.msg > span')].find(s => !s.classList.contains('who') && !s.classList.contains('tm') && !s.classList.contains('quote'));
+  if (!body || !/\d:\d\d/.test(body.textContent)) return;
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('a, .ts-link')) nodes.push(walk.currentNode);
+  nodes.forEach(n => {
+    const parts = n.nodeValue.split(/(?<![\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?![\d:])/);
+    if (parts.length < 2) return;
+    const frag = document.createDocumentFragment();
+    parts.forEach((p, i) => {
+      if (i % 2) {
+        const sec = p.split(':').reduce((a, x) => a * 60 + Number(x), 0);
+        if (/^\d{1,2}:\d{2}$/.test(p) && +p.split(':')[1] > 59) { frag.append(p); return; }
+        frag.append(el('a', { href: '#', class: 'chat-link ts-link', text: p, title: 'Jump to ' + p, onclick: e => {
+          e.preventDefault(); e.stopPropagation();
+          if (!S.current) return toast('Nothing is playing');
+          const d = duration(); if (d && sec > d) return toast('That\'s past the end of this video');
+          userSeek(sec); toast('⏩ Jumped to ' + p);
+        } }));
+      } else if (p) frag.append(p);
+    });
+    n.replaceWith(frag);
+  });
+}
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => { const rid = o(name, text, me, id, reply); try { linkTimes(rid); } catch (e) {} return rid; }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
