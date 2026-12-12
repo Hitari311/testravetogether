@@ -1351,7 +1351,17 @@ function refreshAvatars() {
   ppl.append(avEl('me'));
   if (S.peerProfile && S.conn) ppl.append(avEl('peer'));
 }
-function prettyName(n) { return n.replace(/\.[^.]+$/, ''); }
+// "Breaking.Bad.S01E02.1080p.BluRay.x264-GRP.mkv" → "Breaking Bad S01E02"
+function prettyName(n) {
+  n = String(n || '');
+  let s = n.replace(/\.[a-z0-9]{2,4}$/i, '');
+  if (!/\s/.test(s) && /[._]/.test(s)) s = s.replace(/[._]+/g, ' ');
+  s = s.replace(/_/g, ' ').replace(/^\s*(\[[^\]]*\]\s*)+/, '').replace(/\s*\[[0-9A-F]{8}\]\s*$/i, '');
+  const cut = s.search(/[\s(\[.-]+(2160p|1080p|720p|480p|4k|uhd|blu-?ray|brrip|bdrip|web-?dl|webrip|hdtv|dvdrip|hdrip|x264|x265|h ?\.?26[45]|hevc|10bit|remux|yify|yts)(?![a-z])/i);
+  if (cut > 3) s = s.slice(0, cut);
+  s = s.replace(/[\s\-–(\[]+$/, '').replace(/\s{2,}/g, ' ').trim();
+  return s || n.replace(/\.[^.]+$/, '');
+}
 function baseName(n) { return n.replace(/\.[^.]+$/, '').toLowerCase(); }
 function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
 // The Android app's page engine crashes when a whole movie streams through the
@@ -1918,7 +1928,7 @@ async function renderLib() {
     const sub = subs[baseName(f.name)] || null;
     const at = savedPos(f.id);
     const el = itemEl('🎬', prettyName(f.name), [at ? '⏱ ' + fmtTime(at) : '', fmtSize(f.size), sub ? 'CC' : ''].filter(Boolean).join(' · '), f.id);
-    el.dataset.id = f.id;
+    el.dataset.id = f.id; el.querySelector('.name').title = f.name;
     if (S.current && S.current.id === f.id) el.classList.add('playing');
     el.onclick = () => loadFile({ id: f.id, name: f.name, sub, subName: sub ? 'matching subtitles' : null }, true);
     list.append(el);
