@@ -7277,6 +7277,7 @@ function learnIntro(from, to) {
 }
 setInterval(() => {
   let b = $('#skipIntro');
+  if (document.hidden || !S.current || S.current.kind !== 'drive') { if (b) b.hidden = true; return; }
   let show = false, plan = null;
   try { plan = introPlan(); const t = P.time(); show = !!plan && !P.paused() && t >= plan.show[0] && t < plan.show[1] && S.introDoneFor !== S.current.id; } catch (e) {}
   if (!show) { if (b) b.hidden = true; return; }
