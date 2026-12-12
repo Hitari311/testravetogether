@@ -1758,10 +1758,11 @@ async function handle(d) {
       if (d.rate && d.rate !== S.rate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
       if (Date.now() - S.lastLocal < 2500 || S.remoteBuffering || S.localWaiting) break;
       const diff = d.t - P.time();
-      if (d.paused !== P.paused() || Math.abs(diff) > 6) applyState(d.t, d.paused);
-      else if (!P.embed() && !d.paused && !video.paused && Math.abs(diff) > 1.5) {
-        // small drift is cheaper to absorb by bending the speed than by seeking
-        quietly(() => { video.playbackRate = S.rate * (diff > 0 ? 1.06 : 0.95); });
+      if (d.paused !== P.paused() || Math.abs(diff) > (P.embed() ? 6 : 4)) applyState(d.t, d.paused);
+      else if (!P.embed() && !d.paused && !video.paused && Math.abs(diff) > 0.3) {
+        // small drift is cheaper to absorb by bending the speed (barely noticeable) than by seeking
+        const k = Math.abs(diff) > 1.5 ? 0.06 : 0.03;
+        quietly(() => { video.playbackRate = S.rate * (diff > 0 ? 1 + k : 1 - k); });
       } else if (!P.embed() && Math.abs(video.playbackRate - S.rate) > 0.001) {
         quietly(() => { video.playbackRate = S.rate; });
       }
