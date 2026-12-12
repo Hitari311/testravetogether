@@ -1429,9 +1429,10 @@ function pickSubFile(list) {
 // a video with its own folder of subtitles: when you pick it, turn on the best one from there (for both of you)
 (() => { const o = loadFile; loadFile = (f, b) => {
   const r = o(f, b);
-  const dirId = f && (f.kind || 'drive') === 'drive' && b && !f.sub && S.subDirs[baseName(f.name || '')];
-  if (dirId) listFolder(dirId).then(list => {
-    const pick = pickSubFile(list);
+  // (also when your partner picked it and their device doesn't know about that folder: give them a moment to share theirs first)
+  const dirId = f && (f.kind || 'drive') === 'drive' && !f.sub && S.subDirs[baseName(f.name || '')];
+  if (dirId) new Promise(r => setTimeout(r, b ? 0 : 2500)).then(() => S.current === f && !S.subText ? listFolder(dirId) : null).then(list => {
+    const pick = list && pickSubFile(list);
     if (pick && S.current === f && !S.subText) { f.sub = pick.id; f.subName = pick.name; chooseSub(pick.id, pick.name, true); }
   }).catch(() => {});
   return r;
