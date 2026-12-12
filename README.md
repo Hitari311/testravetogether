@@ -93,3 +93,6 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Phones:** double-tap the left or right side of the video to jump 10 s; turn the phone sideways to get the video and chat side by side.
 - **Keyboard (PC):** Space/K play-pause, ←/→ 5 s (Shift: 30 s), J back 10 s, ↑/↓ volume, 0–9 jump to 0–90 %, F fullscreen, M mute, C subtitles, L lock. They work with the Arabic keyboard layout too.
 - **Chat:** times like `12:34` are tappable and take you both there. Messages written while the connection is down show ⏳ and are sent when you're back together.
+- **Library:** opens in the folder you were last in, marks finished episodes with ✓ and started ones with a progress line, and shows Drive shortcuts. After a season's last episode, Up next / ⏭ continue into the next season folder.
+- **Sync status:** next to the connection status you see "✓ in sync" or how many seconds apart you are; tap it to snap back together.
+- **Notifications:** the Android app notifies you of your partner's messages while it's in the background; the browser version can too (Settings → While watching).
