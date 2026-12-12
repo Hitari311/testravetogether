@@ -53,7 +53,8 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
-      backgroundThrottling: true,
+      // keep sync, chat and the connection on time even when the window is minimized or covered
+      backgroundThrottling: false,
       // Needed when falling back to the built-in local copy.
       webSecurity: false
     }
