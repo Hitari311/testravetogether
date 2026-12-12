@@ -8016,6 +8016,7 @@ setInterval(() => {
     dlog('stuck at ' + t.toFixed(1) + ' rs=' + video.readyState);
     send({ type: 'buffering', t });
   }, 500);
+  video.addEventListener('playing', () => { if (!S.localWaiting) S.lwStuck = false; });
 })();
 
 /* a YouTube or Google Drive video link in chat gets a "▶ Watch together" button */
