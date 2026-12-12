@@ -8106,6 +8106,19 @@ if ('mediaSession' in navigator) {
   }, 500);
 })();
 
+/* folder listings are reused for 20 seconds: going back and forth in the library, Up next and subtitle lookups don't ask Drive again */
+(() => {
+  const o = listFolder, memo = new Map();
+  listFolder = id => {
+    const k = id + '|' + (cfg.apiKey || '') + '|' + (S.authToken ? 1 : 0), m = memo.get(k);
+    if (m && Date.now() - m.at < 20000) return m.p.then(a => a.slice());
+    const p = o(id); memo.set(k, { at: Date.now(), p });
+    p.catch(() => { if (memo.get(k) && memo.get(k).p === p) memo.delete(k); });
+    if (memo.size > 60) memo.delete(memo.keys().next().value);
+    return p.then(a => a.slice());
+  };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
