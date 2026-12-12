@@ -7137,6 +7137,20 @@ function flushOutbox() {
 (() => { const o = attachConn; attachConn = c => { S.hostWelcomed = false; return o(c); }; })();
 setInterval(() => { if (S.hostWelcomed && (!S.conn || !S.conn.open)) S.hostWelcomed = false; }, 1000);
 (() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { S.outbox = []; S.hostWelcomed = false; return o(e); }; })();
+
+/* back online / back in the app: reconnect right away instead of waiting for the next retry */
+(() => {
+  const kick = () => {
+    if (!$('#room').classList.contains('active') || !S.peer || S.peer.destroyed) return;
+    if (S.peer.disconnected) { try { S.peer.reconnect(); } catch (e) {} }
+    if (!S.isHost && !S.denied && !(S.conn && S.conn.open)) {
+      clearTimeout(S.rejoinT);
+      S.rejoinT = setTimeout(() => { if (!(S.conn && S.conn.open)) { if (S.conn) { const c = S.conn; S.conn = null; try { c.close(); } catch (e) {} } connectToHost(); } }, S.peer.disconnected ? 1500 : 300);
+    }
+  };
+  window.addEventListener('online', kick);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
