@@ -8081,6 +8081,31 @@ if ('mediaSession' in navigator) {
   return r;
 }; })();
 
+/* Settings → "Skip intros by themselves": once a show's intro is known, jump over it without a tap (the host does it for both) */
+(() => {
+  const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fAutoIntro', style: 'width:auto' }), '⏩ Skip intros by themselves (once you\'ve skipped one in that show)');
+  $('#watchOpts').append(row);
+  $('#fAutoIntro').checked = !!cfg.autoIntro;
+  $('#fAutoIntro').onchange = () => { cfg.autoIntro = $('#fAutoIntro').checked; store.set('cfg', cfg); };
+  let doneFor = null;
+  setInterval(() => {
+    const cur = S.current;
+    if (!cfg.autoIntro || !cur || cur.kind !== 'drive' || P.embed() || (S.conn && S.conn.open && !S.isHost)) return;
+    if (doneFor === cur.id || S.introDoneFor === cur.id) return;
+    const learned = store.get('intro', {})[introKey()];
+    if (!learned || !(learned.to > learned.from)) return;
+    let t = 0, paused = true; try { t = P.time(); paused = P.paused(); } catch (e) {}
+    if (paused || seekQuiet()) return;
+    if (t > learned.to + 5) { doneFor = cur.id; return; } // already past it (resumed later on)
+    if (t >= learned.from - 0.5 && t < learned.to - 3) {
+      doneFor = cur.id; S.introDoneFor = cur.id;
+      userSeek(learned.to);
+      sysMsg(`⏩ Skipped the intro (${fmtTime(learned.from)}–${fmtTime(learned.to)})`);
+    }
+  }, 500);
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
