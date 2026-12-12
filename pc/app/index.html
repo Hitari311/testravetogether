@@ -8056,12 +8056,11 @@ setInterval(() => {
 })();
 
 /* a YouTube or Google Drive video link in chat gets a "▶ Watch together" button */
-(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
-  const rid = o(name, text, me, id, reply);
-  try {
-    if (!/youtu\.?be|drive\.google\.com/i.test(text || '')) return rid;
+function addWatchRow(rid, text) {
+  const old = (() => { const r = $(`.mrow[data-id="${CSS.escape(rid)}"]`); return r && r.querySelector('.watch-row'); })(); if (old) old.remove();
+    if (!/youtu\.?be|drive\.google\.com/i.test(text || '')) return;
     const row = $(`.mrow[data-id="${CSS.escape(rid)}"]`); const msg = row && row.querySelector('.msg');
-    if (!msg || msg.querySelector('.watch-link')) return rid;
+    if (!msg || msg.querySelector('.watch-link')) return;
     const seen = new Set(), files = [];
     (String(text).match(/https?:\/\/[^\s<>"']+/gi) || []).forEach(u => {
       const yt = /youtu\.?be/i.test(u) && ytIdFrom(u), dr = /drive\.google\.com/i.test(u) && (u.match(/\/file\/d\/([\w-]{10,200})/) || u.match(/[?&]id=([\w-]{10,200})/) || [])[1];
@@ -8094,9 +8093,17 @@ setInterval(() => {
       };
       wrow.append(b);
     });
-  } catch (e) {}
+}
+(() => { const o = addMsg; addMsg = (name, text, me, id, reply) => {
+  const rid = o(name, text, me, id, reply);
+  try { addWatchRow(rid, text); } catch (e) {}
   return rid;
 }; })();
+// edits and deletes: the buttons and tappable times follow the new text
+(() => { const oe = applyEdit, od = applyDelete;
+  applyEdit = (id, text) => { const r = oe(id, text); try { addWatchRow(id, text); linkTimes(id); } catch (e) {} return r; };
+  applyDelete = id => { const r = od(id); try { const row = $(`.mrow[data-id="${CSS.escape(id)}"]`), w = row && row.querySelector('.watch-row'); if (w) w.remove(); } catch (e) {} return r; };
+})();
 
 /* Up next is showing but one of you jumped back into the episode (rewatching the ending): keep watching instead of switching */
 ['seeked', 'playing'].forEach(ev => video.addEventListener(ev, () => {
