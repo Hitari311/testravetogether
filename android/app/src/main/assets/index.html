@@ -1662,6 +1662,8 @@ async function handle(d) {
     }
     case 'load': {
       const f = cleanFile(d.file); if (!f) break;
+      // you both started the same pick at once: keep the copy that's already loading
+      if (S.current && S.current.id === f.id && (S.current.kind || 'drive') === (f.kind || 'drive') && Date.now() - (S.loadAt || 0) < 8000) break;
       sysMsg(`🎬 ${S.peerName || 'Partner'} picked “${displayName(f)}”`);
       await loadFile(f, false);
       break;
@@ -1878,7 +1880,7 @@ function itemEl(icon, name, info, thumbId, thumbUrl) {
 /* ---------- player ---------- */
 async function loadFile(file, broadcast) {
   file.kind = file.kind || 'drive';
-  S.current = file;
+  S.current = file; S.loadAt = Date.now();
   S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false; S.ytRecover = 0;
   S.ytStalls = []; S.ytAutoCap = null; S.ytAudioTries = 0;
   S.ytCompatAuto = cfg.ytMode === 'compat'; S.ytMuxed = null;
@@ -2107,7 +2109,7 @@ async function maybeResume(file) {
   if (!P.native()) await whenReady();
   if (S.current !== file) return;
   quietly(() => { video.currentTime = t; });
-  send({ type: 'seek', t, paused: true });
+  send({ type: 'seek', t, paused: P.paused() });
   $('#resumeTxt').textContent = `⏱ Resuming where you stopped (${fmtTime(t)})`;
   $('#resumeNote').classList.add('show');
   clearTimeout(maybeResume.t); maybeResume.t = setTimeout(() => $('#resumeNote').classList.remove('show'), 10000);
@@ -5872,7 +5874,7 @@ function playPick() {
   S.bypassPick = true; try { loadFile(p.f, true); } finally { S.bypassPick = false; }
   autoStart(p.f.id);
 }
-// once the video is ready, count down and start it for both of you
+// once the video is ready, start it for both of you
 function autoStart(id) {
   const t0 = Date.now();
   const iv = setInterval(() => {
