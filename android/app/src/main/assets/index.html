@@ -7205,6 +7205,9 @@ const UPNEXT_MS = 10000;
 S.folderOf = {};
 function rememberFolder(vids, subs, folder, parent) {
   if (folder) { S.folderParent = S.folderParent || {}; if (parent) S.folderParent[folder] = parent; }
+  // samples and trailers sitting next to the episodes aren't "the next episode"
+  const JUNK = /(^|[\s._\-\[(])(sample|trailer|teaser|preview)([\s._\-\])]|$)/i;
+  if (vids.some(f => !JUNK.test(f.name))) vids = vids.filter(f => !JUNK.test(f.name));
   const list = vids.map(f => ({ kind: 'drive', id: f.id, name: f.name, sub: subs[baseName(f.name)] || null, subName: subs[baseName(f.name)] ? 'matching subtitles' : null }));
   list.forEach((f, i) => { S.folderOf[f.id] = { list, i, folder: folder || null }; });
 }
