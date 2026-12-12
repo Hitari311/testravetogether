@@ -1063,6 +1063,7 @@ body.native-yt .aurora{display:none}
     <div class="seg" id="subScope"><span>Apply to:</span><button data-s="both" class="on">👫 Both of us</button><button data-s="me">🙋 Just me</button></div>
     <div class="subtabs"><button class="on" data-st="drive">From Drive</button><button data-st="online">Search online</button><button data-st="style">🎨 Style</button></div>
     <div id="subDrivePane">
+      <button class="ghost sm" id="subLocalBtn" type="button" style="margin:8px 12px 0">📁 Use a subtitle file from this device</button><input type="file" id="subLocalFile" accept=".srt,.vtt,.ass,.ssa,.zip,text/plain" hidden>
       <div class="crumbs" id="subCrumbs"></div>
       <div class="lib-list" id="subList"></div>
     </div>
@@ -7496,6 +7497,27 @@ setInterval(() => {
   if (d && d.type === 'stop' && d.ended) { const last = [...$('#msgs').querySelectorAll('.sys')].pop(); if (last && /stopped the video/.test(last.textContent)) last.textContent = '🎬 The video ended'; }
   return r;
 }; })();
+
+/* subtitles from a file on this device (shared with your partner like online ones) */
+$('#subLocalBtn').onclick = () => { if (!S.current || P.embed()) return toast('Play a video first'); $('#subLocalFile').click(); };
+$('#subLocalFile').onchange = async () => {
+  const f = $('#subLocalFile').files[0]; $('#subLocalFile').value = '';
+  if (!f || !S.current) return;
+  if (f.size > 8e6) return toast('That file is too big for subtitles');
+  try {
+    const files = await unzipSubs(await f.arrayBuffer());
+    if (!files.length) throw new Error('no subtitles inside');
+    const pick = files[0], name = /\.zip$/i.test(f.name) ? pick.name : f.name;
+    S.current.sub = null;
+    applySubText(decodeSub(pick.data), name); updateCc();
+    if (!S.subCues || !S.subCues.length) { toast('No subtitle lines found in that file'); return; }
+    const share = S.subScope === 'both';
+    S.subShared = share;
+    if (share) send({ type: 'subtext', name, text: S.subText });
+    sysMsg(`You added subtitles “${name}”` + scopeNote(share));
+    $('#subModal').hidden = true;
+  } catch (e) { toast('Couldn\'t read that subtitle file'); }
+};
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
