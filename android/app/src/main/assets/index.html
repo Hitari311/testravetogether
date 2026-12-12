@@ -7305,7 +7305,18 @@ function learnIntro(from, to) {
   const all = store.get('intro', {}); all[k] = { from: Math.round(from), to: Math.round(to), at: Date.now() };
   const keys = Object.keys(all); if (keys.length > 100) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 100).forEach(x => delete all[x]);
   store.set('intro', all);
+  send({ type: 'introLearn', k, from: all[k].from, to: all[k].to });
 }
+// your partner learned where this show's intro is: remember it here too
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'introLearn' && (S.isHost || S.welcomed)) {
+    if (typeof d.k === 'string' && /^[\w-]{10,80}$/.test(d.k) && isFinite(d.from) && isFinite(d.to) && d.to - d.from >= 45 && d.to - d.from <= 180) {
+      const all = store.get('intro', {}); all[d.k] = { from: Math.round(d.from), to: Math.round(d.to), at: Date.now() }; store.set('intro', all);
+    }
+    return;
+  }
+  return o(d);
+}; })();
 setInterval(() => {
   let b = $('#skipIntro');
   if (document.hidden || !S.current || S.current.kind !== 'drive') { if (b) b.hidden = true; return; }
