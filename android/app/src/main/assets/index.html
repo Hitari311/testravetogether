@@ -7393,10 +7393,12 @@ function linkTimes(rid) {
   const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), nodes = [];
   while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('a, .ts-link')) nodes.push(walk.currentNode);
   nodes.forEach(n => {
-    const parts = n.nodeValue.split(/(?<![\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?![\d:])/);
-    if (parts.length < 2) return;
+    // (no look-behind in this regex: older iPhones can't parse it)
+    const parts = n.nodeValue.split(/(\d[\d:]*\d)/);
+    if (!parts.some((p, i) => i % 2 && /^(\d{1,2}:)?\d{1,2}:\d{2}$/.test(p))) return;
     const frag = document.createDocumentFragment();
     parts.forEach((p, i) => {
+      if (i % 2 && !/^(\d{1,2}:)?\d{1,2}:\d{2}$/.test(p)) { frag.append(p); return; }
       if (i % 2) {
         const sec = p.split(':').reduce((a, x) => a * 60 + Number(x), 0);
         if (/^\d{1,2}:\d{2}$/.test(p) && +p.split(':')[1] > 59) { frag.append(p); return; }
