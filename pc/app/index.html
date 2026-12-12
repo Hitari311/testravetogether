@@ -7913,6 +7913,22 @@ setInterval(() => {
 // keep the search box on the top level of the library too, so you can always look for something
 (() => { const o = renderLib; renderLib = async (...a) => { const r = await o(...a); if (S.path.length === 1 && cfg.apiKey) $('#libFilter').hidden = false; return r; }; })();
 
+/* the tab / window title says what's on, and how many messages came in while you were away from it */
+(() => {
+  let unseen = 0;
+  const oa = addMsg; addMsg = (name, text, me, ...r) => { const id = oa(name, text, me, ...r); if (!me && !S.replaying && (document.hidden || !document.hasFocus())) unseen++; return id; };
+  const clear = () => { if (unseen) { unseen = 0; paint(); } };
+  window.addEventListener('focus', clear);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && document.hasFocus()) clear(); });
+  function paint() {
+    let t = 'DriveWatch';
+    try { if (S.current && $('#room').classList.contains('active')) t = (P.paused() ? '⏸ ' : '▶ ') + displayName(S.current) + ' · DriveWatch'; } catch (e) {}
+    if (unseen) t = `(${unseen > 9 ? '9+' : unseen}) ` + t;
+    if (document.title !== t) document.title = t;
+  }
+  setInterval(paint, 1000);
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
