@@ -1148,7 +1148,17 @@ const SUB_EXT = /\.(srt|vtt|ass|ssa)$/i;
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem('dw_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('dw_' + k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) {
+    const s = JSON.stringify(v);
+    try { localStorage.setItem('dw_' + k, s); }
+    catch (e) { // storage full: drop caches that can be rebuilt (old chat logs, profile cache), then try once more
+      try {
+        ['dw_profCache', 'dw_ytSC', 'dw_turnCache'].forEach(x => { if (x !== 'dw_' + k) localStorage.removeItem(x); });
+        Object.keys(localStorage).filter(x => x.startsWith('dw_chatLog:') && x !== 'dw_' + k).forEach(x => localStorage.removeItem(x));
+        localStorage.setItem('dw_' + k, s);
+      } catch (e2) {}
+    }
+  }
 };
 let cfg = Object.assign({ name: '', apiKey: '', folder: '', avatar: null, cute: null, ytq: 'auto', ytProxy: '', ytMode: 'auto' }, store.get('cfg', {}));
 if (cfg.ytEmbed && !cfg.ytMode) cfg.ytMode = 'embed';
