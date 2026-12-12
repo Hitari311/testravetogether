@@ -83,9 +83,13 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 
 - **Best format:** MP4 with H.264 video and AAC audio plays on every device. MKV files often work too. Files using **H.265/HEVC** video or **AC3/DTS** audio may not play, mainly on PC; convert them with HandBrake (preset “Fast 1080p30”).
 - **Online subtitles:** get a free SubDL API key (subdl.com → sign up → Panel → API) and paste it in Settings. Then tap **CC** → **Search online**.
-- **Subtitles:** put an `.srt` or `.vtt` file next to the video with the **same name**, for example `Movie.mp4` and `Movie.srt`. They load automatically for both of you, and Arabic `.srt` files in the old Windows encoding are handled.
+- **Subtitles:** put an `.srt`, `.vtt` or `.ass` file next to the video with the **same name**, for example `Movie.mp4` and `Movie.srt`. They load automatically for both of you, and Arabic `.srt` files in the old Windows encoding are handled.
 - **Fullscreen:** use the ⛶ button. Reactions and incoming chat still show on top of the video.
 - **YouTube subtitles:** YouTube's own captions aren't part of the raw stream, but you can add subtitles with **CC → Search online** (SubDL) or a Drive subtitle file, same as for a movie.
 - **Sound cutting out?** On a current build it shouldn't: sound and picture are one stream. If it does, update the app, and as a last resort use Settings → YouTube playback → *Compatible* or *YouTube's own player*.
 - **Can't connect?** The apps connect directly to each other. This works on most Wi-Fi networks, but some mobile-data networks block direct connections. If joining keeps retrying, try Wi-Fi on both sides.
 - Keep the host's app open while watching. If the host closes it, she reconnects automatically when the host starts the room again.
+- **Series:** when an episode ends, an **Up next** card offers the next video in the same folder (10 seconds, *Play now* / *Cancel*; turn it off in Settings). ⏭ also jumps to the next episode, and **Skip intro** appears near the start (after you skip the intro once, the other episodes of that show offer the exact same jump).
+- **Phones:** double-tap the left or right side of the video to jump 10 s; turn the phone sideways to get the video and chat side by side.
+- **Keyboard (PC):** Space/K play-pause, ←/→ 5 s (Shift: 30 s), J back 10 s, ↑/↓ volume, 0–9 jump to 0–90 %, F fullscreen, M mute, C subtitles, L lock. They work with the Arabic keyboard layout too.
+- **Chat:** times like `12:34` are tappable and take you both there. Messages written while the connection is down show ⏳ and are sent when you're back together.
