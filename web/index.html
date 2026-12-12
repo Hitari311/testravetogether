@@ -1380,6 +1380,30 @@ function prettyName(n) {
   return s || n.replace(/\.[^.]+$/, '');
 }
 function baseName(n) { return n.replace(/\.[^.]+$/, '').toLowerCase(); }
+// subtitles for a video: "Show.S01E01.srt", or with a language tag like "Show.S01E01.en.srt" / ".ara.forced.srt"
+const SUB_LANG = /\.(?:(forced|sdh|hi|cc)\.)?([a-z]{2,3}(?:[-_][a-z]{2,4})?|english|arabic|french|spanish|german|turkish|italian|portuguese|russian|hindi|japanese|korean|chinese)(?:\.(forced|sdh|hi|cc))?$/i;
+const LANG_KEY = { english: 'en', eng: 'en', arabic: 'ar', ara: 'ar', french: 'fr', fre: 'fr', fra: 'fr', spanish: 'es', spa: 'es', german: 'de', ger: 'de', deu: 'de', turkish: 'tr', tur: 'tr', italian: 'it', ita: 'it', portuguese: 'pt', por: 'pt', russian: 'ru', rus: 'ru', hindi: 'hi', hin: 'hi', japanese: 'ja', jpn: 'ja', korean: 'ko', kor: 'ko', chinese: 'zh', chi: 'zh', zho: 'zh' };
+function subLangOf(name) {
+  const m = SUB_LANG.exec(baseName(name)); if (!m) return null;
+  const raw = m[2].toLowerCase().split(/[-_]/)[0];
+  return { lang: LANG_KEY[raw] || raw, forced: !!(m[1] || m[3]) && /forced/i.test(m[1] || m[3] || ''), base: baseName(name).slice(0, m.index) };
+}
+function subMap(files) {
+  const exact = {}, tagged = {};
+  files.filter(f => SUB_EXT.test(f.name)).forEach(f => {
+    exact[baseName(f.name)] = f.id;
+    const l = subLangOf(f.name); if (l && l.base) (tagged[l.base] = tagged[l.base] || []).push(Object.assign({ id: f.id }, l));
+  });
+  const want = [store.get('subLang', null), 'ar', 'en'].filter(Boolean);
+  const out = Object.assign({}, exact);
+  Object.keys(tagged).forEach(b => {
+    if (out[b]) return; // a file named exactly like the video wins
+    const c = tagged[b].filter(x => !x.forced).length ? tagged[b].filter(x => !x.forced) : tagged[b];
+    const rank = x => { const i = want.indexOf(x.lang); return i < 0 ? want.length : i; };
+    out[b] = c.slice().sort((x, y) => rank(x) - rank(y))[0].id;
+  });
+  return out;
+}
 function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
 // The Android app's page engine crashes when a whole movie streams through the
 // service worker, so there the video goes straight to Drive (the API key is enough
@@ -1937,7 +1961,7 @@ async function renderLib() {
   }
   if (seq !== S.libSeq) return; // you opened another folder while this one loaded
   const subs = {};
-  files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
+  Object.assign(subs, subMap(files));
   // natural order: "Episode 2" comes before "Episode 10"
   const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder').sort(nat);
@@ -3447,7 +3471,7 @@ async function renderSubs() {
     const on = S.current && f.id === S.current.sub && S.subText;
     const el = itemEl('💬', f.name, on ? 'Showing now' : 'Subtitles');
     if (on) el.classList.add('playing');
-    el.onclick = () => { $('#subModal').hidden = true; chooseSub(f.id, f.name, true); };
+    el.onclick = () => { $('#subModal').hidden = true; const l = subLangOf(f.name); if (l && l.lang.length === 2) store.set('subLang', l.lang); chooseSub(f.id, f.name, true); };
     list.append(el);
   });
   if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No subtitle files (.srt, .vtt, .ass) in this folder.</div>';
@@ -7130,7 +7154,7 @@ async function findNextEpisode(cur) {
       const j = await r.json(); const parent = j.parents && j.parents[0];
       if (parent) {
         const files = await listFolder(parent), subs = {};
-        files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
+        Object.assign(subs, subMap(files));
         const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
         rememberFolder(files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat), subs, parent);
         e = S.folderOf[cur.id];
@@ -7153,7 +7177,7 @@ async function findNextEpisode(cur) {
       const k = sibs.findIndex(f => f.id === e.folder);
       if (k < 0 || !sibs[k + 1]) return null;
       const files = await listFolder(sibs[k + 1].id), subs = {};
-      files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
+      Object.assign(subs, subMap(files));
       const vids = files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat);
       if (!vids.length) return null;
       rememberFolder(vids, subs, sibs[k + 1].id, parent);
