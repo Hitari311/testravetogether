@@ -1388,6 +1388,41 @@ function subLangOf(name) {
   const raw = m[2].toLowerCase().split(/[-_]/)[0];
   return { lang: LANG_KEY[raw] || raw, forced: !!(m[1] || m[3]) && /forced/i.test(m[1] || m[3] || ''), base: baseName(name).slice(0, m.index) };
 }
+// releases often keep subtitles in a "Subs" folder: either the files themselves, or one folder per episode ("Subs/Show.S01E01/2_English.srt")
+S.subDirs = {};
+const SUBS_DIR = /^(subs?|subtitles?|subtitle files|srt)$/i;
+async function subMapDeep(files) {
+  const out = subMap(files);
+  const dir = files.find(f => f.mimeType === 'application/vnd.google-apps.folder' && SUBS_DIR.test(f.name.trim()));
+  if (!dir) return out;
+  try {
+    const inner = await listFolder(dir.id);
+    const more = subMap(inner);
+    Object.keys(more).forEach(k => { if (!out[k]) out[k] = more[k]; });
+    inner.filter(f => f.mimeType === 'application/vnd.google-apps.folder').forEach(f => { S.subDirs[f.name.trim().toLowerCase()] = f.id; });
+  } catch (e) {}
+  return out;
+}
+const LANG_WORD = [['ar', /arab|\bara?\b/i], ['en', /engl|\beng?\b/i], ['fr', /fren|\bfr[ea]?\b/i], ['es', /span|\bspa?\b/i], ['de', /germ|\b(de|ger|deu)\b/i], ['tr', /turk|\btur?\b/i]];
+function pickSubFile(list) {
+  const want = [store.get('subLang', null), 'ar', 'en'].filter(Boolean);
+  const langOf = n => { const l = subLangOf(n); if (l) return l.lang; const w = LANG_WORD.find(([, rx]) => rx.test(n.replace(/[._]/g, ' '))); return w ? w[0] : null; };
+  const subs = list.filter(f => SUB_EXT.test(f.name));
+  const plain = subs.filter(f => !/forced|sdh|\bhi\b|signs/i.test(f.name.replace(/[._]/g, ' ')));
+  const c = plain.length ? plain : subs;
+  const rank = f => { const i = want.indexOf(langOf(f.name)); return i < 0 ? want.length : i; };
+  return c.slice().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))[0] || null;
+}
+// a video with its own folder of subtitles: when you pick it, turn on the best one from there (for both of you)
+(() => { const o = loadFile; loadFile = (f, b) => {
+  const r = o(f, b);
+  const dirId = f && (f.kind || 'drive') === 'drive' && b && !f.sub && S.subDirs[baseName(f.name || '')];
+  if (dirId) listFolder(dirId).then(list => {
+    const pick = pickSubFile(list);
+    if (pick && S.current === f && !S.subText) { f.sub = pick.id; f.subName = pick.name; chooseSub(pick.id, pick.name, true); }
+  }).catch(() => {});
+  return r;
+}; })();
 function subMap(files) {
   const exact = {}, tagged = {};
   files.filter(f => SUB_EXT.test(f.name)).forEach(f => {
@@ -1961,7 +1996,8 @@ async function renderLib() {
   }
   if (seq !== S.libSeq) return; // you opened another folder while this one loaded
   const subs = {};
-  Object.assign(subs, subMap(files));
+  Object.assign(subs, await subMapDeep(files));
+  if (seq !== S.libSeq) return;
   // natural order: "Episode 2" comes before "Episode 10"
   const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder').sort(nat);
@@ -7154,7 +7190,7 @@ async function findNextEpisode(cur) {
       const j = await r.json(); const parent = j.parents && j.parents[0];
       if (parent) {
         const files = await listFolder(parent), subs = {};
-        Object.assign(subs, subMap(files));
+        Object.assign(subs, await subMapDeep(files));
         const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
         rememberFolder(files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat), subs, parent);
         e = S.folderOf[cur.id];
@@ -7177,7 +7213,7 @@ async function findNextEpisode(cur) {
       const k = sibs.findIndex(f => f.id === e.folder);
       if (k < 0 || !sibs[k + 1]) return null;
       const files = await listFolder(sibs[k + 1].id), subs = {};
-      Object.assign(subs, subMap(files));
+      Object.assign(subs, await subMapDeep(files));
       const vids = files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat);
       if (!vids.length) return null;
       rememberFolder(vids, subs, sibs[k + 1].id, parent);
