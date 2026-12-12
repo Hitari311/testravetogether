@@ -1890,7 +1890,7 @@ async function loadFile(file, broadcast) {
   $('#ytWrap').hidden = !yt; video.hidden = yt; $('#ccBtn').hidden = false;
   if (!yt) { $('#qSel').hidden = true; }
   S.subText = null; S.subCues = null; S.subKey = null; S.subName = null; S.subOffset = 0; S.subShared = false; $('#resumeNote').classList.remove('show');
-  if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`🎬 You picked “${displayName(file)}”. Press play when you're both ready`); }
+  if (broadcast) { markLocal(); send({ type: 'load', file }); sysMsg(`🎬 You picked “${displayName(file)}”`); }
   if (yt) {
     quietly(() => {
       video.pause(); clearTracks();
