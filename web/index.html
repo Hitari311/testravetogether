@@ -2085,7 +2085,10 @@ function decodeSub(buf) {
   if (b[0] === 0xFF && b[1] === 0xFE) text = new TextDecoder('utf-16le').decode(buf);
   else if (b[0] === 0xFE && b[1] === 0xFF) text = new TextDecoder('utf-16be').decode(buf);
   else try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
-  catch (e) { text = new TextDecoder('windows-1256').decode(buf); } // common for Arabic .srt files
+  catch (e) { // not UTF-8: old Windows encodings. Arabic files are usually windows-1256; European ones (é, ñ, ü) windows-1252
+    text = new TextDecoder('windows-1256').decode(buf);
+    if ((text.match(/[\u0621-\u064A]/g) || []).length < 20) text = new TextDecoder('windows-1252').decode(buf);
+  }
   text = text.replace(/^\uFEFF/, '').replace(/\r/g, '');
   if (/^\s*\[Script Info\]/i.test(text) || /^Dialogue:/m.test(text)) return assToVtt(text);
   if (!/^WEBVTT/.test(text)) text = 'WEBVTT\n\n' + text.replace(/(\d{1,2}:\d\d:\d\d),(\d{3})/g, '$1.$2');
