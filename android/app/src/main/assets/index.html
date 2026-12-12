@@ -1698,6 +1698,7 @@ async function welcomeGuest(d, tok) {
          config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' }, auth: S.authToken,
          current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
   if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
+  else if (S.subOffset && S.subShared && S.timeScope !== 'me' && S.current && S.current.sub) setTimeout(() => send({ type: 'suboffset', o: S.subOffset }), 2500); // after their subtitles have loaded
 }
 
 function joinRoom(code) {
