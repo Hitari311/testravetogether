@@ -162,6 +162,15 @@ body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
 body .watch-row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
 body .watch-row .watch-link{padding:5px 10px;font-size:12.5px}
+@media (max-width:950px) and (orientation:landscape) and (max-height:520px){
+  body header{flex-wrap:nowrap;padding:4px 10px;gap:6px}
+  body header .lbl{display:none}
+  body header .logo{font-size:15px}
+  body header .status{order:0;flex:1 1 auto;flex-basis:auto;min-width:0;overflow:hidden;white-space:nowrap;font-size:12px}
+  body header .status #statusTxt{overflow:hidden;text-overflow:ellipsis}
+  body header .spacer{display:none}
+  body header button{padding:5px 8px}
+}
 body .lib-all{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 body .lib-all-h{font-size:12.5px;color:var(--muted);padding:6px 4px 8px}
 .item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
