@@ -72,9 +72,13 @@ library marks, next-season jump, sync status. See the git log for details.
   unread count, ▶ Watch together on YouTube/Drive links in chat, Shift+P / media ⏮ previous episode and
   media ⏭ next, "jump to where you stopped" offer for the partner, Skip intros automatically (setting),
   subtitle timing sent to a rejoining partner, compact header for phones held sideways.
+- Later in the same session: "black screen" notice for HEVC; Android background notification / lock screen
+  ⏮ ⏯ ⏭ and headphone buttons (a MediaSession in `PlaybackService`, passed to `window.__dwMedia`);
+  the credits of long films count as finished (`endZone`); S key for Skip intro / Next episode;
+  "Skip intros by themselves" setting; Up next is put off when someone jumps back into the episode.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.
-- Android system media notification with ⏮/⏭ (needs Java changes in `PlaybackService`).
+- Check the new Android notification buttons and headphone buttons on a real phone (built, not yet tried on a device).
 - A volume boost / night mode (needs Web Audio on the video; check CORS and Android background audio first).
