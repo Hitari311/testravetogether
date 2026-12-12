@@ -6944,6 +6944,39 @@ function setMsgDir(row, text) {
   renderQueueBits();
   return r;
 }; })();
+
+/* plain browsers (phone Chrome, Safari): keep the screen on while playing, and show what's on in the
+   media controls (lock screen, notification shade, keyboard media keys) with play/pause/skip that stay in sync */
+(() => {
+  const app = window.DWNative || window.DWiOS || window.DWDesktop;
+  let lock = null;
+  const want = () => { try { return !!S.current && P.ok() && !P.paused() && !document.hidden; } catch (e) { return false; } };
+  setInterval(async () => {
+    if (!app && 'wakeLock' in navigator) {
+      const on = want();
+      if (on && !lock) { try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch (e) {} }
+      else if (!on && lock) { try { lock.release(); } catch (e) {} lock = null; }
+    }
+    if (!('mediaSession' in navigator)) return;
+    try {
+      const title = S.current ? displayName(S.current) : '';
+      const ms = navigator.mediaSession;
+      if (title !== S.msTitle) {
+        S.msTitle = title;
+        ms.metadata = title ? new MediaMetadata({ title, artist: 'DriveWatch' + (S.peerName ? ' · with ' + S.peerName : ''), artwork: [{ src: new URL('icon.png', location.href).href, type: 'image/png' }] }) : null;
+      }
+      ms.playbackState = !S.current ? 'none' : P.paused() ? 'paused' : 'playing';
+    } catch (e) {}
+  }, 2000);
+  if ('mediaSession' in navigator) {
+    const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) {} };
+    set('play', () => { if (S.current && P.paused()) userPlayPause(); });
+    set('pause', () => { if (S.current && !P.paused()) userPlayPause(); });
+    set('seekbackward', e => { if (S.current) userSeek(P.time() - ((e && e.seekOffset) || 10)); });
+    set('seekforward', e => { if (S.current) userSeek(P.time() + ((e && e.seekOffset) || 10)); });
+    set('seekto', e => { if (S.current && e && isFinite(e.seekTime)) userSeek(e.seekTime); });
+  }
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
