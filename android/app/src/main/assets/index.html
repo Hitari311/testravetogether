@@ -1422,9 +1422,10 @@ async function subMapDeep(files) {
   return out;
 }
 const LANG_WORD = [['ar', /arab|\bara?\b/i], ['en', /engl|\beng?\b/i], ['fr', /fren|\bfr[ea]?\b/i], ['es', /span|\bspa?\b/i], ['de', /germ|\b(de|ger|deu)\b/i], ['tr', /turk|\btur?\b/i]];
+function subLangGuess(n) { const l = subLangOf(n); if (l && l.lang.length === 2) return l.lang; const w = LANG_WORD.find(([, rx]) => rx.test(String(n).replace(/[._]/g, ' '))); return w ? w[0] : null; }
 function pickSubFile(list) {
   const want = [store.get('subLang', null), 'ar', 'en'].filter(Boolean);
-  const langOf = n => { const l = subLangOf(n); if (l) return l.lang; const w = LANG_WORD.find(([, rx]) => rx.test(n.replace(/[._]/g, ' '))); return w ? w[0] : null; };
+  const langOf = subLangGuess;
   const subs = list.filter(f => SUB_EXT.test(f.name));
   const plain = subs.filter(f => !/forced|sdh|\bhi\b|signs/i.test(f.name.replace(/[._]/g, ' ')));
   const c = plain.length ? plain : subs;
@@ -3475,6 +3476,9 @@ function updateCc() { $('#ccBtn').classList.toggle('on', !!S.subText); }
 $('#ccBtn').onclick = async () => {
   // stays in fullscreen: the subtitle window opens inside it
   S.subPath = S.path.length ? S.path.slice() : [{ id: parseFolderId(cfg.folder), name: 'Library' }];
+  // this episode has its own subtitles folder (Subs/<episode>): open the picker right there
+  const own = S.current && (S.current.kind || 'drive') === 'drive' && S.subDirs && S.subDirs[baseName(S.current.name || '')];
+  if (own) S.subPath.push({ id: own, name: '💬 ' + prettyName(S.current.name) });
   $('#subModal').hidden = false; showOff(); renderSubs();
   if (S.current && $('#soTitle').dataset.for !== S.current.id) {
     const g = guessFromName(S.current.name);
@@ -3530,7 +3534,7 @@ async function renderSubs() {
     const on = S.current && f.id === S.current.sub && S.subText;
     const el = itemEl('💬', f.name, on ? 'Showing now' : 'Subtitles');
     if (on) el.classList.add('playing');
-    el.onclick = () => { $('#subModal').hidden = true; const l = subLangOf(f.name); if (l && l.lang.length === 2) store.set('subLang', l.lang); chooseSub(f.id, f.name, true); };
+    el.onclick = () => { $('#subModal').hidden = true; const l = subLangGuess(f.name); if (l) store.set('subLang', l); chooseSub(f.id, f.name, true); };
     list.append(el);
   });
   if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No subtitle files (.srt, .vtt, .ass) in this folder.</div>';
