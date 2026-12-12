@@ -7305,6 +7305,22 @@ setInterval(() => {
   if (d && d.type === 'welcome' && S.welcomed && S.mic.on && S.mic.stream) { send({ type: 'mic', on: true }); setTimeout(callPartner, 800); }
   return r;
 }; })();
+
+/* ⏭ with nothing queued goes to the next episode of the folder (instead of stopping) when there is one */
+(() => { const o = skipNext; skipNext = b => {
+  const cur = S.current;
+  const e = cur && cur.kind === 'drive' && S.folderOf[cur.id];
+  const nxt = !S.queue.length && e && e.list[e.i + 1];
+  if (nxt) { S.bypassPick = true; try { sysMsg(`⏭ Next episode: “${displayName(nxt)}”`); loadFile(nxt, b !== false); } finally { S.bypassPick = false; } autoStart(nxt.id); return; }
+  return o(b);
+}; })();
+setInterval(() => {
+  if (S.queue.length || !S.current) return;
+  const e = S.current.kind === 'drive' && S.folderOf[S.current.id], nxt = e && e.list[e.i + 1];
+  const t = $('#skipTop'), bt = $('#skipBtn');
+  const want = nxt ? `Next: ${displayName(nxt)} ⏭` : 'Skip ⏭';
+  if (t.textContent !== want) { t.textContent = want; bt.title = t.title = nxt ? `Play the next episode “${displayName(nxt)}”` : 'Stop and pick something else'; }
+}, 1500);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
