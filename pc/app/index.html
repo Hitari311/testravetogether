@@ -7924,7 +7924,12 @@ function decorateLib() {
       // a small ranged read wakes the file up on Drive's side (no second player, so no extra decoder on phones)
       const ac = new AbortController(); mine.el = ac;
       fetch(mediaUrl(n.id), { headers: { Range: 'bytes=0-524287' }, signal: ac.signal })
-        .then(r => r.ok ? r.arrayBuffer() : null).then(b => { mine.warm = !!(b && b.byteLength); }).catch(() => {})
+        .then(r => {
+          if (r.ok) return r.arrayBuffer();
+          // Drive refuses the next one (download limit, sharing): say so now, while there's still time to pick something else
+          if (r.status !== 401) probeDrive(n).then(pr => { if (!pr.ok && pre === mine && S.current && S.current.id === cur.id) sysMsg(`⚠️ Heads-up: the next episode “${displayName(n)}” won't play right now. ${driveErrorText(pr)}`); }).catch(() => {});
+          return null;
+        }).then(b => { mine.warm = !!(b && b.byteLength); }).catch(() => {})
         .finally(() => { if (mine.el === ac) mine.el = null; });
     }).catch(() => {});
   }, 2000);

@@ -4,6 +4,7 @@ from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
 
 VID = 'v.mp4'
+BLOCKED = set()  # file ids Drive refuses (403 download quota)
 import os
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web', 'index.html')
 BASE = 'http://localhost:8765/'
@@ -44,6 +45,8 @@ def drive_route(log):
                                  headers={'Access-Control-Allow-Origin': '*'})
         fid = path.split('/')[-1]
         if qs.get('alt') == ['media']:
+            if fid in BLOCKED:
+                return route.fulfill(status=403, content_type='application/json', body=json.dumps({'error': {'code': 403, 'message': 'The download quota for this file has been exceeded.', 'errors': [{'reason': 'downloadQuotaExceeded'}]}}), headers={'Access-Control-Allow-Origin': '*'})
             if fid.startswith('sub'):
                 return route.fulfill(status=200, body=SRT, headers={'Access-Control-Allow-Origin': '*'})
             return route.fulfill(status=302, headers={'Location': BASE + VID + '?i=' + fid, 'Access-Control-Allow-Origin': '*'})
