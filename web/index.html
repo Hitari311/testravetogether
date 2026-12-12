@@ -7988,7 +7988,8 @@ setInterval(() => {
     if (!cur || P.embed() || P.isYT()) { lastT = -1; return; }
     let t = 0, paused = true; try { t = video.currentTime; paused = video.paused || video.ended; } catch (e) {}
     const now = Date.now();
-    if (forId !== cur.id || paused || Math.abs(t - lastT) > 0.05 || seekQuiet() || quiet()) { forId = cur.id; lastT = t; movedAt = now; return; }
+    // (not while this tab/app is in the background: browsers may hold a muted video there on purpose)
+    if (forId !== cur.id || paused || document.hidden || Math.abs(t - lastT) > 0.05 || seekQuiet() || quiet()) { forId = cur.id; lastT = t; movedAt = now; return; }
     if (S.localWaiting || now - movedAt < 2000 || !(video.duration > 0) || t >= video.duration - 1) return;
     S.localWaiting = true; S.lwStuck = true; S.lwLastT = t;
     dlog('stuck at ' + t.toFixed(1) + ' rs=' + video.readyState);
