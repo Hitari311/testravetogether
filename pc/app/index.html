@@ -1934,7 +1934,7 @@ async function renderLib() {
   const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder').sort(nat);
   const vids = files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat);
-  rememberFolder(vids, subs);
+  rememberFolder(vids, subs, S.path[S.path.length - 1].id, S.path.length > 1 ? S.path[S.path.length - 2].id : null);
   list.innerHTML = '';
   if (!folders.length && !vids.length) { list.innerHTML = '<div class="empty">No videos here yet. Upload some to this Drive folder.</div>'; return; }
   folders.forEach(f => {
@@ -7104,9 +7104,10 @@ function setMsgDir(row, text) {
 /* Up next: when an episode ends and nothing is queued, offer the next video in the same Drive folder */
 const UPNEXT_MS = 10000;
 S.folderOf = {};
-function rememberFolder(vids, subs) {
+function rememberFolder(vids, subs, folder, parent) {
+  if (folder) { S.folderParent = S.folderParent || {}; if (parent) S.folderParent[folder] = parent; }
   const list = vids.map(f => ({ kind: 'drive', id: f.id, name: f.name, sub: subs[baseName(f.name)] || null, subName: subs[baseName(f.name)] ? 'matching subtitles' : null }));
-  list.forEach((f, i) => { S.folderOf[f.id] = { list, i }; });
+  list.forEach((f, i) => { S.folderOf[f.id] = { list, i, folder: folder || null }; });
 }
 async function findNextEpisode(cur) {
   if (!cur || cur.kind !== 'drive') return null;
@@ -7119,12 +7120,34 @@ async function findNextEpisode(cur) {
         const files = await listFolder(parent), subs = {};
         files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
         const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-        rememberFolder(files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat), subs);
+        rememberFolder(files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat), subs, parent);
         e = S.folderOf[cur.id];
       }
     } catch (x) {}
   }
-  return e && e.list[e.i + 1] ? e.list[e.i + 1] : null;
+  if (e && e.list[e.i + 1]) return e.list[e.i + 1];
+  // last episode of a season folder: the first episode of the next folder next to it ("Season 2")
+  if (e && e.folder) {
+    try {
+      const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+      let parent = S.folderParent && S.folderParent[e.folder];
+      if (!parent && cfg.apiKey) {
+        const r = await fetch(`${API}/${e.folder}?fields=parents&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() });
+        const j = await r.json(); parent = j.parents && j.parents[0];
+      }
+      if (!parent) return null;
+      const sibs = (await listFolder(parent)).filter(f => f.mimeType === 'application/vnd.google-apps.folder').sort(nat);
+      const k = sibs.findIndex(f => f.id === e.folder);
+      if (k < 0 || !sibs[k + 1]) return null;
+      const files = await listFolder(sibs[k + 1].id), subs = {};
+      files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
+      const vids = files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat);
+      if (!vids.length) return null;
+      rememberFolder(vids, subs, sibs[k + 1].id, parent);
+      return S.folderOf[vids[0].id].list[0];
+    } catch (x) {}
+  }
+  return null;
 }
 function renderUpNext() {
   let box = $('#upNext');
@@ -7360,7 +7383,12 @@ setInterval(() => {
   const cur = S.current;
   const e = cur && cur.kind === 'drive' && S.folderOf[cur.id];
   const nxt = !S.queue.length && e && e.list[e.i + 1];
-  if (nxt) { S.bypassPick = true; try { sysMsg(`⏭ Next episode: “${displayName(nxt)}”`); loadFile(nxt, b !== false); } finally { S.bypassPick = false; } autoStart(nxt.id); return; }
+  const go = n => { S.bypassPick = true; try { sysMsg(`⏭ Next episode: “${displayName(n)}”`); loadFile(n, b !== false); } finally { S.bypassPick = false; } autoStart(n.id); };
+  if (nxt) return go(nxt);
+  if (!S.queue.length && e && e.folder) { // last one in this folder: maybe the next season
+    findNextEpisode(cur).then(n => { if (S.current !== cur) return; if (n) go(n); else o(b); });
+    return;
+  }
   return o(b);
 }; })();
 setInterval(() => {
