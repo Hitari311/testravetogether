@@ -50,6 +50,9 @@ def drive_route(log):
             if fid.startswith('sub'):
                 return route.fulfill(status=200, body=SRT, headers={'Access-Control-Allow-Origin': '*'})
             return route.fulfill(status=302, headers={'Location': BASE + VID + '?i=' + fid, 'Access-Control-Allow-Origin': '*'})
+        if qs.get('fields', [''])[0] == 'name' and fid in TREE:
+            nm = 'Season 2' if fid == 'S2FOLDER0001' else fid
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'name': nm}), headers={'Access-Control-Allow-Origin': '*'})
         if 'name' in qs.get('fields', [''])[0] and fid in PARENT:
             nm = [c for c in TREE[PARENT[fid]] if c[0] == fid][0][1]
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'name': nm, 'mimeType': 'video/mp4'}), headers={'Access-Control-Allow-Origin': '*'})

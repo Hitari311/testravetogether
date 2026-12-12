@@ -8039,8 +8039,19 @@ setInterval(() => {
       const f = yt ? { kind: 'yt', id: yt } : dr ? { kind: 'drive', id: dr } : null;
       if (f && !seen.has(f.kind + f.id) && files.length < 3) { seen.add(f.kind + f.id); files.push(f); }
     });
-    const wrow = files.length ? el('div', { class: 'watch-row' }) : null;
+    // Drive folder links open in the library
+    const folders = [...new Set((String(text).match(/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,200})/gi) || []).map(u => u.split('/').pop()))].slice(0, 2);
+    const wrow = files.length || folders.length ? el('div', { class: 'watch-row' }) : null;
     if (wrow) msg.append(wrow);
+    folders.forEach(id => wrow.append(el('button', { class: 'ghost sm watch-link', type: 'button', text: '📁 Open in the library', onclick: async e => {
+      e.stopPropagation();
+      let nm = 'Shared folder';
+      try { const r = await fetch(`${API}/${id}?fields=name&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() }); const j = await r.json(); if (j.name) nm = j.name; } catch (x) {}
+      const root = { id: parseFolderId(cfg.folder), name: 'Library' };
+      S.path = root.id === id ? [root] : [root, { id, name: nm }];
+      const tab = document.querySelector('.tabs button[data-tab="lib"]'); if (tab) tab.click();
+      renderLib();
+    } })));
     files.forEach(f => {
       const b = el('button', { class: 'ghost sm watch-link', type: 'button', text: f.kind === 'yt' ? '▶ Watch together' : '▶ Play from Drive' });
       b.onclick = async e => {
