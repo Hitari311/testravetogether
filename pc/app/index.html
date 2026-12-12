@@ -158,6 +158,15 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#upNext{position:absolute;right:16px;bottom:84px;z-index:6;background:rgba(20,18,28,.94);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;max-width:min(340px,80%);display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#upNext[hidden]{display:none}
+#upNext .un-t{font-size:12px;color:var(--muted)}
+#upNext .un-n{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#upNext .un-b{display:flex;gap:8px}
+#upNext .un-bar{height:3px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+#upNext .un-bar i{display:block;height:100%;background:var(--accent);width:100%;transform-origin:left;animation:unbar linear forwards}
+@keyframes unbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+
 .msg[dir=rtl]{text-align:right}
 .msg[dir=rtl] .who{margin-right:0;margin-left:6px}
 /* 🎂 birthday theme (Haboba's birthday) */
@@ -1835,16 +1844,21 @@ async function renderLib() {
     crumbs.append(a);
   });
   list.innerHTML = '<div class="empty">Loading…</div>';
-  let files;
+  let files; const seq = S.libSeq = (S.libSeq || 0) + 1;
   try { files = await listFolder(S.path[S.path.length - 1].id); }
   catch (e) {
+    if (seq !== S.libSeq) return;
     list.innerHTML = `<div class="empty">Couldn't open the Drive folder.<br><small>${String(e.message).replace(/</g, '&lt;')}</small><br><br><small>Check the API key, and that the folder is shared as “Anyone with the link”.</small></div>`;
     return;
   }
+  if (seq !== S.libSeq) return; // you opened another folder while this one loaded
   const subs = {};
   files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
-  const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
-  const vids = files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name));
+  // natural order: "Episode 2" comes before "Episode 10"
+  const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder').sort(nat);
+  const vids = files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat);
+  rememberFolder(vids, subs);
   list.innerHTML = '';
   if (!folders.length && !vids.length) { list.innerHTML = '<div class="empty">No videos here yet. Upload some to this Drive folder.</div>'; return; }
   folders.forEach(f => {
@@ -3333,9 +3347,10 @@ async function renderSubs() {
     crumbs.append(a);
   });
   list.innerHTML = '<div class="empty">Loading…</div>';
-  let files;
+  let files; const seq = S.subLibSeq = (S.subLibSeq || 0) + 1;
   try { files = await listFolder(S.subPath[S.subPath.length - 1].id); }
-  catch (e) { list.innerHTML = '<div class="empty">Couldn\'t open this Drive folder.</div>'; return; }
+  catch (e) { if (seq === S.subLibSeq) list.innerHTML = '<div class="empty">Couldn\'t open this Drive folder.</div>'; return; }
+  if (seq !== S.subLibSeq) return;
   const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
   const subs = files.filter(f => SUB_EXT.test(f.name));
   list.innerHTML = '';
@@ -6983,6 +6998,109 @@ function setMsgDir(row, text) {
     set('seekforward', e => { if (S.current) userSeek(P.time() + ((e && e.seekOffset) || 10)); });
     set('seekto', e => { if (S.current && e && isFinite(e.seekTime)) userSeek(e.seekTime); });
   }
+})();
+
+/* Up next: when an episode ends and nothing is queued, offer the next video in the same Drive folder */
+const UPNEXT_MS = 10000;
+S.folderOf = {};
+function rememberFolder(vids, subs) {
+  const list = vids.map(f => ({ kind: 'drive', id: f.id, name: f.name, sub: subs[baseName(f.name)] || null, subName: subs[baseName(f.name)] ? 'matching subtitles' : null }));
+  list.forEach((f, i) => { S.folderOf[f.id] = { list, i }; });
+}
+async function findNextEpisode(cur) {
+  if (!cur || cur.kind !== 'drive') return null;
+  let e = S.folderOf[cur.id];
+  if (!e && cfg.apiKey) { // picked from somewhere else (watch later, partner's pick): look up its folder
+    try {
+      const r = await fetch(`${API}/${cur.id}?fields=parents&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() });
+      const j = await r.json(); const parent = j.parents && j.parents[0];
+      if (parent) {
+        const files = await listFolder(parent), subs = {};
+        files.filter(f => SUB_EXT.test(f.name)).forEach(f => { subs[baseName(f.name)] = f.id; });
+        const nat = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        rememberFolder(files.filter(f => f.mimeType.startsWith('video/') || VIDEO_EXT.test(f.name)).sort(nat), subs);
+        e = S.folderOf[cur.id];
+      }
+    } catch (x) {}
+  }
+  return e && e.list[e.i + 1] ? e.list[e.i + 1] : null;
+}
+function renderUpNext() {
+  let box = $('#upNext');
+  const u = S.upNext;
+  if (!u) { if (box) box.hidden = true; return; }
+  if (!box) { box = el('div', { id: 'upNext' }); $('#stage').append(box); }
+  box.innerHTML = '';
+  const left = Math.max(0, UPNEXT_MS - (Date.now() - u.at));
+  box.append(el('div', { class: 'un-t', text: 'Up next' }), el('div', { class: 'un-n', dir: 'auto', text: displayName(u.f) }),
+    el('div', { class: 'un-bar' }, el('i', { style: `animation-duration:${left}ms` })),
+    el('div', { class: 'un-b' }, el('button', { class: 'primary sm', text: '▶ Play now', onclick: () => upNextGo(true) }),
+      el('button', { class: 'ghost sm', text: 'Cancel', onclick: () => upNextCancel(true) })));
+  box.hidden = false;
+}
+function upNextCancel(tell) {
+  if (!S.upNext) return;
+  S.upNext = null; clearTimeout(S.upNextT); renderUpNext();
+  if (tell) { send({ type: 'upnextNo' }); if (S.isHost || !S.conn || !S.conn.open) stopPlayback(true); }
+}
+function upNextGo(tell) {
+  const u = S.upNext; if (!u) return;
+  if (!S.isHost && S.conn && S.conn.open) { if (tell) send({ type: 'upnextGo' }); return; } // the host starts it
+  S.upNext = null; clearTimeout(S.upNextT); renderUpNext();
+  if (!S.current || S.current.id !== u.from) return;
+  sysMsg(`⏭ Next episode: “${displayName(u.f)}”`);
+  loadFile(u.f, true); autoStart(u.f.id);
+}
+async function offerUpNext(cur) {
+  const f = await findNextEpisode(cur);
+  if (!f || !S.current || S.current.id !== cur.id) return false;
+  S.upNext = { f, from: cur.id, at: Date.now() };
+  send({ type: 'upnext', file: f, from: cur.id });
+  renderUpNext();
+  clearTimeout(S.upNextT); S.upNextT = setTimeout(() => upNextGo(false), UPNEXT_MS);
+  return true;
+}
+// replaces the plain "stop" at the end of a video when there's a next episode
+(() => { const o = stopPlayback; stopPlayback = broadcast => {
+  const cur = S.current;
+  if (S.endingNow && broadcast && cur && cur.kind === 'drive' && cfg.upNext !== false && (S.isHost || !S.conn || !S.conn.open)) {
+    S.endingNow = false;
+    offerUpNext(cur).then(ok => { if (!ok && S.current === cur) o(broadcast); });
+    return;
+  }
+  upNextCancel(false);
+  return o(broadcast);
+}; })();
+(() => { const o = loadFile; loadFile = (f, b) => { if (S.upNext && (!f || f.id !== S.upNext.f.id)) upNextCancel(false); else if (S.upNext) { S.upNext = null; clearTimeout(S.upNextT); renderUpNext(); } return o(f, b); }; })();
+// mark that the "video ended" loop is the one stopping playback
+setInterval(() => {
+  if (!S.current || S.upNext) return;
+  let ended = false;
+  try { if (!P.embed()) ended = video.ended || (video.duration > 0 && isFinite(video.duration) && video.paused && video.currentTime >= video.duration - 0.3); } catch (e) {}
+  S.endingNow = ended && S.endedFor !== S.current.id && !S.queue.length && !(S.sleep && S.sleep.end);
+}, 250);
+(() => { const o = handle; handle = async d => {
+  if (d && typeof d === 'object' && (S.isHost || S.welcomed)) {
+    if (d.type === 'upnext') {
+      const f = cleanFile(d.file);
+      if (f && S.current && S.current.id === d.from) { S.upNext = { f, from: d.from, at: Date.now() }; renderUpNext(); }
+      return;
+    }
+    if (d.type === 'upnextNo') { if (S.upNext) sysMsg(`${S.peerName || 'Partner'} cancelled the next episode`); upNextCancel(false); if (S.isHost && S.current && !P.isYT()) stopPlayback(true); return; }
+    if (d.type === 'upnextGo') { if (S.isHost) upNextGo(false); return; }
+    if (d.type === 'stop' || d.type === 'load') { if (S.upNext && !(d.type === 'load' && d.file && S.upNext.f.id === d.file.id)) upNextCancel(false); }
+  }
+  return o(d);
+}; })();
+
+// Settings: up next switch
+(() => {
+  const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fUpNext', style: 'width:auto' }), '⏭ Offer the next episode when a video ends');
+  const anchor = $('#fNc') && $('#fNc').closest('label');
+  if (anchor) anchor.before(row);
+  $('#fUpNext').checked = cfg.upNext !== false;
+  $('#fUpNext').onchange = () => { cfg.upNext = $('#fUpNext').checked; store.set('cfg', cfg); };
 })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
