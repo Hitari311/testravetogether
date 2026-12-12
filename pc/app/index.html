@@ -158,6 +158,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#syncInfo{font-size:12px;white-space:nowrap;color:var(--muted)}#syncInfo.off{color:var(--wait)}
+
 #chatDown.new::after{content:'';position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ffd166;box-shadow:0 0 0 2px var(--bg)}
 
 #awayInfo{color:var(--wait);font-size:12px;white-space:nowrap}
@@ -935,7 +937,7 @@ body.native-yt .aurora{display:none}
     <p class="logo">Drive<span>Watch</span></p>
     <span class="chip" id="codeChip" title="Click to copy">Room <b id="codeTxt">——</b></span>
     <span class="people" id="people"></span>
-    <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span><span id="netInfo"></span><span id="awayInfo"></span></span>
+    <span class="status"><span class="dot" id="statusDot"></span><span id="statusTxt">Starting…</span><span id="netInfo"></span><span id="awayInfo"></span><span id="syncInfo"></span></span>
     <span class="spacer"></span>
     <button class="ghost mic" id="micBtn" title="Talk to your partner">🔇<span class="lbl"> Mic off</span></button>
     <button class="ghost openFriends" title="Friends &amp; messages" style="padding:6px 10px;position:relative">👥<span class="frBadge" hidden></span></button>
@@ -7555,6 +7557,26 @@ window.__dwBack = () => {
   btn.addEventListener('click', () => btn.classList.remove('new'));
   (() => { const o = addMsg; addMsg = (name, text, me, ...r) => { const atEnd = chatNearEnd(); const id = o(name, text, me, ...r); if (!me && !atEnd && !S.replaying) btn.classList.add('new'); return id; }; })();
 })();
+
+/* how far apart you are, shown next to the connection status (both of you see it) */
+function showDrift(v) {
+  const s = $('#syncInfo'); S.driftAt = Date.now();
+  if (v == null) { s.textContent = ''; return; }
+  s.textContent = v < 0.6 ? ' · ✓ in sync' : ` · ${v.toFixed(1)}s apart`;
+  s.classList.toggle('off', v >= 0.6);
+}
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'drift' && (S.isHost || S.welcomed)) { if (isFinite(d.v)) showDrift(Math.min(99, Math.abs(+d.v))); return; }
+  // the guest measures against the host's heartbeat (before any correction) and tells the host
+  if (d && d.type === 'sync' && !S.isHost && S.welcomed && d.paused === false && typeof d.t === 'number' && S.current && !P.paused() && !S.localWaiting) {
+    let v = null; try { v = Math.abs(P.time() - d.t - (S.rtt > 0 && S.rtt < 3000 ? S.rtt / 2000 * (S.rate || 1) : 0)); } catch (e) {}
+    const r = await o(d);
+    if (v != null && isFinite(v)) { showDrift(v); send({ type: 'drift', v: Math.round(v * 10) / 10 }); }
+    return r;
+  }
+  return o(d);
+}; })();
+setInterval(() => { if (S.driftAt && (Date.now() - S.driftAt > 12000 || !S.current)) { S.driftAt = 0; showDrift(null); } }, 3000);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
