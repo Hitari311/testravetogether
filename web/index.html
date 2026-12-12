@@ -3761,6 +3761,7 @@ document.addEventListener('keydown', e => {
   else if (c === 'KeyL') $('#fsLockBtn').click();
   else if (c === 'KeyM') $('#muteBtn').click();
   else if (c === 'KeyC') $('#ccBtn').click();
+  else if ((c === 'KeyG' || c === 'KeyH') && S.subCues) { setSubOffset((S.subOffset || 0) + (c === 'KeyG' ? -0.1 : 0.1), true); toast(`Subtitle timing ${fmtOff(S.subOffset)}`, 1200); }
   else if (/^Digit[0-9]$/.test(c) && duration()) userSeek(duration() * (+c.slice(5)) / 10);
   else return;
   wake();
@@ -6661,7 +6662,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
