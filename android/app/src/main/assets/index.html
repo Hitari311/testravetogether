@@ -158,6 +158,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#chatDown.new::after{content:'';position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ffd166;box-shadow:0 0 0 2px var(--bg)}
+
 #awayInfo{color:var(--wait);font-size:12px;white-space:nowrap}
 
 #rejoinBar{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px 0;border-radius:12px;background:rgba(139,108,255,.14);border:1px solid rgba(139,108,255,.35);font-size:14px}
@@ -7534,6 +7536,14 @@ window.__dwBack = () => {
   } catch (e) {}
   return 'no';
 };
+
+/* scrolled up reading old messages? the ↓ button gets a dot when new ones arrive below */
+(() => {
+  const btn = $('#chatDown');
+  $('#msgs').addEventListener('scroll', () => { if (chatNearEnd()) btn.classList.remove('new'); }, { passive: true });
+  btn.addEventListener('click', () => btn.classList.remove('new'));
+  (() => { const o = addMsg; addMsg = (name, text, me, ...r) => { const atEnd = chatNearEnd(); const id = o(name, text, me, ...r); if (!me && !atEnd && !S.replaying) btn.classList.add('new'); return id; }; })();
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
