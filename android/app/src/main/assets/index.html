@@ -7259,6 +7259,13 @@ setInterval(() => {
   try { const from = P.time(); if (S.current && S.current.kind === 'drive' && !P.paused() && t - from >= 45 && t - from <= 180 && from < 600 && !(store.get('intro', {})[introKey()])) learnIntro(from, t); } catch (e) {}
   return o(t);
 }; })();
+
+// your mic was on when the connection dropped: reconnect the voice too once you're back in
+(() => { const o = handle; handle = async d => {
+  const r = await o(d);
+  if (d && d.type === 'welcome' && S.welcomed && S.mic.on && S.mic.stream) { send({ type: 'mic', on: true }); setTimeout(callPartner, 800); }
+  return r;
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
