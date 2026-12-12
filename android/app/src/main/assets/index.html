@@ -7674,6 +7674,29 @@ function decorateLib() {
   }; })();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { NB.chatNotifyClear(); } catch (e) {} } });
 })();
+
+/* browser version: optional notifications for your partner's messages while the tab is in the background */
+(() => {
+  if (window.DWNative || window.DWiOS || window.DWDesktop || !('Notification' in window)) return;
+  const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fWebNotif', style: 'width:auto' }), '🔔 Notify me of messages when this tab is in the background');
+  const anchor = $('#fNc') && $('#fNc').closest('label');
+  if (anchor) anchor.before(row);
+  $('#fWebNotif').checked = !!cfg.webNotif && Notification.permission === 'granted';
+  $('#fWebNotif').onchange = async () => {
+    let on = $('#fWebNotif').checked;
+    if (on && Notification.permission !== 'granted') { try { on = (await Notification.requestPermission()) === 'granted'; } catch (e) { on = false; } }
+    if (!on && $('#fWebNotif').checked) toast('Notifications are blocked for this site in your browser');
+    $('#fWebNotif').checked = on; cfg.webNotif = on; store.set('cfg', cfg);
+  };
+  (() => { const o = addMsg; addMsg = (name, text, me, ...r) => {
+    const id = o(name, text, me, ...r);
+    if (!me && document.hidden && !S.replaying && cfg.webNotif && Notification.permission === 'granted') {
+      try { const n = new Notification(String(name || 'Partner'), { body: String(text || '').slice(0, 200), tag: 'dw-chat', icon: 'icon.png' }); n.onclick = () => { window.focus(); n.close(); }; } catch (e) {}
+    }
+    return id;
+  }; })();
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
