@@ -8094,10 +8094,10 @@ if ('mediaSession' in navigator) {
 (() => { const o = handle; handle = async d => {
   const r = await o(d);
   if (d && d.type === 'load' && (S.isHost || S.welcomed)) {
-    const f = S.current; if (!f || (f.kind || 'drive') !== 'drive') return r;
+    const f = S.current; if (!f) return r;
     const at = savedPos(f.id);
     if (at > 30) setTimeout(() => {
-      if (S.current !== f) return;
+      if (S.current !== f || P.embed()) return; // (YouTube's own player keeps no position here)
       let t = 0; try { t = P.time(); } catch (e) {}
       if (Math.abs(t - at) < 20 || t > 60) return; // they resumed there already, or you're well into it
       sysMsg(`You stopped “${displayName(f)}” at ${fmtTime(at)} on this device`);
