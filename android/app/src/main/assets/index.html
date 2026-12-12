@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#libFilter{margin:4px 12px 6px;width:calc(100% - 24px);padding:8px 12px;border-radius:10px;font-size:14px}
+#libFilter[hidden],#libList .item[hidden]{display:none}
+
 #msgs .mrow.unsent .tm::after{content:' ⏳';}
 #msgs .mrow.unsent .msg{opacity:.75}
 
@@ -983,6 +986,7 @@ body.native-yt .aurora{display:none}
       </div>
       <div class="pane on" id="pane-lib">
         <div class="crumbs" id="crumbs"></div>
+        <input id="libFilter" type="search" placeholder="🔎 Filter this folder…" autocomplete="off" hidden>
         <div class="lib-list" id="libList"><div class="empty">Waiting for the library…</div></div>
       </div>
       <div class="pane" id="pane-yt">
@@ -7179,6 +7183,26 @@ setInterval(() => { if (S.hostWelcomed && (!S.conn || !S.conn.open)) S.hostWelco
     return;
   }
   return o(d);
+}; })();
+
+/* filter box for big Drive folders */
+function applyLibFilter() {
+  const q = ($('#libFilter').value || '').trim().toLowerCase();
+  const items = [...$('#libList').querySelectorAll('.item')];
+  let shown = 0;
+  items.forEach(it => { const n = (it.querySelector('.name') || it).textContent.toLowerCase(); const ok = !q || q.split(/\s+/).every(w => n.includes(w)); it.hidden = !ok; if (ok) shown++; });
+  let none = $('#libList .lib-none');
+  if (q && !shown && items.length) { if (!none) $('#libList').append(el('div', { class: 'empty lib-none', text: 'Nothing here matches “' + q + '”' })); }
+  else if (none) none.remove();
+}
+$('#libFilter').addEventListener('input', applyLibFilter);
+(() => { const o = renderLib; renderLib = async (...a) => {
+  const before = S.path.length && S.path[S.path.length - 1].id;
+  const r = await o(...a);
+  const now = S.path.length && S.path[S.path.length - 1].id;
+  if (before !== S.libFilterFor) { $('#libFilter').value = ''; S.libFilterFor = before; }
+  if (before === now) { $('#libFilter').hidden = $('#libList').querySelectorAll('.item').length <= 8; applyLibFilter(); }
+  return r;
 }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
