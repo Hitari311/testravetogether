@@ -8202,6 +8202,9 @@ S.ctime = {};
   };
 })();
 
+/* a partner who (re)joins gets the queue too (otherwise their first ＋ would send back a list without yours) */
+(() => { const o = send; send = d => { const r = o(d); if (d && d.type === 'welcome' && S.isHost && S.queue && S.queue.length) setTimeout(() => syncQueue(), 300); return r; }; })();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
