@@ -8062,6 +8062,25 @@ if ('mediaSession' in navigator) {
   try { navigator.mediaSession.setActionHandler('previoustrack', () => prevEpisode()); } catch (e) {}
 }
 
+/* your partner started something you'd already watched part of on this device: offer to jump to where you stopped */
+(() => { const o = handle; handle = async d => {
+  const r = await o(d);
+  if (d && d.type === 'load' && (S.isHost || S.welcomed)) {
+    const f = S.current; if (!f || (f.kind || 'drive') !== 'drive') return r;
+    const at = savedPos(f.id);
+    if (at > 30) setTimeout(() => {
+      if (S.current !== f) return;
+      let t = 0; try { t = P.time(); } catch (e) {}
+      if (Math.abs(t - at) < 20 || t > 60) return; // they resumed there already, or you're well into it
+      sysMsg(`You stopped “${displayName(f)}” at ${fmtTime(at)} on this device`);
+      const row = $('#msgs').lastElementChild;
+      if (row) row.append(' ', el('button', { class: 'ghost sm', type: 'button', text: `⏩ Jump to ${fmtTime(at)}`, style: 'padding:3px 9px;font-size:12px;margin-left:4px',
+        onclick: e => { e.target.disabled = true; if (S.current === f) { userSeek(at); toast(`⏩ Jumped to ${fmtTime(at)}`); } } }));
+    }, 4000);
+  }
+  return r;
+}; })();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
