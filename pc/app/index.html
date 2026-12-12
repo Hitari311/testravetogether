@@ -1735,9 +1735,12 @@ async function handle(d) {
       if (changed || !S.path.length) openRoot();
       if (d.rate) setRate(d.rate);
       if (d.current) {
+        const got = Date.now();
         if (!S.current || S.current.id !== d.current.id) { await loadFile(d.current, false); if (!P.embed() && !P.native()) await whenReady(); }
-        applyState(d.t, d.paused);
-      }
+        // the host kept playing while this side loaded: aim for where they are now
+        const t = typeof d.t === 'number' && !d.paused ? d.t + (Date.now() - got) / 1000 * (S.rate || 1) : d.t;
+        applyState(t, d.paused);
+      } else if (S.current) stopPlayback(false); // the host stopped while you were away
       break;
     }
     case 'load': {
