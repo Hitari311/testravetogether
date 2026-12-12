@@ -7602,7 +7602,7 @@ $('#syncInfo').title = 'Tap to sync up';
     return o();
   };
   const r = renderLib;
-  renderLib = async (...a) => { if (S.path && S.path.length) store.set('libPath', S.path); return r(...a); };
+  renderLib = async (...a) => { if (S.path && S.path.length) store.set('libPath', S.path); const res = await r(...a); const it = $('#libList .item.playing'); if (it) it.scrollIntoView({ block: 'nearest' }); return res; };
 })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
