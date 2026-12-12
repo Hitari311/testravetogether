@@ -1821,7 +1821,10 @@ function announce(icon, verb) {
   n.textContent = `${icon} ${who} has ${verb}`;
   n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
   clearTimeout(announce.t); announce.t = setTimeout(() => n.classList.remove('show'), 2600);
-  sysMsg(`${icon} ${who} has ${verb} at ${fmtTime(P.time())}`);
+  // back-to-back play/pause notes replace each other instead of filling the chat
+  const m = $('#msgs'), last = m.lastElementChild, txt = `${icon} ${who} has ${verb} at ${fmtTime(P.time())}`;
+  if (last && last === S.annEl && Date.now() - S.annAt < 90000) { last.textContent = txt; S.annAt = Date.now(); return; }
+  sysMsg(txt); S.annEl = m.lastElementChild; S.annAt = Date.now();
 }
 function applyState(t, paused, tries) {
   if (!S.current) return;
