@@ -8119,6 +8119,17 @@ if ('mediaSession' in navigator) {
   };
 })();
 
+/* both paused but a little apart (messages crossed while you both clicked): line up on the host's frame */
+(() => { const o = handle; handle = async d => {
+  const r = await o(d);
+  try {
+    if (d && d.type === 'sync' && !S.isHost && S.welcomed && d.paused === true && S.current && d.fileId === S.current.id && !P.embed() &&
+        P.paused() && Date.now() - S.lastLocal > 2500 && !S.localWaiting && !seekQuiet() && Math.abs(d.t - P.time()) > 0.2 && Math.abs(d.t - P.time()) <= 4)
+      quietly(() => P.seek(d.t)); // (a normal sync leaves gaps under 0.6s alone; while paused you'd see different frames / subtitle lines)
+  } catch (e) {}
+  return r;
+}; })();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
