@@ -7662,6 +7662,18 @@ function decorateLib() {
   });
 }
 (() => { const o = renderLib; renderLib = async (...a) => { const r = await o(...a); try { decorateLib(); } catch (e) {} return r; }; })();
+
+/* Android app: a notification for your partner's messages while the app is in the background */
+(() => {
+  const NB = window.DWNative;
+  if (!NB || !NB.chatNotify) return;
+  (() => { const o = addMsg; addMsg = (name, text, me, ...r) => {
+    const id = o(name, text, me, ...r);
+    if (!me && document.hidden && !S.replaying) { try { NB.chatNotify(String(name || 'Partner'), String(text || '').slice(0, 300)); } catch (e) {} }
+    return id;
+  }; })();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { NB.chatNotifyClear(); } catch (e) {} } });
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';

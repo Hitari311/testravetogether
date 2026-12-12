@@ -445,6 +445,31 @@ public class MainActivity extends Activity {
             });
         }
         // keep playing (and stay connected) while the app is in the background
+        // a message from your partner while the app is in the background
+        @JavascriptInterface
+        public void chatNotify(final String title, final String text) {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+                    android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("chat") == null)
+                        nm.createNotificationChannel(new android.app.NotificationChannel("chat", "Messages", android.app.NotificationManager.IMPORTANCE_HIGH));
+                    Intent open = new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    android.app.PendingIntent pi = android.app.PendingIntent.getActivity(MainActivity.this, 2, open, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+                    android.app.Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new android.app.Notification.Builder(MainActivity.this, "chat") : new android.app.Notification.Builder(MainActivity.this);
+                    String t = title == null ? "DriveWatch" : (title.length() > 60 ? title.substring(0, 60) : title);
+                    String x = text == null ? "" : (text.length() > 300 ? text.substring(0, 300) : text);
+                    nm.notify(2, b.setContentTitle(t).setContentText(x).setSmallIcon(android.R.drawable.sym_action_chat)
+                            .setContentIntent(pi).setAutoCancel(true).build());
+                } catch (Exception ignored) { }
+            });
+        }
+
+        @JavascriptInterface
+        public void chatNotifyClear() {
+            runOnUiThread(() -> { try { ((android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(2); } catch (Exception ignored) { } });
+        }
+
         @JavascriptInterface
         public void bgPlay(final boolean on, final String title) {
             bgRunning = on;
