@@ -168,6 +168,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #upNext .un-b{display:flex;gap:8px}
 #upNext .un-bar{height:3px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
 #upNext .un-bar i{display:block;height:100%;background:var(--accent);width:100%;transform-origin:left;animation:unbar linear forwards}
+@media (max-width:700px){#upNext{left:8px;right:8px;bottom:52px;max-width:none;padding:8px 10px;gap:6px 8px;flex-direction:row;flex-wrap:wrap;align-items:center}
+#upNext .un-t{display:none}#upNext .un-n{flex:1;min-width:0;-webkit-line-clamp:1;font-size:13px}#upNext .un-bar{order:3;flex-basis:100%}}
+body.fs #upNext,:fullscreen #upNext{bottom:90px}
 @keyframes unbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 
 .msg[dir=rtl]{text-align:right}
