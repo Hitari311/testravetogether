@@ -7410,6 +7410,39 @@ function linkTimes(rid) {
   });
 }
 (() => { const o = addMsg; addMsg = (name, text, me, id, reply) => { const rid = o(name, text, me, id, reply); try { linkTimes(rid); } catch (e) {} return rid; }; })();
+
+/* partner's connection dropped mid-video: pause so they don't miss anything, and carry on when they're back */
+S.wasOpen = false; S.dropPaused = null;
+setInterval(() => {
+  const open = !!(S.conn && S.conn.open);
+  if (S.wasOpen && !open && $('#room').classList.contains('active') && cfg.dropPause !== false && S.current) {
+    let playing = false; try { playing = !P.paused(); } catch (e) {}
+    if (playing) {
+      quietly(() => { try { P.pause(); } catch (e) {} });
+      S.dropPaused = { at: Date.now(), id: S.current.id };
+      sysMsg(`⏸️ Paused: ${S.peerName || 'your partner'} lost the connection. It carries on when they're back`);
+      toast('⏸️ Paused until your partner reconnects', 4000);
+    }
+  }
+  S.wasOpen = open;
+}, 700);
+function dropResume() {
+  const dp = S.dropPaused; S.dropPaused = null;
+  if (!dp || !S.current || S.current.id !== dp.id || Date.now() - dp.at > 15 * 60e3 || (S.lastLocal || 0) > dp.at) return;
+  setTimeout(() => { try { if (S.current && S.current.id === dp.id && P.paused() && (S.lastLocal || 0) <= dp.at) { userPlayPause(); sysMsg('▶️ ' + (S.peerName || 'Your partner') + ' is back. Playing again'); } } catch (e) {} }, 2000);
+}
+(() => { const o = send; send = d => { const r = o(d); if (d && d.type === 'welcome' && S.isHost) dropResume(); return r; }; })();
+(() => { const o = userPlayPause; userPlayPause = () => { if (S.dropPaused && !(S.conn && S.conn.open)) S.dropPaused = null; return o(); }; })();
+(() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { S.dropPaused = null; S.wasOpen = false; return o(e); }; })();
+// Settings switch
+(() => {
+  const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fDropPause', style: 'width:auto' }), '⏸️ Pause when your partner loses the connection');
+  const anchor = $('#fNc') && $('#fNc').closest('label');
+  if (anchor) anchor.before(row);
+  $('#fDropPause').checked = cfg.dropPause !== false;
+  $('#fDropPause').onchange = () => { cfg.dropPause = $('#fDropPause').checked; store.set('cfg', cfg); };
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
