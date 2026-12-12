@@ -8205,6 +8205,28 @@ S.ctime = {};
 /* a partner who (re)joins gets the queue too (otherwise their first ＋ would send back a list without yours) */
 (() => { const o = send; send = d => { const r = o(d); if (d && d.type === 'welcome' && S.isHost && S.queue && S.queue.length) setTimeout(() => syncQueue(), 300); return r; }; })();
 
+/* a Drive video started from somewhere without its subtitles (suggestions, watch later, a link): look in its folder for them */
+(() => { const o = loadFile; loadFile = (f, b) => {
+  const r = o(f, b);
+  if (f && (f.kind || 'drive') === 'drive' && b === true && !f.sub && !S.subDirs[baseName(f.name || '')] && cfg.apiKey) {
+    setTimeout(async () => {
+      if (S.current !== f || S.subText || f.sub) return;
+      try {
+        let e = S.folderOf[f.id], sub = e && e.list[e.i] && e.list[e.i].sub;
+        if (!e) {
+          const j = await (await fetch(`${API}/${f.id}?fields=parents&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() })).json();
+          const parent = j.parents && j.parents[0]; if (!parent) return;
+          const m = await subMapDeep(await listFolder(parent));
+          sub = m[baseName(f.name || '')] || null;
+          if (!sub && S.subDirs[baseName(f.name || '')]) { const pick = pickSubFile(await listFolder(S.subDirs[baseName(f.name || '')])); if (pick) { if (S.current === f && !S.subText) { f.sub = pick.id; chooseSub(pick.id, pick.name, true); } return; } }
+        }
+        if (sub && S.current === f && !S.subText && !f.sub) { f.sub = sub; f.subName = 'matching subtitles'; chooseSub(sub, 'matching subtitles', true); }
+      } catch (x) {}
+    }, 1200);
+  }
+  return r;
+}; })();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
