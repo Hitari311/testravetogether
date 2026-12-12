@@ -8006,6 +8006,15 @@ setInterval(() => {
   return rid;
 }; })();
 
+/* Up next is showing but one of you jumped back into the episode (rewatching the ending): keep watching instead of switching */
+['seeked', 'playing'].forEach(ev => video.addEventListener(ev, () => {
+  const u = S.upNext; if (!u || !S.current || S.current.id !== u.from || P.embed()) return;
+  let t = 0, d = 0; try { t = video.currentTime; d = video.duration; } catch (e) {}
+  if (!(d > 0) || !isFinite(d) || t >= d - 2) return;
+  upNextCancel(false);
+  sysMsg('⏭ Next episode put off: you\'re still watching this one');
+}));
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
