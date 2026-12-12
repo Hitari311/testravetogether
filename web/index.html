@@ -1423,17 +1423,24 @@ async function subMapDeep(files) {
     const inner = await listFolder(dir.id);
     const more = subMap(inner.filter(f => SUB_EXT.test(f.name)).concat(files.filter(f => !SUB_EXT.test(f.name) && ((f.mimeType || '').startsWith('video/') || VIDEO_EXT.test(f.name))))); // (with the videos, so episode codes can match)
     Object.keys(more).forEach(k => { if (!out[k]) out[k] = more[k]; });
-    inner.filter(f => f.mimeType === 'application/vnd.google-apps.folder').forEach(f => { const n = f.name.trim(); S.subDirs[(VIDEO_EXT.test(n) ? baseName(n) : n).toLowerCase()] = f.id; }); // ("Show.S01E01" or "Show.S01E01.mkv")
+    const dirs = inner.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
+    dirs.forEach(f => { const n = f.name.trim(); S.subDirs[(VIDEO_EXT.test(n) ? baseName(n) : n).toLowerCase()] = f.id; }); // ("Show.S01E01" or "Show.S01E01.mkv")
+    // each video here gets its folder: same name, or the one folder with its episode code (Subs/Show.S01E05.WEB-GRP)
+    const key = n => { n = n.trim(); return (VIDEO_EXT.test(n) ? baseName(n) : n).toLowerCase(); };
+    files.filter(v => !SUB_EXT.test(v.name) && ((v.mimeType || '').startsWith('video/') || VIDEO_EXT.test(v.name))).forEach(v => {
+      const b = baseName(v.name), k = epCode(b);
+      const d = dirs.find(x => key(x.name) === b) || (k && dirs.filter(x => epCode(x.name) === k).length === 1 ? dirs.find(x => epCode(x.name) === k) : null);
+      if (d) S.subDirOf[v.id] = d.id;
+    });
   } catch (e) {}
   return out;
 }
 // the subtitles folder for one episode: named like the video, or with the same episode code (S01E05)
 function epCode(n) { const m = /(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?![0-9])/i.exec(n || '') || /(?:^|[^0-9])(\d{1,2})x(\d{2,3})(?![0-9])/i.exec(n || ''); return m ? (+m[1]) + 'x' + (+m[2]) : null; }
-function subDirFor(name) {
-  const b = baseName(name || ''); if (S.subDirs[b]) return S.subDirs[b];
-  const k = epCode(b); if (!k) return null;
-  const hits = Object.keys(S.subDirs).filter(x => epCode(x) === k);
-  return hits.length === 1 ? S.subDirs[hits[0]] : null;
+S.subDirOf = {}; // video id -> its subtitles folder (worked out next to the videos, so another show's S01E05 never matches)
+function subDirFor(f) {
+  if (!f) return null;
+  return S.subDirOf[f.id] || S.subDirs[baseName(f.name || '')] || null;
 }
 // whole language words only ("2_English.srt"): short codes would also match ordinary words in titles ("Casa de Papel")
 const LANG_WORD = [['ar', /arabic|عربي/i], ['en', /english/i], ['fr', /french|fran[cç]ais/i], ['es', /spanish|espa[nñ]ol/i], ['de', /german|deutsch/i], ['tr', /turkish|t[uü]rk[cç]e/i]];
@@ -1451,7 +1458,7 @@ function pickSubFile(list) {
 (() => { const o = loadFile; loadFile = (f, b) => {
   const r = o(f, b);
   // (also when your partner picked it and their device doesn't know about that folder: give them a moment to share theirs first)
-  const dirId = f && (f.kind || 'drive') === 'drive' && !f.sub && subDirFor(f.name);
+  const dirId = f && (f.kind || 'drive') === 'drive' && !f.sub && subDirFor(f);
   if (dirId) new Promise(r => setTimeout(r, b ? 0 : 2500)).then(() => S.current === f && !S.subText ? listFolder(dirId) : null).then(list => {
     const pick = list && pickSubFile(list);
     if (pick && S.current === f && !S.subText) { f.sub = pick.id; f.subName = pick.name; chooseSub(pick.id, pick.name, true); }
@@ -3509,7 +3516,7 @@ $('#ccBtn').onclick = async () => {
   // stays in fullscreen: the subtitle window opens inside it
   S.subPath = S.path.length ? S.path.slice() : [{ id: parseFolderId(cfg.folder), name: 'Library' }];
   // this episode has its own subtitles folder (Subs/<episode>): open the picker right there
-  const own = S.current && (S.current.kind || 'drive') === 'drive' && subDirFor(S.current.name);
+  const own = S.current && (S.current.kind || 'drive') === 'drive' && subDirFor(S.current);
   if (own) S.subPath.push({ id: own, name: '💬 ' + prettyName(S.current.name) });
   $('#subModal').hidden = false; showOff(); renderSubs();
   if (S.current && $('#soTitle').dataset.for !== S.current.id) {
@@ -8242,7 +8249,7 @@ S.ctime = {};
 /* a Drive video started from somewhere without its subtitles (suggestions, watch later, a link): look in its folder for them */
 (() => { const o = loadFile; loadFile = (f, b) => {
   const r = o(f, b);
-  if (f && (f.kind || 'drive') === 'drive' && b === true && !f.sub && !subDirFor(f.name) && cfg.apiKey) {
+  if (f && (f.kind || 'drive') === 'drive' && b === true && !f.sub && !subDirFor(f) && cfg.apiKey) {
     setTimeout(async () => {
       if (S.current !== f || S.subText || f.sub) return;
       try {
@@ -8252,7 +8259,7 @@ S.ctime = {};
           const parent = j.parents && j.parents[0]; if (!parent) return;
           const m = await subMapDeep(await listFolder(parent));
           sub = m[baseName(f.name || '')] || null;
-          if (!sub && subDirFor(f.name)) { const pick = pickSubFile(await listFolder(subDirFor(f.name))); if (pick) { if (S.current === f && !S.subText) { f.sub = pick.id; chooseSub(pick.id, pick.name, true); } return; } }
+          if (!sub && subDirFor(f)) { const pick = pickSubFile(await listFolder(subDirFor(f))); if (pick) { if (S.current === f && !S.subText) { f.sub = pick.id; chooseSub(pick.id, pick.name, true); } return; } }
         }
         if (sub && S.current === f && !S.subText && !f.sub) { f.sub = sub; f.subName = 'matching subtitles'; chooseSub(sub, 'matching subtitles', true); }
       } catch (x) {}
