@@ -159,6 +159,7 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
+body #stage.credits #skipTop{display:none}
 .item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
 .item.done .thumb::after{content:'✓';position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:rgba(20,18,28,.85);color:#7ee787;font-size:12px;display:grid;place-items:center}
 
@@ -187,10 +188,10 @@ body .setdet select{max-width:100%;text-overflow:ellipsis}
 
 @media (max-width:360px){#pipBtn{display:none}.ctlrow{gap:1px}.ctlrow button,.ctlrow select{padding:6px 5px;font-size:17px}.ctlrow .txt{font-size:11.5px;margin:0 3px}#ctl{padding-left:6px;padding-right:6px}}
 
-#skipIntro{position:absolute;right:16px;bottom:84px;z-index:5;padding:9px 16px;border-radius:10px;background:rgba(20,18,28,.88);border:1px solid rgba(255,255,255,.35);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
-#skipIntro:hover{background:rgba(255,255,255,.18)}
-#skipIntro[hidden]{display:none}
-@media (max-width:700px){#skipIntro{bottom:56px;right:10px;padding:7px 12px;font-size:13px}}
+#skipIntro,#nextEp{position:absolute;right:16px;bottom:84px;z-index:5;padding:9px 16px;border-radius:10px;background:rgba(20,18,28,.88);border:1px solid rgba(255,255,255,.35);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+#skipIntro:hover,#nextEp:hover{background:rgba(255,255,255,.18)}
+#skipIntro[hidden],#nextEp[hidden]{display:none}
+@media (max-width:700px){#skipIntro,#nextEp{bottom:56px;right:10px;padding:7px 12px;font-size:13px}}
 
 #libFilter{margin:4px 12px 6px;width:calc(100% - 24px);padding:8px 12px;border-radius:10px;font-size:14px}
 #libFilter[hidden],#libList .item[hidden]{display:none}
@@ -3848,7 +3849,7 @@ $('#lockBtn').onclick = e => { e.stopPropagation(); $('#fsLockBtn').click(); };
 $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('🔓 Unlocked'); };
 // while locked, clicks and taps on the video do nothing (no accidental pause)
 ['click', 'dblclick', 'pointerdown', 'touchstart'].forEach(ev => $('#stage').addEventListener(ev, e => {
-  if (!S.barLock || (e.target.closest && e.target.closest('#lockFloat, #fsIcons, #fsChat, #msgs, #suggest, .side, #pickBar, #upNext, #skipIntro, #slowNote'))) return;
+  if (!S.barLock || (e.target.closest && e.target.closest('#lockFloat, #fsIcons, #fsChat, #msgs, #suggest, .side, #pickBar, #upNext, #skipIntro, #nextEp, #slowNote'))) return;
   e.stopPropagation(); if (ev === 'click' || ev === 'dblclick') e.preventDefault();
 }, true));
 
@@ -7147,7 +7148,8 @@ async function findNextEpisode(cur) {
         const j = await r.json(); parent = j.parents && j.parents[0];
       }
       if (!parent) return null;
-      const sibs = (await listFolder(parent)).filter(f => f.mimeType === 'application/vnd.google-apps.folder').sort(nat);
+      const EXTRA = /\b(extras?|specials?|bonus|featurettes?|behind the scenes|deleted scenes|subs?|subtitles?|trailers?|samples?)\b/i;
+      const sibs = (await listFolder(parent)).filter(f => f.mimeType === 'application/vnd.google-apps.folder' && (f.id === e.folder || !EXTRA.test(f.name))).sort(nat);
       const k = sibs.findIndex(f => f.id === e.folder);
       if (k < 0 || !sibs[k + 1]) return null;
       const files = await listFolder(sibs[k + 1].id), subs = {};
@@ -7768,6 +7770,26 @@ function decorateLib() {
   const ol = loadFile; loadFile = (f, b) => { if (pre && (!f || f.id !== pre.from)) drop(); return ol(f, b); };
   const os = stopPlayback; stopPlayback = b => { const r = os(b); setTimeout(() => { if (!S.current && !S.upNext) drop(); }, 0); return r; };
 })();
+
+/* during the end credits: a "Next episode" button over the video (the last 40 seconds of an episode, when the next one is known) */
+setInterval(() => {
+  let b = $('#nextEp');
+  const cur = S.current;
+  const st = $('#stage');
+  const hide = () => { if (b) b.hidden = true; st.classList.remove('credits'); };
+  if (document.hidden || st.classList.contains('locked') || !cur || cur.kind !== 'drive' || P.embed() || S.queue.length || S.upNext || S.nextEpDoneFor === cur.id) return hide();
+  const d = video.duration, t = video.currentTime;
+  if (!(d > 600) || !isFinite(d) || video.paused || d - t > 40 || d - t < 1.5) return hide();
+  const e = S.folderOf[cur.id];
+  const nxt = (e && e.list[e.i + 1]) || (S.nextSeason && S.nextSeason[cur.id]) || null;
+  if (!nxt) return hide();
+  if (!b) { b = el('button', { id: 'nextEp', type: 'button' }); $('#stage').append(b); }
+  const label = 'Next episode ⏭';
+  if (b.textContent !== label) b.textContent = label;
+  b.title = `Play “${displayName(nxt)}” now`;
+  b.onclick = ev => { ev.stopPropagation(); S.nextEpDoneFor = cur.id; hide(); if (S.current === cur) $('#skipBtn').click(); };
+  b.hidden = false; st.classList.add('credits'); // one button for this instead of two
+}, 500);
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
