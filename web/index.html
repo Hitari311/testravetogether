@@ -7590,6 +7590,20 @@ $('#syncInfo').title = 'Tap to sync up';
   if (d && d.type === 'resync' && S.isHost && S.current) { send({ type: 'seek', t: P.time(), paused: P.paused() }); return; }
   return o(d);
 }; })();
+
+/* the library opens in the folder you were last in (per Drive library) */
+(() => {
+  const o = openRoot;
+  openRoot = () => {
+    const root = parseFolderId(cfg.folder), saved = store.get('libPath', null);
+    if (saved && Array.isArray(saved) && saved.length > 1 && saved[0] && saved[0].id === root && saved.every(x => x && typeof x.id === 'string' && typeof x.name === 'string')) {
+      S.path = saved.slice(0, 12); renderLib(); return;
+    }
+    return o();
+  };
+  const r = renderLib;
+  renderLib = async (...a) => { if (S.path && S.path.length) store.set('libPath', S.path); return r(...a); };
+})();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
