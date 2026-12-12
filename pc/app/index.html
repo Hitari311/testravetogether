@@ -3804,7 +3804,7 @@ $('#lockBtn').onclick = e => { e.stopPropagation(); $('#fsLockBtn').click(); };
 $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('🔓 Unlocked'); };
 // while locked, clicks and taps on the video do nothing (no accidental pause)
 ['click', 'dblclick', 'pointerdown', 'touchstart'].forEach(ev => $('#stage').addEventListener(ev, e => {
-  if (!S.barLock || (e.target.closest && e.target.closest('#lockFloat, #fsIcons, #fsChat, #msgs, #suggest, .side, #pickBar'))) return;
+  if (!S.barLock || (e.target.closest && e.target.closest('#lockFloat, #fsIcons, #fsChat, #msgs, #suggest, .side, #pickBar, #upNext, #skipIntro, #slowNote'))) return;
   e.stopPropagation(); if (ev === 'click' || ev === 'dblclick') e.preventDefault();
 }, true));
 
