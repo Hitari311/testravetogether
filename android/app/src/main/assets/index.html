@@ -8069,6 +8069,17 @@ function prevEpisode() {
   autoStart(f.id);
 }
 window.prevEpisode = prevEpisode;
+// the Android app's background notification / lock screen / headphone buttons
+window.__dwMedia = a => {
+  try {
+    if (!S.current && a !== 'next') return;
+    if (a === 'toggle') userPlayPause();
+    else if (a === 'play') { if (P.paused()) userPlayPause(); }
+    else if (a === 'pause') { if (!P.paused()) userPlayPause(); }
+    else if (a === 'next') { if (S.current || S.queue.length) $('#skipBtn').click(); }
+    else if (a === 'prev') prevEpisode();
+  } catch (e) {}
+};
 if ('mediaSession' in navigator) {
   try { navigator.mediaSession.setActionHandler('nexttrack', () => { if (S.current || S.queue.length) $('#skipBtn').click(); }); } catch (e) {}
   try { navigator.mediaSession.setActionHandler('previoustrack', () => prevEpisode()); } catch (e) {}

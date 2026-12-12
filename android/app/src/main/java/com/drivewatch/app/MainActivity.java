@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        live = this;
         installCrashLog();
         // the screen stays on only while a video plays (the page asks for it, see keepAwake)
 
@@ -720,6 +721,14 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return ""; }
     }
 
+    // Media buttons (headphones, lock screen, the background notification) reach the page through here.
+    static volatile MainActivity live;
+    static void mediaAction(String a) {
+        MainActivity m = live;
+        if (m == null || a == null || !a.matches("[a-z]{2,8}")) return;
+        m.runJs("window.__dwMedia&&window.__dwMedia('" + a + "')");
+    }
+
     // Run script in the page from any thread; does nothing once the page is gone.
     private void runJs(final String js) {
         ui.post(() -> { if (web != null && !isFinishing()) { try { web.evaluateJavascript(js, null); } catch (Exception ignored) { } } });
@@ -1200,6 +1209,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (live == this) live = null;
         try { stopService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) { }
         ui.removeCallbacksAndMessages(null);
         if (player != null) { player.release(); player = null; }
