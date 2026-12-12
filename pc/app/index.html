@@ -851,6 +851,7 @@ body.native-yt .aurora{display:none}
     <div id="bgRow" hidden><label style="display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="fBg" style="width:auto"> Keep playing when DriveWatch is in the background</label>
     <p class="hint">A small “DriveWatch” notification stays while it plays, so your phone doesn't stop it. Music mode 🎵 always keeps playing.</p></div>
     <p class="hint">“Built-in mic” talks through your phone/PC microphone so AirPods and other Bluetooth headphones keep full sound quality (the same trick PUBG Mobile uses).</p>
+    <div id="watchOpts"><label style="margin-top:14px">While watching</label></div>
     <details class="setdet" id="hostDet"><summary>🎬 Hosting: Drive library &amp; subtitles <span>(only if you host)</span></summary>
     <p class="hint">The folder must be shared as “Anyone with the link → Viewer”. If you're just joining, put your name and leave the other two empty; the host's library comes over automatically.</p>
     <label>Google Drive API key <span style="opacity:.7">(only the person hosting needs this)</span></label>
@@ -6987,8 +6988,7 @@ $('#roomBday').onclick = () => { confetti(); send({ type: 'confetti' }); };
 (() => {
   const row = el('label', { id: 'bdayRow', style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
     el('input', { type: 'checkbox', id: 'fBday', style: 'width:auto' }), '🎂 Birthday theme');
-  const anchor = $('#fNc') && $('#fNc').closest('label');
-  if (anchor) anchor.before(row);
+  $('#watchOpts').append(row);
   row.hidden = !bdayToday();
   $('#fBday').onchange = () => { store.set('bdayOff', $('#fBday').checked ? '' : new Date().getFullYear() + ''); applyBday(); };
 })();
@@ -7226,8 +7226,7 @@ setInterval(() => {
 (() => {
   const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
     el('input', { type: 'checkbox', id: 'fUpNext', style: 'width:auto' }), '⏭ Offer the next episode when a video ends');
-  const anchor = $('#fNc') && $('#fNc').closest('label');
-  if (anchor) anchor.before(row);
+  $('#watchOpts').append(row);
   $('#fUpNext').checked = cfg.upNext !== false;
   $('#fUpNext').onchange = () => { cfg.upNext = $('#fUpNext').checked; store.set('cfg', cfg); };
 })();
@@ -7498,8 +7497,7 @@ function dropResume() {
 (() => {
   const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
     el('input', { type: 'checkbox', id: 'fDropPause', style: 'width:auto' }), '⏸️ Pause when your partner loses the connection');
-  const anchor = $('#fNc') && $('#fNc').closest('label');
-  if (anchor) anchor.before(row);
+  $('#watchOpts').append(row);
   $('#fDropPause').checked = cfg.dropPause !== false;
   $('#fDropPause').onchange = () => { cfg.dropPause = $('#fDropPause').checked; store.set('cfg', cfg); };
 })();
@@ -7680,8 +7678,7 @@ function decorateLib() {
   if (window.DWNative || window.DWiOS || window.DWDesktop || !('Notification' in window)) return;
   const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
     el('input', { type: 'checkbox', id: 'fWebNotif', style: 'width:auto' }), '🔔 Notify me of messages when this tab is in the background');
-  const anchor = $('#fNc') && $('#fNc').closest('label');
-  if (anchor) anchor.before(row);
+  $('#watchOpts').append(row);
   $('#fWebNotif').checked = !!cfg.webNotif && Notification.permission === 'granted';
   $('#fWebNotif').onchange = async () => {
     let on = $('#fWebNotif').checked;
