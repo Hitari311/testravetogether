@@ -7960,8 +7960,15 @@ setInterval(() => {
   }, 1000);
 })();
 
-// keep the search box on the top level of the library too, so you can always look for something
-(() => { const o = renderLib; renderLib = async (...a) => { const r = await o(...a); if (S.path.length === 1 && cfg.apiKey) $('#libFilter').hidden = false; return r; }; })();
+// keep the search box there in every folder (it also searches the rest of the library)
+(() => { const o = renderLib; renderLib = async (...a) => {
+  const r = await o(...a);
+  if (cfg.apiKey) $('#libFilter').hidden = false;
+  // a subtitles folder: say what it is
+  $$('#libList .item').forEach(it => { const n = it.querySelector('.name'), th = it.querySelector('.thumb'), inf = it.querySelector('.info');
+    if (n && th && !it.dataset.id && SUBS_DIR.test(n.textContent.trim()) && th.textContent === '📁') { th.textContent = '💬'; if (inf) inf.textContent = 'Subtitles (used automatically)'; } });
+  return r;
+}; })();
 
 /* the tab / window title says what's on, and how many messages came in while you were away from it */
 (() => {
