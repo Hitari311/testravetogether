@@ -158,7 +158,7 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
-#syncInfo{font-size:12px;white-space:nowrap;color:var(--muted)}#syncInfo.off{color:var(--wait)}
+#syncInfo{font-size:12px;white-space:nowrap;color:var(--muted)}#syncInfo.off{color:var(--wait);cursor:pointer;text-decoration:underline dotted}
 
 #chatDown.new::after{content:'';position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ffd166;box-shadow:0 0 0 2px var(--bg)}
 
@@ -7577,6 +7577,18 @@ function showDrift(v) {
   return o(d);
 }; })();
 setInterval(() => { if (S.driftAt && (Date.now() - S.driftAt > 12000 || !S.current)) { S.driftAt = 0; showDrift(null); } }, 3000);
+
+// tap "Xs apart" to snap you both back together
+$('#syncInfo').addEventListener('click', () => {
+  if (!$('#syncInfo').classList.contains('off') || !S.current) return;
+  if (S.isHost) send({ type: 'seek', t: P.time(), paused: P.paused() }); else send({ type: 'resync' });
+  toast('Syncing…', 1200);
+});
+$('#syncInfo').title = 'Tap to sync up';
+(() => { const o = handle; handle = async d => {
+  if (d && d.type === 'resync' && S.isHost && S.current) { send({ type: 'seek', t: P.time(), paused: P.paused() }); return; }
+  return o(d);
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
