@@ -8282,6 +8282,13 @@ S.ctime = {};
   return r;
 }; })();
 
+/* your partner's pick (or their Up next) is waiting for you but they've gone: drop it */
+setInterval(() => {
+  if (S.conn && S.conn.open) return;
+  if (S.pick && S.pick.by === 'peer') cancelPick(false);
+  if (S.upNext && !S.isHost && S.welcomed === false) { upNextCancel(false); }
+}, 1500);
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';

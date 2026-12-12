@@ -8,5 +8,5 @@ with sync_playwright() as p:
     h.ev("() => document.querySelector('#leaveBtn').click()"); d.wait(7000)
     print('after leave with pending pick: current', h.ev("() => S.current && S.current.id"), 'video src', h.ev("() => video.getAttribute('src')"), 'screen room?', h.ev("() => document.body.classList.contains('in-room')"))
     print('pick', h.ev("() => S.pick"), 'queue', h.ev("() => S.queue.length"), 'upNext', h.ev("() => S.upNext"))
-    print('G sees', g.st()['cur'], g.st()['msgs'][-2:])
+    print('G sees', g.st()['cur'], g.st()['msgs'][-2:], 'G pick', g.ev('() => S.pick'), 'bar hidden', g.ev("() => document.querySelector('#pickBar').hidden"))
     errs(h,g); b.close()
