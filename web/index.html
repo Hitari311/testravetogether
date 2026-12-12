@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#msgs .mrow.unsent .tm::after{content:' ⏳';}
+#msgs .mrow.unsent .msg{opacity:.75}
+
 #upNext{position:absolute;right:16px;bottom:84px;z-index:6;background:rgba(20,18,28,.94);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;max-width:min(340px,80%);display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #upNext[hidden]{display:none}
 #upNext .un-t{font-size:12px;color:var(--muted)}
@@ -6197,7 +6200,7 @@ function putImage(id, src) {
 }
 async function sendImage(file) {
   if (!file || !/^image\//.test(file.type)) return;
-  if (!S.conn || !S.conn.open) toast('Your partner isn\'t connected; they won\'t get this picture');
+  if (!S.conn || !S.conn.open) toast('Your partner isn\'t connected; it\'ll send when they\'re back');
   try {
     const src = await shrinkImage(file);
     const reply = S.replyTo; cancelReply();
@@ -6791,7 +6794,7 @@ function sendGif(url, sticker) {
   const id = addMsg(cfg.name, sticker ? '🌟 Sticker' : '🎞️ GIF', true, null, reply);
   putGif(id, url, sticker); logUpdate(id, { gif: url, sticker: !!sticker });
   send({ type: 'chatgif', id, name: cfg.name, url, sticker: !!sticker, reply });
-  if (!S.conn || !S.conn.open) toast('Your partner isn\'t connected; they won\'t get this');
+  if (!S.conn || !S.conn.open) toast('Your partner isn\'t connected; it\'ll send when they\'re back');
 }
 (() => { const o = handle; handle = async d => {
   if (d && d.type === 'chatgif' && (S.isHost || S.welcomed)) {
@@ -7102,6 +7105,38 @@ setInterval(() => {
   $('#fUpNext').checked = cfg.upNext !== false;
   $('#fUpNext').onchange = () => { cfg.upNext = $('#fUpNext').checked; store.set('cfg', cfg); };
 })();
+
+/* chat outbox: messages written while the connection is down are kept and sent when you're back together */
+S.outbox = [];
+function connReady() { return !!(S.conn && S.conn.open && (S.isHost ? S.hostWelcomed : S.welcomed)); }
+function flushOutbox() {
+  if (!connReady() || !S.outbox.length) return;
+  const box = S.outbox; S.outbox = [];
+  box.forEach(d => {
+    send(d);
+    const row = d.id && $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.remove('unsent');
+  });
+}
+(() => { const o = send; send = d => {
+  if (d && ['chat', 'chatimg', 'chatgif'].includes(d.type) && !connReady() && $('#room').classList.contains('active')) {
+    if (S.outbox.length < 30) {
+      S.outbox.push(d);
+      setTimeout(() => { const row = d.id && $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.add('unsent'); }, 0);
+    }
+    return;
+  }
+  o(d);
+  if (d && d.type === 'welcome') { S.hostWelcomed = true; setTimeout(flushOutbox, 600); }
+}; })();
+(() => { const o = handle; handle = async d => {
+  const r = await o(d);
+  if (d && d.type === 'welcome' && S.welcomed) setTimeout(flushOutbox, 600);
+  return r;
+}; })();
+// a new connection has to prove itself again before the outbox goes out
+(() => { const o = attachConn; attachConn = c => { S.hostWelcomed = false; return o(c); }; })();
+setInterval(() => { if (S.hostWelcomed && (!S.conn || !S.conn.open)) S.hostWelcomed = false; }, 1000);
+(() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { S.outbox = []; S.hostWelcomed = false; return o(e); }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
