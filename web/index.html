@@ -7458,6 +7458,15 @@ function dropResume() {
   }; })();
   setInterval(() => { if (!(S.conn && S.conn.open) && S.peerAway) { S.peerAway = false; show(false); } }, 2000);
 })();
+
+// very long sessions: keep the chat to the last ~400 entries so phones stay smooth
+setInterval(() => {
+  const m = $('#msgs'); if (!m || m.children.length <= 500) return;
+  const atEnd = chatNearEnd();
+  const drop = [...m.children].slice(0, m.children.length - 400);
+  drop.forEach(x => { const id = x.dataset && x.dataset.id; if (id) { delete S.msgs[id]; delete S.reacts[id]; } x.remove(); });
+  if (atEnd) m.scrollTop = 1e9;
+}, 30000);
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
