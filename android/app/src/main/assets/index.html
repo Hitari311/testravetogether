@@ -5541,7 +5541,7 @@ function addToQueue(f) {
   f = cleanFile(f); if (!f) return;
   if (S.queue.some(x => x.id === f.id)) return toast('Already in the queue');
   if (S.queue.length >= 50) return toast('The queue is full');
-  S.queue.push(f); syncQueue();
+  S.queue.push(f); S.qAdds = (S.qAdds || []).filter(x => Date.now() - x.at < 2500).concat([{ f, at: Date.now() }]); syncQueue();
   toast(S.current ? `Added to the queue (#${S.queue.length})` : 'Added to the queue');
 }
 function qBtn(f) {
@@ -5595,7 +5595,13 @@ setInterval(() => {
 }, 1000);
 (() => { const o = handle; handle = async d => {
   if (d && typeof d === 'object' && (S.isHost || S.welcomed)) {
-    if (d.type === 'queue') { S.queue = arr(d.q).slice(0, 50).map(cleanFile).filter(Boolean); renderQueueBits(); return; }
+    if (d.type === 'queue') {
+      S.queue = arr(d.q).slice(0, 50).map(cleanFile).filter(Boolean);
+      // you both added something at the same moment: the host keeps both and sends the merged list back (one order for both)
+      const mine = !S.isHost ? [] : (S.qAdds || []).filter(x => Date.now() - x.at < 2500 && !S.queue.some(q => q.id === x.f.id));
+      if (mine.length && S.queue.length < 50) { mine.forEach(x => S.queue.push(x.f)); S.queue = S.queue.slice(0, 50); syncQueue(); return; }
+      renderQueueBits(); return;
+    }
     if (d.type === 'stop') { sysMsg(`⏹ ${S.peerName || 'Partner'} stopped the video`); stopPlayback(false); return; }
   }
   return o(d);
