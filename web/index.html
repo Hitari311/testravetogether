@@ -8261,6 +8261,20 @@ S.ctime = {};
   return r;
 }; })();
 
+/* your partner joined while DriveWatch is in the background: let you know (Android app, or the browser if you turned notifications on) */
+(() => { const o = welcomeGuest; welcomeGuest = async (d, tok) => {
+  const r = await o(d, tok);
+  try {
+    if (document.hidden) {
+      const who = S.peerName || 'Your partner', txt = `${who} joined your room 🎉`;
+      if (window.DWNative && DWNative.chatNotify) DWNative.chatNotify('DriveWatch', txt);
+      else if (!window.DWDesktop && cfg.webNotif && 'Notification' in window && Notification.permission === 'granted') { const n = new Notification('DriveWatch', { body: txt, tag: 'dw-join', icon: 'icon.png' }); n.onclick = () => { window.focus(); n.close(); }; }
+      else if (window.DWDesktop && DWDesktop.notify) DWDesktop.notify(who, 'joined your room 🎉', '');
+    }
+  } catch (e) {}
+  return r;
+}; })();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
