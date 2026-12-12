@@ -3609,12 +3609,12 @@ function applyVolume() {
   $('#muteBtn').textContent = muted || v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊';
 }
 (() => { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v, s.muted); })();
-$('#playBtn').onclick = userPlayPause;
+$('#playBtn').onclick = () => userPlayPause();
 $('#back10').onclick = () => userSeek(P.time() - 10);
 $('#fwd10').onclick = () => userSeek(P.time() + 10);
 $('#muteBtn').onclick = () => { const s = store.get('vol', { v: 100, muted: false }); setVolume(s.v || 60, !s.muted); };
 $('#volSl').oninput = () => setVolume(+$('#volSl').value, false);
-video.addEventListener('click', userPlayPause);
+video.addEventListener('click', () => userPlayPause());
 video.addEventListener('dblclick', () => $('#fsBtn').click());
 // seek bar
 (() => {
@@ -7052,7 +7052,8 @@ function upNextGo(tell) {
   S.upNext = null; clearTimeout(S.upNextT); renderUpNext();
   if (!S.current || S.current.id !== u.from) return;
   sysMsg(`⏭ Next episode: “${displayName(u.f)}”`);
-  loadFile(u.f, true); autoStart(u.f.id);
+  S.bypassPick = true; try { loadFile(u.f, true); } finally { S.bypassPick = false; } // already agreed: no pick step
+  autoStart(u.f.id);
 }
 async function offerUpNext(cur) {
   const f = await findNextEpisode(cur);
@@ -7151,6 +7152,15 @@ setInterval(() => { if (S.hostWelcomed && (!S.conn || !S.conn.open)) S.hostWelco
   window.addEventListener('online', kick);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
 })();
+
+// your own play/pause must always reach your partner, even right after a load or seek
+// (those briefly mute the video's own events so they don't echo)
+(() => { const o = userPlayPause; userPlayPause = () => {
+  const plain = S.current && !P.embed() && !P.native() && quiet();
+  const r = o();
+  if (plain) { S.ignoreUntil = 0; markLocal(); if (!video.paused) S.resumeAfterBuffer = false; send({ type: video.paused ? 'pause' : 'play', t: P.time() }); }
+  return r;
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
