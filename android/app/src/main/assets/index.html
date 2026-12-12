@@ -160,6 +160,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #likeBtn.on{color:var(--accent)}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
+body .lib-all{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+body .lib-all-h{font-size:12.5px;color:var(--muted);padding:6px 4px 8px}
 .item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
 .item.done .thumb::after{content:'✓';position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:rgba(20,18,28,.85);color:#7ee787;font-size:12px;display:grid;place-items:center}
 
@@ -1023,7 +1025,7 @@ body.native-yt .aurora{display:none}
       </div>
       <div class="pane on" id="pane-lib">
         <div class="crumbs" id="crumbs"></div>
-        <input id="libFilter" type="search" placeholder="🔎 Filter this folder…" autocomplete="off" hidden>
+        <input id="libFilter" type="search" placeholder="🔎 Search your library…" autocomplete="off" hidden>
         <div class="lib-list" id="libList"><div class="empty">Waiting for the library…</div></div>
       </div>
       <div class="pane" id="pane-yt">
@@ -7382,6 +7384,45 @@ function applyLibFilter() {
   else if (none) none.remove();
 }
 $('#libFilter').addEventListener('input', applyLibFilter);
+// the filter also searches the rest of your Drive library (all folders, a few levels deep)
+(() => {
+  const o = applyLibFilter;
+  let t = null, seq = 0;
+  applyLibFilter = () => {
+    o();
+    const q = ($('#libFilter').value || '').trim().toLowerCase();
+    const old = $('#libList .lib-all'); if (old) old.remove();
+    clearTimeout(t);
+    if (q.length < 2 || !cfg.apiKey || !cfg.folder) return;
+    const my = ++seq;
+    t = setTimeout(async () => {
+      let all = [];
+      try { all = await driveCrawl(); } catch (e) {}
+      if (my !== seq || ($('#libFilter').value || '').trim().toLowerCase() !== q) return;
+      const here = new Set([...$('#libList').querySelectorAll('.item')].map(x => x.dataset.id).filter(Boolean));
+      const words = q.split(/\s+/);
+      const hits = all.filter(f => !here.has(f.id) && words.every(w => (prettyName(f.name) + ' ' + f.name + ' ' + (f.folderName || '')).toLowerCase().includes(w))).slice(0, 40);
+      if (!hits.length) return;
+      const none = $('#libList .lib-none'); if (none) none.remove();
+      const box = el('div', { class: 'lib-all' }, el('div', { class: 'lib-all-h', text: `In the rest of your Drive (${hits.length}${hits.length === 40 ? '+' : ''})` }));
+      hits.forEach(f => {
+        const it = itemEl('🎬', prettyName(f.name), [f.folderName, savedPos(f.id) ? '⏱ ' + fmtTime(savedPos(f.id)) : ''].filter(Boolean).join(' · '), f.id);
+        it.dataset.id = f.id; it.querySelector('.name').title = f.name;
+        if (S.current && S.current.id === f.id) it.classList.add('playing');
+        it.onclick = async () => { // bring its subtitles along (a quick look in its folder, never more than ~1.5s)
+          let sub = null;
+          if (f.folder) try { const m = await Promise.race([listFolder(f.folder).then(subMapDeep), new Promise(r => setTimeout(() => r({}), 1500))]); sub = m[baseName(f.name)] || null; } catch (e) {}
+          loadFile({ id: f.id, name: f.name, sub, subName: sub ? 'matching subtitles' : null }, true);
+        };
+        box.append(it);
+      });
+      $('#libList').append(box);
+      try { decorateLib(); } catch (e) {}
+    }, 350);
+  };
+  $('#libFilter').removeEventListener('input', o);
+  $('#libFilter').addEventListener('input', () => applyLibFilter());
+})();
 (() => { const o = renderLib; renderLib = async (...a) => {
   const before = S.path.length && S.path[S.path.length - 1].id;
   const r = await o(...a);
@@ -7868,6 +7909,9 @@ setInterval(() => {
     }
   }, 1000);
 })();
+
+// keep the search box on the top level of the library too, so you can always look for something
+(() => { const o = renderLib; renderLib = async (...a) => { const r = await o(...a); if (S.path.length === 1 && cfg.apiKey) $('#libFilter').hidden = false; return r; }; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
