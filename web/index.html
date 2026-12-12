@@ -7313,7 +7313,8 @@ function renderUpNext() {
   const left = Math.max(0, UPNEXT_MS - (Date.now() - u.at));
   const head = el('div', { class: 'un-head' });
   if ((u.f.kind || 'drive') === 'drive') { const im = el('img', { class: 'un-th', alt: '', src: `https://drive.google.com/thumbnail?id=${encodeURIComponent(u.f.id)}&sz=w320` }); im.onerror = () => im.remove(); head.append(im); }
-  head.append(el('div', { class: 'un-tx' }, el('div', { class: 'un-t', text: 'Up next' }), el('div', { class: 'un-n', dir: 'auto', text: displayName(u.f) })));
+  const ue = S.folderOf[u.f.id];
+  head.append(el('div', { class: 'un-tx' }, el('div', { class: 'un-t', text: ue && ue.list.length > 1 ? `Up next · ${ue.i + 1} of ${ue.list.length}` : 'Up next' }), el('div', { class: 'un-n', dir: 'auto', text: displayName(u.f) })));
   box.append(head,
     el('div', { class: 'un-bar' }, el('i', { style: `animation-duration:${left}ms` })),
     el('div', { class: 'un-b' }, el('button', { class: 'primary sm', text: '▶ Play now', onclick: () => upNextGo(true) }),
