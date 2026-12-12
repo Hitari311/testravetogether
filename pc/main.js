@@ -25,10 +25,25 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,IntensiveWakeUpThrottling');
 
 let mainWin = null;
+// remember where the window was and how big (restored only if that spot is still on a screen)
+const WIN_FILE = () => path.join(app.getPath('userData'), 'window.json');
+function loadWinState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(WIN_FILE(), 'utf8'));
+    if (!(s.width >= 640 && s.height >= 420)) return null;
+    const onScreen = screen.getAllDisplays().some(d => { const a = d.workArea; return s.x < a.x + a.width - 80 && s.x + s.width > a.x + 80 && s.y >= a.y - 20 && s.y < a.y + a.height - 80; });
+    return onScreen ? s : { width: s.width, height: s.height, maximized: s.maximized };
+  } catch (e) { return null; }
+}
+function saveWinState(win) {
+  try { const b = win.getNormalBounds(); fs.writeFileSync(WIN_FILE(), JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: win.isMaximized() })); } catch (e) {}
+}
 function createWindow() {
+  const ws = loadWinState() || {};
   const win = mainWin = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: ws.width || 1280,
+    height: ws.height || 800,
+    ...(ws.x != null ? { x: ws.x, y: ws.y } : {}),
     minWidth: 640,
     minHeight: 420,
     title: 'DriveWatch',
@@ -43,6 +58,9 @@ function createWindow() {
       webSecurity: false
     }
   });
+
+  if (ws.maximized) win.maximize();
+  win.on('close', () => saveWinState(win));
 
   // If the online version can't be reached, use the copy built into the app.
   let fellBack = false;
