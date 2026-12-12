@@ -3644,12 +3644,19 @@ document.addEventListener('keydown', e => {
   if (!S.current || !$('#room').classList.contains('active')) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === ' ' || e.key === 'k') { e.preventDefault(); userPlayPause(); }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); userSeek(P.time() - 5); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); userSeek(P.time() + 5); }
-  else if (e.key === 'f') $('#fsBtn').click();
-  else if (e.key === 'l') $('#fsLockBtn').click();
-  else if (e.key === 'm') $('#muteBtn').click();
+  // e.code: the same keys work with an Arabic keyboard layout too
+  const c = e.code, vol = () => store.get('vol', { v: 100, muted: false });
+  if (e.key === ' ' || c === 'Space' || c === 'KeyK') { e.preventDefault(); if (tag === 'button') e.target.blur(); userPlayPause(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); userSeek(P.time() - (e.shiftKey ? 30 : 5)); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); userSeek(P.time() + (e.shiftKey ? 30 : 5)); }
+  else if (c === 'KeyJ') userSeek(P.time() - 10);
+  else if (e.key === 'ArrowUp') { e.preventDefault(); setVolume(+vol().v + 5, false); toast('🔊 ' + Math.round(Math.min(100, +vol().v)) + '%', 900); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); setVolume(+vol().v - 5, false); toast('🔉 ' + Math.round(Math.max(0, +vol().v)) + '%', 900); }
+  else if (c === 'KeyF') $('#fsBtn').click();
+  else if (c === 'KeyL') $('#fsLockBtn').click();
+  else if (c === 'KeyM') $('#muteBtn').click();
+  else if (c === 'KeyC') $('#ccBtn').click();
+  else if (/^Digit[0-9]$/.test(c) && duration()) userSeek(duration() * (+c.slice(5)) / 10);
   else return;
   wake();
 });
@@ -6549,7 +6556,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds'], ['F', 'Fullscreen'], ['M', 'Mute'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
