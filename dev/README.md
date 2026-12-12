@@ -76,6 +76,11 @@ library marks, next-season jump, sync status. See the git log for details.
   ⏮ ⏯ ⏭ and headphone buttons (a MediaSession in `PlaybackService`, passed to `window.__dwMedia`);
   the credits of long films count as finished (`endZone`); S key for Skip intro / Next episode;
   "Skip intros by themselves" setting; Up next is put off when someone jumps back into the episode.
+- Session 4 (2026-12-13, continued): heads-up in chat when Drive refuses the next episode; Drive folder links
+  in chat open in the library; library order A–Z / newest; the queue is sent to a rejoining partner;
+  subtitles: episode-code matching (`epCode`, `S.subDirOf` per video), "Movie (2019) [English].srt",
+  videos started without subtitles look them up in their folder; chat edits/deletes update the link buttons
+  and tappable times; a notification when your partner joins while the app is in the background.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
