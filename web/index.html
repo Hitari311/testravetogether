@@ -1598,7 +1598,7 @@ function attachConn(c) {
   c.on('data', d => { try { handle(d); } catch (e) { console.error(e); } });
   c.on('close', () => {
     if (S.conn !== c) return;
-    S.conn = null; S.remoteBuffering = false; $('#bufferNote').classList.remove('show');
+    S.conn = null; S.remoteBuffering = false; S.resumeAfterBuffer = false; S.remoteBufAt = 0; $('#bufferNote').classList.remove('show');
     S.welcomed = false;
     if (S.isHost) { setStatus('Partner left, waiting for them to rejoin…', 'bad'); }
     else if (!S.denied) { setStatus('Disconnected, reconnecting…', 'bad'); scheduleRejoin(); }
