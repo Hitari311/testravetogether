@@ -7949,7 +7949,7 @@ setInterval(() => {
   b.hidden = false; st.classList.add('credits'); // one button for this instead of two
 }, 500);
 
-/* a file whose sound this device can't decode (AC3/DTS in many MKVs) plays silently with no error: say so instead of leaving you guessing */
+/* a file whose sound (AC3/DTS in many MKVs) or picture (H.265/HEVC) this device can't decode plays on without an error: say so instead of leaving you guessing */
 (() => {
   let playedFor = null, since = 0, warned = {};
   setInterval(() => {
@@ -7963,6 +7963,11 @@ setInterval(() => {
       const t = 'No sound? This file\'s audio is probably AC3/DTS, which this device can\'t play. Convert the audio to AAC (HandBrake, or ffmpeg -c:v copy -c:a aac).';
       sysMsg('🔇 ' + t); toast('🔇 This video has no sound this device can play', 6000);
       send({ type: 'peerErr', id: cur.id, text: 'probably no sound (this file\'s audio format looks unsupported on that device)' });
+    } else if (!S.music && video.webkitAudioDecodedByteCount > 0 && video.webkitVideoDecodedByteCount === 0 && !video.videoWidth) {
+      // the same thing for the picture: sound plays, the screen stays black (H.265/HEVC on a PC without HEVC support)
+      const t = 'Black screen? This file\'s video is probably H.265/HEVC, which this device can\'t show. Convert it to H.264 (HandBrake preset “Fast 1080p30”), or watch this one on a phone.';
+      sysMsg('🖤 ' + t); toast('🖤 This device can\'t show this video\'s picture (H.265/HEVC?)', 6000);
+      send({ type: 'peerErr', id: cur.id, text: 'probably no picture (this file\'s video format looks unsupported on that device)' });
     }
   }, 1000);
 })();

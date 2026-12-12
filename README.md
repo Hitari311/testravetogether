@@ -81,7 +81,7 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 
 ## Tips
 
-- **Best format:** MP4 with H.264 video and AAC audio plays on every device. MKV files often work too. Files using **H.265/HEVC** video or **AC3/DTS** audio may not play, mainly on PC; convert them with HandBrake (preset “Fast 1080p30”). If a file plays with no sound (AC3/DTS audio), the app says so in chat and tells your partner.
+- **Best format:** MP4 with H.264 video and AAC audio plays on every device. MKV files often work too. Files using **H.265/HEVC** video or **AC3/DTS** audio may not play, mainly on PC; convert them with HandBrake (preset “Fast 1080p30”). If a file plays with no sound (AC3/DTS audio) or a black picture (HEVC), the app says so in chat and tells your partner.
 - **Online subtitles:** get a free SubDL API key (subdl.com → sign up → Panel → API) and paste it in Settings. Then tap **CC** → **Search online**.
 - **Subtitles:** put an `.srt`, `.vtt` or `.ass` file next to the video with the **same name**, for example `Movie.mp4` and `Movie.srt`. A language tag works too (`Movie.en.srt`, `Movie.ara.srt`, `Movie.English.srt`), and so does a `Subs` / `Subtitles` folder next to the videos (loose files, or one folder per episode). They load automatically for both of you; when there are several languages, the one you picked last time wins (then Arabic, then English). Arabic and European `.srt` files in the old Windows encodings are handled.
 - **Fullscreen:** use the ⛶ button. Reactions and incoming chat still show on top of the video.
