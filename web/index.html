@@ -6143,6 +6143,8 @@ setInterval(() => { if (document.hidden) return; const want = !!S.pick && $('#su
       case 'pick': {
         const f = cleanFile(d.f); if (!f) return;
         if (S.pick && S.pick.by === 'me' && S.pick.f.id === f.id) { if (S.isHost) playPick(); return; } // you both picked it
+        // you both picked different things at the same moment: the host's pick stands (the same rule on both sides)
+        if (S.pick && S.pick.by === 'me' && S.isHost && Date.now() - S.pick.start < 800) { send({ type: 'pick', f: S.pick.f }); return; }
         clearTimeout(S.pickT);
         S.pick = { f, by: 'peer', start: Date.now() };
         if ($('#suggest').hidden === false) renderSuggestQueueOnly(); renderPick();
