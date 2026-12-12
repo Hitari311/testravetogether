@@ -1,0 +1,80 @@
+# DriveWatch: notes for whoever works on it next
+
+This folder isn't part of the apps. It holds the working notes and the browser tests used to change
+`web/index.html` safely. The builds ignore it.
+
+## How the code is laid out
+
+- The whole app is one page: `web/index.html`. The Android app (`android/app/src/main/assets/index.html`)
+  and the Windows app (`pc/app/index.html`) carry copies of it. `dev/ship.sh` copies it for you.
+- New JS goes in blocks inserted just before `/* ---------- boot ---------- */`. They change behaviour by
+  wrapping existing functions, for example `(() => { const o = handle; handle = async d => {...; return o(d); }; })();`.
+  Functions are plain declarations, so they can be reassigned like this. Event listeners that were added
+  with a function reference keep the old function, so re-add the listener when you wrap one (see the
+  library search block).
+- New CSS goes after `#likeBtn.on{color:var(--accent)}`. Prefix it with `body ` if a base rule wins.
+- No regex lookbehind anywhere: older iPhones fail to parse the whole script.
+- Commit messages are one plain line describing the change for the user, with no attribution lines.
+
+## Shipping a change
+
+```
+dev/ship.sh "One plain line about the change"
+```
+
+It checks that every inline script parses, refuses lookbehind, copies the page into the Android and
+Windows folders, pulls, commits and pushes. Then `gh run list -L 4` shows the builds
+(`pages.yml` publishes the website; `build.yml` builds Android/Windows/iOS when their folders change).
+
+## Tests (headless Chromium + Playwright)
+
+```
+bash dev/setup.sh            # test videos in /tmp/pt and a local server on :8765 (needs ffmpeg + node)
+python3 dev/tests/t_smoke.py # any test runs on its own; each copies web/index.html to /tmp/pt first
+```
+
+`dev/h.py` is the harness:
+- A fake Google Drive answers the API calls (folder `ROOTFOLDER01` → `My Show` → `Season 1` / `Season 2` /
+  `Specials`, a `Subs` folder, a per-episode subtitles folder). Drive media redirects to a local test video
+  (`H.VID = 'v.mp4' | 'vlong.mp4' | 'v11.mp4' | 'vmute.mp4' | 'vac3.mp4'…`).
+- `duo(p, widths, latency=ms)` opens two separate browser contexts (host and guest, separate storage) and
+  wires them together through Python instead of PeerJS. Always wait with `d.wait(ms)`, which also carries
+  the messages between them. `pg.st()` gives the current video, time, paused, Up next and the last chat
+  notes. `errs(h, g)` prints page errors.
+- `solo(p)` is a single page for unit-style checks (`s.ev("() => subMap(...)")`).
+
+Useful ones: `t_sync` (play/pause/seek/drift), `t_fuzz` / `t_fuzzlat` (random actions from both sides, with
+and without 200 ms latency), `t_upnext` / `t_flows` / `t_unseek` (Up next, queue, cancel, sleep timer),
+`t_stall` (slow connection on one side), `t_rejoin` (partner drops and comes back), `t_picks` / `t_queue`
+(both acting at the same moment), `t_sweep` (click every button at 1300px and 375px).
+
+## History
+
+### 2026-12-12 (sessions 1–2)
+Up next, Skip intro, chat outbox, pause on partner drop, rejoin bar, subtitles (.ass/UTF-16), shortcuts,
+Media Session, sync tolerance and delay compensation, double-tap seek, landscape layout, notifications,
+library marks, next-season jump, sync status. See the git log for details.
+
+### 2026-12-12/13 (session 3)
+- Next episode is looked up, its subtitles fetched and the file woken on Drive during the last 75 s;
+  a **Next episode** button shows during the last 40 s (credits); the Up next card has a thumbnail.
+- Fixed: Up next was sometimes skipped at the end (two timers raced); jumping back into an episode while
+  Up next counts down now keeps you on it; simultaneous different picks no longer deadlock (host wins);
+  simultaneous queue adds no longer lose one; unreported stalls (frozen while "playing") count as buffering;
+  paused partners settle on the same frame.
+- Subtitles: language-tagged names (`.en.srt`, `.ara.srt`, `.English.srt`), `Subs`/`Subtitles` folders
+  (loose or one folder per episode, also when the partner starts the video), last-picked language
+  preferred, Windows-1252 European files, picker opens in the episode's own subs folder.
+- Library: search box everywhere that also searches the whole Drive; mark watched/unwatched affects
+  suggestions; mark all earlier episodes watched; samples/trailers ignored for next episode and
+  suggestions; Specials/Extras skipped as "next season"; listings reused for 20 s.
+- Other: "no sound" notice for AC3/DTS audio (and to the partner), tab/window title with what's playing and
+  unread count, ▶ Watch together on YouTube/Drive links in chat, Shift+P / media ⏮ previous episode and
+  media ⏭ next, "jump to where you stopped" offer for the partner, Skip intros automatically (setting),
+  subtitle timing sent to a rejoining partner, compact header for phones held sideways.
+
+## Ideas not done yet
+- Real-device checks: Android back button, notifications, Windows window state, the new Next episode
+  button and header on a real phone in landscape.
+- Android system media notification with ⏮/⏭ (needs Java changes in `PlaybackService`).
+- A volume boost / night mode (needs Web Audio on the video; check CORS and Android background audio first).
