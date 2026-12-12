@@ -7086,7 +7086,7 @@ setInterval(() => {
     // enough of the video is loaded again: say so, even if we're paused (both of you can stall at once:
     // each pauses for the other, and a paused video never fires "playing", so nobody would say "ready")
     let loaded = false; try { loaded = P.embed() ? P.ok() : video.readyState >= 3; } catch (e) {}
-    if ((!paused && S.lwLastT != null && t - S.lwLastT > 0.4) || loaded) { S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'ready', t }); }
+    if ((!paused && S.lwLastT != null && t - S.lwLastT > 0.4) || (loaded && (paused || !S.lwStuck))) { S.lwStuck = false; S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'ready', t }); }
     else if (paused && !S.resumeAfterBuffer && Date.now() - (S.lwPausedSince || (S.lwPausedSince = Date.now())) > 25000) { S.localWaiting = false; S.lwPausedSince = 0; send({ type: 'pause', t }); }
     if (!paused) S.lwPausedSince = 0;
   } else S.lwPausedSince = 0;
@@ -7927,6 +7927,23 @@ setInterval(() => {
     if (document.title !== t) document.title = t;
   }
   setInterval(paint, 1000);
+})();
+
+/* a stall the browser doesn't report: it says "playing" but the picture hasn't moved for 2 seconds (slow line, Drive hiccup).
+   Treat it as buffering, so your partner waits instead of running ahead */
+(() => {
+  let lastT = -1, movedAt = 0, forId = null;
+  setInterval(() => {
+    const cur = S.current;
+    if (!cur || P.embed() || P.isYT()) { lastT = -1; return; }
+    let t = 0, paused = true; try { t = video.currentTime; paused = video.paused || video.ended; } catch (e) {}
+    const now = Date.now();
+    if (forId !== cur.id || paused || Math.abs(t - lastT) > 0.05 || seekQuiet() || quiet()) { forId = cur.id; lastT = t; movedAt = now; return; }
+    if (S.localWaiting || now - movedAt < 2000 || !(video.duration > 0) || t >= video.duration - 1) return;
+    S.localWaiting = true; S.lwStuck = true; S.lwLastT = t;
+    dlog('stuck at ' + t.toFixed(1) + ' rs=' + video.readyState);
+    send({ type: 'buffering', t });
+  }, 500);
 })();
 
 /* ---------- boot ---------- */
