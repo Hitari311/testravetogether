@@ -17,7 +17,7 @@ TREE = {
                      ('vidS1E300001', 'Show.S01E03.mp4', 'video/mp4'), ('subS1E100001', 'Show.S01E01.srt', 'application/x-subrip'),
                      ('subS1E200001', 'Show.S01E02.srt', 'application/x-subrip'), ('SUBSDIR00001', 'Subs', FOLDER)],
     'SUBSDIR00001': [('subS1E300001', 'Show.S01E03.en.srt', 'application/x-subrip')],
-    'SUBSDIR00002': [('EPSUBDIR0001', 'Show.S02E01', FOLDER)],
+    'SUBSDIR00002': [('EPSUBDIR0001', 'Show.S02E01.WEB-GRP', FOLDER)],
     'EPSUBDIR0001': [('subS2E1forced', '1_English.forced.srt', 'x'), ('subS2E1en000', '2_English.srt', 'x'), ('subS2E1ar000', '3_Arabic.srt', 'x')],
     'SPFOLDER0001': [('vidSP0100001', 'Show.S00E01.mp4', 'video/mp4')],
     'S2FOLDER0001': [('SUBSDIR00002', 'Subtitles', FOLDER), ('vidS2E100001', 'Show.S02E01.mp4', 'video/mp4'), ('vidS2E200001', 'Show.S02E02.mp4', 'video/mp4')],
