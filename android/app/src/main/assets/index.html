@@ -7942,7 +7942,7 @@ setInterval(() => {
   const nxt = (e && e.list[e.i + 1]) || (S.nextSeason && S.nextSeason[cur.id]) || null;
   if (!nxt) return hide();
   if (!b) { b = el('button', { id: 'nextEp', type: 'button' }); $('#stage').append(b); }
-  const label = 'Next episode ⏭';
+  const label = S.music ? 'Next ⏭' : 'Next episode ⏭';
   if (b.textContent !== label) b.textContent = label;
   b.title = `Play “${displayName(nxt)}” now`;
   b.onclick = ev => { ev.stopPropagation(); S.nextEpDoneFor = cur.id; hide(); if (S.current === cur) $('#skipBtn').click(); };
