@@ -1108,8 +1108,16 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (popup != null) { root.removeView(popup); popup.destroy(); popup = null; return; }
         if (customView != null) { chrome.onHideCustomView(); return; }
-        if (web != null && web.canGoBack()) { web.goBack(); return; }
-        super.onBackPressed();
+        if (web == null) { super.onBackPressed(); return; }
+        // let the page close its own pop-ups first; in a room, go to the background instead of quitting
+        web.evaluateJavascript("window.__dwBack?window.__dwBack():'no'", v -> {
+            String r = v == null ? "" : v.replace("\"", "");
+            if (isFinishing() || isDestroyed()) return;
+            if (r.equals("handled")) return;
+            if (r.equals("room")) { moveTaskToBack(true); return; }
+            if (web != null && web.canGoBack()) { web.goBack(); return; }
+            finish();
+        });
     }
 
     // ---- background: when nothing is playing, the mic is off and background play

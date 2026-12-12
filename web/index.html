@@ -7518,6 +7518,22 @@ $('#subLocalFile').onchange = async () => {
     $('#subModal').hidden = true;
   } catch (e) { toast('Couldn\'t read that subtitle file'); }
 };
+
+/* phone back button (Android app asks first): close what's open; in a room, go to the background instead of quitting */
+window.__dwBack = () => {
+  try {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return 'handled'; }
+    const open = [...document.querySelectorAll('.modal:not([hidden]), #lightbox:not([hidden]), #keysHelp:not([hidden])')].pop();
+    if (open) { open.hidden = true; return 'handled'; }
+    if (!$('#friendsPanel').hidden) { const x = $('#friendsPanel').querySelector('.close, [data-close], button[title="Close"]'); if (x) x.click(); else $('#friendsPanel').hidden = true; return 'handled'; }
+    if ($('#setup').classList.contains('overlay')) { closeRoomSettings(); return 'handled'; }
+    if ($('#picker').classList.contains('show')) { closePicker(); return 'handled'; }
+    if (S.replyTo) { cancelReply(); return 'handled'; }
+    if ($('#room').classList.contains('active')) return 'room';
+    if ($('#setup').classList.contains('active') && cfg.name) { goLobby(); return 'handled'; }
+  } catch (e) {}
+  return 'no';
+};
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
