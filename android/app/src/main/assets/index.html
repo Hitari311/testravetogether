@@ -7467,6 +7467,16 @@ setInterval(() => {
   drop.forEach(x => { const id = x.dataset && x.dataset.id; if (id) { delete S.msgs[id]; delete S.reacts[id]; } x.remove(); });
   if (atEnd) m.scrollTop = 1e9;
 }, 30000);
+
+// one-time note about what's new
+(() => { const o = enterRoom; enterRoom = (...a) => {
+  const r = o(...a);
+  if (store.get('seenNews', '') !== '2026-12-12') {
+    store.set('seenNews', '2026-12-12');
+    sysMsg('✨ New: “Up next” plays the next episode, Skip intro, double-tap the video sides to jump 10s on phones, tap times like 12:34 in chat, and messages wait (⏳) if the connection drops');
+  }
+  return r;
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
