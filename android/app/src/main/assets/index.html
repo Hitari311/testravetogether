@@ -7840,6 +7840,13 @@ function decorateLib() {
     items.push('-', done
       ? { i: '↺', t: 'Mark as not watched', fn: () => { const a = store.get('done', {}); delete a[f.id]; store.set('done', a); const u = store.get('undone', {}); u[f.id] = Date.now(); const k = Object.keys(u); if (k.length > 500) k.sort((x, y) => u[x] - u[y]).slice(0, k.length - 500).forEach(x => delete u[x]); store.set('undone', u); decorateLib(); if (!S.current) renderSuggest(); toast('Marked as not watched'); } }
       : { i: '✓', t: 'Mark as watched', fn: () => { markDone(f.id); const p = store.get('pos', {}); delete p[f.id]; store.set('pos', p); decorateLib(); if (!S.current) renderSuggest(); toast('Marked as watched'); } });
+    // started a show part-way (seen the first ones elsewhere): tick everything before this one too
+    const e = S.folderOf[f.id];
+    if (e && e.i > 0 && e.list.slice(0, e.i).some(x => !store.get('done', {})[x.id]))
+      items.push({ i: '✓', t: `Mark episodes 1–${e.i} as watched`, fn: () => {
+        const p = store.get('pos', {}); e.list.slice(0, e.i).forEach(x => { markDone(x.id); if (!S.current || S.current.id !== x.id) delete p[x.id]; }); store.set('pos', p);
+        decorateLib(); if (!S.current) renderSuggest(); toast(`Marked ${e.i} earlier episode${e.i > 1 ? 's' : ''} as watched`);
+      } });
   }
   return items;
 }; })();
