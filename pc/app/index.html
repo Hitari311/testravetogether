@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#rejoinBar{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px 0;border-radius:12px;background:rgba(139,108,255,.14);border:1px solid rgba(139,108,255,.35);font-size:14px}
+#rejoinBar[hidden]{display:none}#rejoinBar span{flex:1;min-width:0;display:flex;flex-direction:column}#rejoinBar small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 #seekFlash{position:absolute;top:50%;transform:translateY(-50%);z-index:5;padding:10px 16px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
 #seekFlash.l{left:12%}#seekFlash.r{right:12%}#seekFlash.show{opacity:1}
 
@@ -900,6 +903,7 @@ body.native-yt .aurora{display:none}
     <div class="row"><p class="logo" style="flex:1">Drive<span>Watch</span></p><button class="icon openFriends" title="Friends" style="position:relative">👥<span class="frBadge" hidden></span></button><button class="icon" id="openSettings" title="Settings">⚙️</button></div>
     <div id="bdayBanner" hidden><span class="bd-cake">🎂</span><div><b>Happy Birthday, Haboba!</b><small>Today is all about you 💖</small></div><span class="bd-cake">🎉</span></div>
     <div class="row" style="gap:12px;margin:6px 0 4px"><div id="lobbyAv" class="av lg" style="width:48px;height:48px;font-size:26px"></div><p class="sub" id="hello" style="margin:0">Hi 👋</p></div>
+    <div id="rejoinBar" hidden><span id="rejoinTxt"></span><button class="primary sm" id="rejoinGo">↩ Back in</button><button class="ghost sm" id="rejoinX" title="Dismiss">✕</button></div>
     <label>Your room code</label>
     <div class="row">
       <input id="hostCode" class="code-input" placeholder="e.g. MOVIENIGHT" maxlength="20">
@@ -7354,6 +7358,30 @@ setInterval(() => {
   applyEdit = (id, text) => { const m = S.outbox.find(d => d.id === id && d.type === 'chat'); if (m) m.text = text; return oe(id, text); };
   applyDelete = id => { S.outbox = S.outbox.filter(d => d.id !== id); return od(id); };
 })();
+
+/* closed the app (or it reloaded) while in a room: offer to go straight back in */
+function saveActiveRoom() {
+  if (!$('#room').classList.contains('active') || !S.code) return;
+  store.set('activeRoom', { code: S.code, host: !!S.isHost, at: Date.now(), name: S.current ? displayName(S.current) : '' });
+}
+setInterval(saveActiveRoom, 15000);
+(() => { const o = enterRoom; enterRoom = (...a) => { const r = o(...a); saveActiveRoom(); $('#rejoinBar').hidden = true; return r; }; })();
+(() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { store.set('activeRoom', null); return o(e); }; })();
+window.addEventListener('pagehide', saveActiveRoom);
+function showRejoin() {
+  const a = store.get('activeRoom', null), bar = $('#rejoinBar');
+  if (!a || !a.code || Date.now() - a.at > 3 * 3600e3 || $('#room').classList.contains('active')) { bar.hidden = true; return; }
+  const t = $('#rejoinTxt'); t.innerHTML = '';
+  t.append(el('b', { text: `You were in room ${a.code}` }), a.name ? el('small', { dir: 'auto', text: '🎬 ' + a.name }) : '');
+  bar.hidden = false;
+}
+$('#rejoinGo').onclick = () => {
+  const a = store.get('activeRoom', null); if (!a) return;
+  if (a.host) { $('#hostCode').value = a.code; $('#hostBtn').click(); }
+  else { $('#joinCode').value = a.code; $('#joinBtn').click(); }
+};
+$('#rejoinX').onclick = () => { store.set('activeRoom', null); $('#rejoinBar').hidden = true; };
+(() => { const o = goLobby; goLobby = (...a) => { const r = o(...a); showRejoin(); return r; }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
