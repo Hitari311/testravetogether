@@ -5715,6 +5715,8 @@ async function renderSuggest() {
   let drive = [];
   try { drive = await driveCrawl(); } catch (e) {}
   if (seq !== S.sgSeq || S.current) return;
+  drive = drive.filter(f => !isJunkVideo(f.name)); // no samples / trailers among the suggestions (positions recounted without them)
+  { const pos = {}, tot = {}; drive.forEach(f => { tot[f.folder] = (tot[f.folder] || 0) + 1; }); drive = drive.map(f => { pos[f.folder] = (pos[f.folder] === undefined ? -1 : pos[f.folder]) + 1; return Object.assign({}, f, { idx: pos[f.folder], siblings: tot[f.folder] }); }); }
   const byFolder = {};
   drive.forEach(f => (byFolder[f.folder] = byFolder[f.folder] || []).push(f));
   const recentDrive = Object.values(st.vids).filter(v => v.kind === 'drive').sort((a, b) => (b.last || 0) - (a.last || 0));
@@ -7208,11 +7210,12 @@ function setMsgDir(row, text) {
 /* Up next: when an episode ends and nothing is queued, offer the next video in the same Drive folder */
 const UPNEXT_MS = 10000;
 S.folderOf = {};
+const JUNK_VIDEO = /(^|[\s._\-\[(])(sample|trailer|teaser|preview)([\s._\-\])]|$)/i;
+function isJunkVideo(name) { return JUNK_VIDEO.test(baseName(name || '')); }
 function rememberFolder(vids, subs, folder, parent) {
   if (folder) { S.folderParent = S.folderParent || {}; if (parent) S.folderParent[folder] = parent; }
   // samples and trailers sitting next to the episodes aren't "the next episode"
-  const JUNK = /(^|[\s._\-\[(])(sample|trailer|teaser|preview)([\s._\-\])]|$)/i;
-  if (vids.some(f => !JUNK.test(f.name))) vids = vids.filter(f => !JUNK.test(f.name));
+  if (vids.some(f => !isJunkVideo(f.name))) vids = vids.filter(f => !isJunkVideo(f.name));
   const list = vids.map(f => ({ kind: 'drive', id: f.id, name: f.name, sub: subs[baseName(f.name)] || null, subName: subs[baseName(f.name)] ? 'matching subtitles' : null }));
   list.forEach((f, i) => { S.folderOf[f.id] = { list, i, folder: folder || null }; });
 }
