@@ -7851,6 +7851,24 @@ setInterval(() => {
   b.hidden = false; st.classList.add('credits'); // one button for this instead of two
 }, 500);
 
+/* a file whose sound this device can't decode (AC3/DTS in many MKVs) plays silently with no error: say so instead of leaving you guessing */
+(() => {
+  let playedFor = null, since = 0, warned = {};
+  setInterval(() => {
+    const cur = S.current;
+    if (!cur || cur.kind !== 'drive' || P.embed() || video.paused || video.readyState < 3 || !('webkitAudioDecodedByteCount' in video)) { since = 0; return; }
+    if (playedFor !== cur.id) { playedFor = cur.id; since = 0; }
+    if (!since) { since = Date.now(); return; }
+    if (Date.now() - since < 8000 || warned[cur.id]) return;
+    warned[cur.id] = true;
+    if (video.webkitVideoDecodedByteCount > 0 && video.webkitAudioDecodedByteCount === 0) {
+      const t = 'No sound? This file\'s audio is probably AC3/DTS, which this device can\'t play. Convert the audio to AAC (HandBrake, or ffmpeg -c:v copy -c:a aac).';
+      sysMsg('🔇 ' + t); toast('🔇 This video has no sound this device can play', 6000);
+      send({ type: 'peerErr', id: cur.id, text: 'probably no sound (this file\'s audio format looks unsupported on that device)' });
+    }
+  }, 1000);
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
