@@ -1902,14 +1902,16 @@ async function listFolder(id) {
   do {
     const p = new URLSearchParams({
       q: `'${id}' in parents and trashed=false`, key: cfg.apiKey, pageSize: '1000',
-      fields: 'nextPageToken,files(id,name,mimeType,size)', orderBy: 'folder,name',
+      fields: 'nextPageToken,files(id,name,mimeType,size,shortcutDetails(targetId,targetMimeType))', orderBy: 'folder,name',
       supportsAllDrives: 'true', includeItemsFromAllDrives: 'true'
     });
     if (token) p.set('pageToken', token);
     const r = await fetch(`${API}?${p}`, { headers: authHeaders() });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
-    out.push(...(j.files || [])); token = j.nextPageToken;
+    // shortcuts ("Add shortcut to Drive") behave like the file or folder they point to
+    out.push(...(j.files || []).map(f => f.mimeType === 'application/vnd.google-apps.shortcut' && f.shortcutDetails && f.shortcutDetails.targetId
+      ? { id: f.shortcutDetails.targetId, name: f.name, mimeType: f.shortcutDetails.targetMimeType || '', size: f.size } : f)); token = j.nextPageToken;
   } while (token);
   return out;
 }
@@ -5536,14 +5538,16 @@ async function driveCrawl() {
       try {
         do {
           const p = new URLSearchParams({ q: `'${f.id}' in parents and trashed=false`, key: cfg.apiKey, pageSize: '1000',
-            fields: 'nextPageToken,files(id,name,mimeType,size,createdTime)', orderBy: 'folder,name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+            fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,shortcutDetails(targetId,targetMimeType))', orderBy: 'folder,name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
           if (token) p.set('pageToken', token);
           const r = await fetch(`${API}?${p}`, { headers: authHeaders() }); const j = await r.json().catch(() => ({}));
           if (!r.ok) break;
-          items.push(...(j.files || [])); token = j.nextPageToken;
+          items.push(...(j.files || []).map(x => x.mimeType === 'application/vnd.google-apps.shortcut' && x.shortcutDetails && x.shortcutDetails.targetId
+            ? { ...x, id: x.shortcutDetails.targetId, mimeType: x.shortcutDetails.targetMimeType || '' } : x)); token = j.nextPageToken;
         } while (token);
       } catch (e) { continue; }
-      const vids = items.filter(x => (x.mimeType || '').startsWith('video/') || VIDEO_EXT.test(x.name));
+      const vids = items.filter(x => (x.mimeType || '').startsWith('video/') || VIDEO_EXT.test(x.name))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
       vids.forEach((x, i) => out.push({ id: x.id, name: x.name, folder: f.id, folderName: f.name, idx: i, created: Date.parse(x.createdTime) || 0, siblings: vids.length }));
       if (f.depth < 3) items.filter(x => x.mimeType === 'application/vnd.google-apps.folder').forEach(x => queue.push({ id: x.id, depth: f.depth + 1, name: x.name }));
     }
