@@ -6902,6 +6902,18 @@ function setMsgDir(row, text) {
 }
 (() => { const o = addMsg; addMsg = (name, text, me, id, reply) => { const rid = o(name, text, me, id, reply); setMsgDir(msgRow(rid), text); return rid; }; })();
 (() => { const o = applyEdit; applyEdit = (id, text) => { o(id, text); setMsgDir(msgRow(id), text); }; })();
+
+/* leaving a room clears everything that belonged to it */
+(() => { const o = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => {
+  S.queue = []; S.pick = null; clearTimeout(S.pickT);
+  if (S.sleep) { S.sleep = null; clearTimeout(S.sleepT); renderSleep(); }
+  S.peerUid = null; S.peerCard = null; S.seenPending = null; S.inviteToken = null;
+  $('#pickBar').hidden = true; $('#slowNote').hidden = true; $('#suggest').hidden = true; $('#netInfo').textContent = '';
+  if (S.barLock) setBarLock(false);
+  const r = o(e);
+  renderQueueBits();
+  return r;
+}; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
