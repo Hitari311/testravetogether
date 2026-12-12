@@ -158,6 +158,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+.item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
+.item.done .thumb::after{content:'✓';position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:rgba(20,18,28,.85);color:#7ee787;font-size:12px;display:grid;place-items:center}
+
 #syncInfo{font-size:12px;white-space:nowrap;color:var(--muted)}#syncInfo.off{color:var(--wait);cursor:pointer;text-decoration:underline dotted}
 
 #chatDown.new::after{content:'';position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;background:#ffd166;box-shadow:0 0 0 2px var(--bg)}
@@ -7604,6 +7607,29 @@ $('#syncInfo').title = 'Tap to sync up';
   const r = renderLib;
   renderLib = async (...a) => { if (S.path && S.path.length) store.set('libPath', S.path); const res = await r(...a); const it = $('#libList .item.playing'), L = $('#libList'); if (it && L.scrollHeight > L.clientHeight) { const y = it.offsetTop - L.offsetTop; if (y < L.scrollTop || y > L.scrollTop + L.clientHeight - 60) L.scrollTop = Math.max(0, y - 80); } return res; };
 })();
+
+/* library marks: ✓ on episodes you finished, a progress line on ones you started */
+function markDone(id) {
+  if (!id) return; const all = store.get('done', {}); all[id] = Date.now();
+  const k = Object.keys(all); if (k.length > 1500) k.sort((a, b) => all[a] - all[b]).slice(0, k.length - 1500).forEach(x => delete all[x]);
+  store.set('done', all);
+}
+(() => { const o = savePos; savePos = () => {
+  try { if (S.current && !P.embed()) { const t = P.native() ? S.ytTime : video.currentTime, d = P.native() ? S.ytDuration : video.duration; if (d && isFinite(d) && d > 120 && t > d - 90) markDone(S.current.id); } } catch (e) {}
+  return o();
+}; })();
+video.addEventListener('ended', () => { if (S.current && !P.embed()) markDone(S.current.id); });
+function decorateLib() {
+  const done = store.get('done', {}), pos = store.get('pos', {});
+  $$('#libList .item').forEach(it => {
+    const id = it.dataset.id; if (!id) return;
+    it.classList.toggle('done', !!done[id] && !pos[id]);
+    const th = it.querySelector('.thumb'); if (!th) return;
+    const old = th.querySelector('.pbar'); if (old) old.remove();
+    const p = pos[id]; if (p && p.d > 0) th.append(el('div', { class: 'pbar' }, el('i', { style: `width:${Math.min(100, Math.round(p.t / p.d * 100))}%` })));
+  });
+}
+(() => { const o = renderLib; renderLib = async (...a) => { const r = await o(...a); try { decorateLib(); } catch (e) {} return r; }; })();
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
