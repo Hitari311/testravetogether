@@ -1403,7 +1403,11 @@ function baseName(n) { return n.replace(/\.[^.]+$/, '').toLowerCase(); }
 // subtitles for a video: "Show.S01E01.srt", or with a language tag like "Show.S01E01.en.srt" / ".ara.forced.srt"
 const SUB_LANG = /\.(?:(forced|sdh|hi|cc)\.)?([a-z]{2,3}(?:[-_][a-z]{2,4})?|english|arabic|french|spanish|german|turkish|italian|portuguese|russian|hindi|japanese|korean|chinese)(?:\.(forced|sdh|hi|cc))?$/i;
 const LANG_KEY = { english: 'en', eng: 'en', arabic: 'ar', ara: 'ar', french: 'fr', fre: 'fr', fra: 'fr', spanish: 'es', spa: 'es', german: 'de', ger: 'de', deu: 'de', turkish: 'tr', tur: 'tr', italian: 'it', ita: 'it', portuguese: 'pt', por: 'pt', russian: 'ru', rus: 'ru', hindi: 'hi', hin: 'hi', japanese: 'ja', jpn: 'ja', korean: 'ko', kor: 'ko', chinese: 'zh', chi: 'zh', zho: 'zh' };
+// full language names may also follow a space or sit in brackets: "Movie (2019) [English].srt", "Movie 2019 - Arabic.srt"
+const SUB_LANG_WORD = /[\s._\-\[(]+(english|arabic|french|spanish|german|turkish|italian|portuguese|russian|hindi|japanese|korean|chinese)[\])]?(?:[\s._\-\[(]+(forced|sdh)[\])]?)?$/i;
 function subLangOf(name) {
+  const w = !SUB_LANG.test(baseName(name)) && SUB_LANG_WORD.exec(baseName(name));
+  if (w) return { lang: LANG_KEY[w[1].toLowerCase()] || w[1].toLowerCase(), forced: /forced/i.test(w[2] || ''), base: baseName(name).slice(0, w.index).trim() };
   const m = SUB_LANG.exec(baseName(name)); if (!m) return null;
   const raw = m[2].toLowerCase().split(/[-_]/)[0];
   return { lang: LANG_KEY[raw] || raw, forced: !!(m[1] || m[3]) && /forced/i.test(m[1] || m[3] || ''), base: baseName(name).slice(0, m.index) };

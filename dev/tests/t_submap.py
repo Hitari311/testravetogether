@@ -9,6 +9,9 @@ with sync_playwright() as p:
       ['Show.S01E01.mkv','Show.S01E01.srt','Show.S01E01.en.srt'],
       ['Movie.2020.1080p.mp4','Movie.2020.1080p.eng.srt','Movie.2020.1080p.fre.srt'],
       ['Movie.mp4','Movie.pt-BR.srt'],
+      ['Movie (2019).mp4','Movie (2019) [English].srt','Movie (2019) [Arabic].srt'],
+      ['Movie 2019.mkv','Movie 2019 - English.srt'],
+      ['Up in the Air.mkv','Up in the Air.srt'],
     ]
     for c in cases:
         r = s.ev("names => { const files = names.map((n,i) => ({id:'id'+i, name:n, mimeType: /srt$/.test(n)?'text/plain':'video/mp4'})); const m = subMap(files); const v = files[0]; const id = m[baseName(v.name)]; return id ? files.find(f=>f.id===id).name : null; }", c)
