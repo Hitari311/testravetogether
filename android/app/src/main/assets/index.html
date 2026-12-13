@@ -164,6 +164,7 @@ button.sm:disabled{opacity:.35;cursor:default}
 #subBox .sub2{margin-top:.2em;line-height:1.25}
 #subList .sub2b{flex:none;margin-left:auto;padding:4px 10px;font-size:12px}
 #subList .sub2b.on{color:var(--accent);border-color:var(--accent)}
+body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
 body .watch-row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
@@ -8653,6 +8654,81 @@ async function sub2Find(cur, lang) {
     } catch (e) {}
     return r;
   };
+})();
+
+/* while your partner talks on the mic, the movie gets quieter for you (and comes back when they stop). Their picture glows
+   while they talk. If their mic seems to hear the movie or noise all the time (the movie would hardly ever be at full
+   volume), it switches itself off for this room and says so in the chat. Settings → "Lower the movie while your partner talks". */
+const DUCK = { ctx: null, an: null, src: null, stream: null, level: 0, talking: false, on: 0, lastLoud: 0, f: 1, hist: [], gaveUp: false };
+const DUCK_TO = 0.35;
+function duckWanted() { return cfg.duck !== false && !DUCK.gaveUp; }
+(() => {
+  const ov = applyVolume; applyVolume = () => {
+    const r = ov();
+    const f = DUCK.f; if (f >= 0.999) return r;
+    try {
+      const s = store.get('vol', { v: 100, muted: false }), v = Math.max(0, Math.min(100, Number(s.v))) / 100, split = ytHasAudio();
+      if (split) ytAudio.volume = v * f; else video.volume = v * f;
+      if (P.embed() && P.yt && P.ytReady && !s.muted) P.yt.setVolume(Math.round(v * f * 100));
+      if (P.native() && window.DWNative && DWNative.playerVolume) DWNative.playerVolume(v * f, !!s.muted);
+    } catch (e) {}
+    return r;
+  };
+})();
+function duckAttach(stream) {
+  try { if (DUCK.src) DUCK.src.disconnect(); } catch (e) {}
+  DUCK.src = null; DUCK.stream = stream; DUCK.level = 0;
+  if (!stream || !stream.getAudioTracks || !stream.getAudioTracks().length) return;
+  try {
+    if (!DUCK.ctx) DUCK.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (DUCK.ctx.state !== 'running') DUCK.ctx.resume().catch(() => {});
+    DUCK.an = DUCK.an || Object.assign(DUCK.ctx.createAnalyser(), { fftSize: 1024 });
+    DUCK.src = DUCK.ctx.createMediaStreamSource(stream); DUCK.src.connect(DUCK.an); // (the analyser goes nowhere: it only listens)
+  } catch (e) { DUCK.src = null; }
+}
+function duckSet(talking) {
+  if (talking === DUCK.talking) return;
+  DUCK.talking = talking;
+  const av = $('#people .av-peer'); if (av) av.classList.toggle('talking', talking);
+}
+setInterval(() => {
+  const a = $('#voiceOut'), st = a && a.srcObject;
+  if (st !== DUCK.stream) duckAttach(st);
+  let lvl = 0;
+  if (DUCK.src && DUCK.an) {
+    if (DUCK.ctx.state !== 'running') DUCK.ctx.resume().catch(() => {});
+    const buf = new Float32Array(DUCK.an.fftSize); DUCK.an.getFloatTimeDomainData(buf);
+    let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    lvl = Math.sqrt(sum / buf.length);
+  }
+  DUCK.level = lvl;
+  const now = Date.now();
+  // talking: loud enough for a bit; stops after a short quiet spell (pauses between words don't count)
+  if (lvl > 0.02) { DUCK.on = DUCK.on || now; DUCK.lastLoud = now; } else if (now - DUCK.lastLoud > 250) DUCK.on = 0;
+  const talking = !!DUCK.src && (DUCK.on && now - DUCK.on > 150 || (DUCK.talking && now - DUCK.lastLoud < 900));
+  duckSet(talking);
+  // the safety net: over the last 2 minutes, lowered nearly all the time → their mic hears the movie or noise
+  DUCK.hist.push(talking ? 1 : 0); if (DUCK.hist.length > 1200) DUCK.hist.shift();
+  if (DUCK.hist.length >= 1200 && !DUCK.gaveUp && cfg.duck !== false && S.current && !P.paused()) {
+    const share = DUCK.hist.reduce((x, y) => x + y, 0) / DUCK.hist.length;
+    if (share > 0.7) { DUCK.gaveUp = true; sysMsg('🎙️ Your partner\'s mic seems to hear the movie or noise all the time, so the movie no longer gets quieter when they talk (for this room). Headphones on their side fix it.'); }
+  }
+  const want = talking && duckWanted() && S.current ? DUCK_TO : 1;
+  if (Math.abs(DUCK.f - want) > 0.001) {
+    DUCK.f = want < DUCK.f ? Math.max(want, DUCK.f - 0.13) : Math.min(want, DUCK.f + 0.05); // down quickly, back up gently
+    applyVolume();
+  }
+}, 100);
+(() => {
+  $('#watchOpts').append(el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fDuck', style: 'width:auto' }), '🎙️ Lower the movie while your partner talks on the mic'));
+  $('#fDuck').checked = cfg.duck !== false;
+  $('#fDuck').onchange = () => { cfg.duck = $('#fDuck').checked; store.set('cfg', cfg); if (cfg.duck) DUCK.gaveUp = false; DUCK.hist = []; };
+  // a new room starts the safety net over
+  const oe = enterRoom; enterRoom = (...a) => { DUCK.gaveUp = false; DUCK.hist = []; return oe(...a); };
+  // the avatars get redrawn: keep the glow on the right one
+  const or = refreshAvatars; refreshAvatars = () => { const r = or(); const av = $('#people .av-peer'); if (av) av.classList.toggle('talking', DUCK.talking); return r; };
+  window.__duck = DUCK;
 })();
 
 /* ---------- boot ---------- */
