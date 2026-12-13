@@ -143,6 +143,8 @@ def duo(p, w=(1300, 1300), code='T1', latency=0):
     h.ev(WIRE, ['host', code])
     g.ev(WIRE, ['guest', code])
     d = Duo(h, g, latency)
+    if latency:  # what WebRTC stats would report as the round trip (the harness has no real connection)
+        for x in (h, g): x.ev("ms => { S.rtt = ms; }", 2 * latency)
     d.wait(800)
     return b, h, g, d
 
