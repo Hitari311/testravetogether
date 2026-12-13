@@ -8808,6 +8808,67 @@ function togSummary() {
   };
 })();
 
+/* 📸 share this moment: the current frame (with the subtitle line on it, if any) goes into the chat as a picture, with the
+   time under it (tap the time to jump there). Drive videos. The frame comes from a second, hidden copy of the video loaded in
+   CORS mode (the one on screen usually isn't, and a browser won't hand out its pixels then). */
+async function grabFrame(file, t) {
+  const draw = src => {
+    const w = src.videoWidth, h = src.videoHeight; if (!w || !h) throw new Error('no picture');
+    const s = Math.min(1, 1280 / Math.max(w, h)), cv = document.createElement('canvas');
+    cv.width = Math.round(w * s); cv.height = Math.round(h * s);
+    const g = cv.getContext('2d'); g.drawImage(src, 0, 0, cv.width, cv.height);
+    g.getImageData(0, 0, 1, 1); // throws if the frame can't be read
+    return cv;
+  };
+  if (video.crossOrigin === 'anonymous' && video.readyState >= 2 && Math.abs(video.currentTime - t) < 0.5) { try { return draw(video); } catch (e) {} }
+  const v = document.createElement('video');
+  v.crossOrigin = 'anonymous'; v.muted = true; v.preload = 'auto'; v.playsInline = true;
+  try {
+    await new Promise((res, rej) => {
+      const tm = setTimeout(() => rej(new Error('timeout')), 15000);
+      v.addEventListener('loadedmetadata', () => { v.currentTime = Math.min(t, (v.duration || t + 1) - 0.05); }, { once: true });
+      v.addEventListener('seeked', () => { clearTimeout(tm); setTimeout(res, 60); }, { once: true });
+      v.addEventListener('error', () => { clearTimeout(tm); rej(new Error('load')); }, { once: true });
+      v.src = mediaUrl(file.id);
+    });
+    return draw(v);
+  } finally { v.removeAttribute('src'); try { v.load(); } catch (e) {} }
+}
+function drawSubOnFrame(cv) {
+  const lines = [...document.querySelectorAll('#subBox .cue')].map(c => c.textContent.trim()).filter(Boolean);
+  if (!lines.length) return;
+  const g = cv.getContext('2d'), fs = Math.max(16, Math.round(cv.height / 16));
+  g.font = `600 ${fs}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.lineJoin = 'round'; g.lineWidth = Math.max(3, fs / 6); g.strokeStyle = 'rgba(0,0,0,.9)'; g.fillStyle = '#fff';
+  const all = lines.flatMap(l => l.split('\n'));
+  all.forEach((l, i) => { const y = cv.height - fs * 0.8 - (all.length - 1 - i) * fs * 1.2; g.direction = /[֐-ࣿ]/.test(l) ? 'rtl' : 'ltr'; g.strokeText(l, cv.width / 2, y, cv.width * 0.94); g.fillText(l, cv.width / 2, y, cv.width * 0.94); });
+}
+async function shareMoment() {
+  const f = S.current;
+  if (!f || (f.kind || 'drive') !== 'drive' || P.isYT()) return toast('📸 works with Drive videos');
+  let t = 0; try { t = P.time(); } catch (e) {}
+  toast('📸 Grabbing the picture…', 1500);
+  let cv;
+  try { cv = await grabFrame(f, t); } catch (e) { dlog('moment: ' + (e && e.message)); return toast('Couldn\'t grab this moment'); }
+  if (S.current !== f) return;
+  try { drawSubOnFrame(cv); } catch (e) {}
+  const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) return toast('Couldn\'t grab this moment');
+  await sendImage(new File([blob], 'moment.jpg', { type: 'image/jpeg' }));
+  const txt = `📸 ${fmtTime(t)} · ${displayName(f)}`;
+  const id = addMsg(cfg.name, txt, true, null, null); send({ type: 'chat', id, name: cfg.name, text: txt, reply: null });
+}
+(() => {
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds') && (S.current.kind || 'drive') === 'drive') {
+      const it = { i: '📸', t: 'Share this moment in the chat', fn: () => shareMoment() };
+      const at = items.findIndex(i => i && i.i === '♥' || i && i.i === '♡');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
+  };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
