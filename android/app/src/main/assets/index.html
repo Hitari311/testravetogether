@@ -8347,6 +8347,23 @@ function rememberSubChoice(f) {
   return o(f, b);
 }; })();
 
+/* subtitle timing you set (G/H) is remembered for that video + subtitle file, and comes back next time */
+(() => {
+  const key = () => S.current && S.current.sub && (S.current.kind || 'drive') === 'drive' ? S.current.id + '|' + S.current.sub : null;
+  const os = setSubOffset; setSubOffset = (o, b) => {
+    const r = os(o, b);
+    const k = key(); if (k && !S.restoringOff) { const all = store.get('subOffs', {}); if (S.subOffset) all[k] = { o: S.subOffset, at: Date.now() }; else delete all[k];
+      const ks = Object.keys(all); if (ks.length > 300) ks.sort((a, c) => all[a].at - all[c].at).slice(0, ks.length - 300).forEach(x => delete all[x]); store.set('subOffs', all); }
+    return r;
+  };
+  const oc = chooseSub; chooseSub = async (id, name, b) => {
+    const r = await oc(id, name, b);
+    const k = key(), m = k && store.get('subOffs', {})[k];
+    if (m && m.o && S.subText && !S.subOffset) { S.restoringOff = true; try { setSubOffset(m.o, !!b); } finally { S.restoringOff = false; } toast(`Subtitle timing ${m.o > 0 ? '+' : ''}${m.o}s (as last time)`); }
+    return r;
+  };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
