@@ -5674,7 +5674,7 @@ async function driveCrawl() {
       try {
         do {
           const p = new URLSearchParams({ q: `'${f.id}' in parents and trashed=false`, key: cfg.apiKey, pageSize: '1000',
-            fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,shortcutDetails(targetId,targetMimeType))', orderBy: 'folder,name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+            fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,videoMediaMetadata(durationMillis),shortcutDetails(targetId,targetMimeType))', orderBy: 'folder,name', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
           if (token) p.set('pageToken', token);
           const r = await fetch(`${API}?${p}`, { headers: authHeaders() }); const j = await r.json().catch(() => ({}));
           if (!r.ok) break;
@@ -5684,7 +5684,7 @@ async function driveCrawl() {
       } catch (e) { continue; }
       const vids = items.filter(x => (x.mimeType || '').startsWith('video/') || VIDEO_EXT.test(x.name))
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-      vids.forEach((x, i) => out.push({ id: x.id, name: x.name, folder: f.id, folderName: f.name, idx: i, created: Date.parse(x.createdTime) || 0, siblings: vids.length }));
+      vids.forEach((x, i) => out.push({ id: x.id, name: x.name, folder: f.id, folderName: f.name, idx: i, created: Date.parse(x.createdTime) || 0, siblings: vids.length, videoMediaMetadata: x.videoMediaMetadata }));
       if (f.depth < 3) items.filter(x => x.mimeType === 'application/vnd.google-apps.folder').forEach(x => queue.push({ id: x.id, depth: f.depth + 1, name: x.name }));
     }
     DRV.files = out; DRV.at = Date.now(); DRV.busy = null; return out;
@@ -7490,12 +7490,14 @@ $('#libFilter').addEventListener('input', applyLibFilter);
       if (my !== seq || ($('#libFilter').value || '').trim().toLowerCase() !== q) return;
       const here = new Set([...$('#libList').querySelectorAll('.item')].map(x => x.dataset.id).filter(Boolean));
       const words = q.split(/\s+/);
+      all.forEach(f => { const ms = f.videoMediaMetadata && +f.videoMediaMetadata.durationMillis; if (ms > 0 && S.vdur) S.vdur[f.id] = ms / 1000; });
       const hits = all.filter(f => !here.has(f.id) && words.every(w => (prettyName(f.name) + ' ' + f.name + ' ' + (f.folderName || '')).toLowerCase().includes(w))).slice(0, 40);
       if (!hits.length) return;
       const none = $('#libList .lib-none'); if (none) none.remove();
       const box = el('div', { class: 'lib-all' }, el('div', { class: 'lib-all-h', text: `In the rest of your Drive (${hits.length}${hits.length === 40 ? '+' : ''})` }));
       hits.forEach(f => {
-        const it = itemEl('🎬', prettyName(f.name), [f.folderName, savedPos(f.id) ? '⏱ ' + fmtTime(savedPos(f.id)) : ''].filter(Boolean).join(' · '), f.id);
+        const dm = S.vdur && S.vdur[f.id] ? Math.round(S.vdur[f.id] / 60) : 0;
+        const it = itemEl('🎬', prettyName(f.name), [f.folderName, dm ? (dm >= 60 ? `${Math.floor(dm / 60)} h ${dm % 60} min` : `${Math.max(1, dm)} min`) : '', savedPos(f.id) ? '⏱ ' + fmtTime(savedPos(f.id)) : ''].filter(Boolean).join(' · '), f.id);
         it.dataset.id = f.id; it.querySelector('.name').title = f.name;
         if (S.current && S.current.id === f.id) it.classList.add('playing');
         it.onclick = async () => { // bring its subtitles along (a quick look in its folder, never more than ~1.5s)
