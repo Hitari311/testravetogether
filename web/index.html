@@ -1458,7 +1458,7 @@ function pickSubFile(list) {
 (() => { const o = loadFile; loadFile = (f, b) => {
   const r = o(f, b);
   // (also when your partner picked it and their device doesn't know about that folder: give them a moment to share theirs first)
-  const dirId = f && (f.kind || 'drive') === 'drive' && !f.sub && subDirFor(f);
+  const dirId = f && (f.kind || 'drive') === 'drive' && !f.sub && !f.noAutoSub && subDirFor(f);
   if (dirId) new Promise(r => setTimeout(r, b ? 0 : 2500)).then(() => S.current === f && !S.subText ? listFolder(dirId) : null).then(list => {
     const pick = list && pickSubFile(list);
     if (pick && S.current === f && !S.subText) { f.sub = pick.id; f.subName = pick.name; chooseSub(pick.id, pick.name, true); }
@@ -3528,7 +3528,7 @@ $('#ccBtn').onclick = async () => {
 function closeSubModal() { $('#subModal').hidden = true; $('#subModal').classList.remove('dock'); S.subPreview = false; drawSubs(); $$('.subtabs button')[0].click(); }
 $('#subClose').onclick = closeSubModal;
 $('#subModal').addEventListener('click', e => { if (e.target.id === 'subModal' && !$('#subModal').classList.contains('dock')) closeSubModal(); });
-$('#subOff').onclick = () => { $('#subModal').hidden = true; chooseSub(null, null, true); };
+$('#subOff').onclick = () => { $('#subModal').hidden = true; rememberSubChoice(null); chooseSub(null, null, true); };
 $$('#subScope button').forEach(b => b.onclick = () => {
   S.subScope = b.dataset.s;
   $$('#subScope button').forEach(x => x.classList.toggle('on', x === b));
@@ -3573,7 +3573,7 @@ async function renderSubs() {
     const on = S.current && f.id === S.current.sub && S.subText;
     const el = itemEl('💬', f.name, on ? 'Showing now' : 'Subtitles');
     if (on) el.classList.add('playing');
-    el.onclick = () => { $('#subModal').hidden = true; const l = subLangGuess(f.name); if (l) store.set('subLang', l); chooseSub(f.id, f.name, true); };
+    el.onclick = () => { $('#subModal').hidden = true; const l = subLangGuess(f.name); if (l) store.set('subLang', l); rememberSubChoice(f); chooseSub(f.id, f.name, true); };
     list.append(el);
   });
   if (!folders.length && !subs.length) list.innerHTML = '<div class="empty">No subtitle files (.srt, .vtt, .ass) in this folder.</div>';
@@ -8259,7 +8259,7 @@ S.ctime = {};
 /* a Drive video started from somewhere without its subtitles (suggestions, watch later, a link): look in its folder for them */
 (() => { const o = loadFile; loadFile = (f, b) => {
   const r = o(f, b);
-  if (f && (f.kind || 'drive') === 'drive' && b === true && !f.sub && !subDirFor(f) && cfg.apiKey) {
+  if (f && (f.kind || 'drive') === 'drive' && b === true && !f.sub && !f.noAutoSub && !subDirFor(f) && cfg.apiKey) {
     setTimeout(async () => {
       if (S.current !== f || S.subText || f.sub) return;
       try {
@@ -8332,6 +8332,20 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('.modal:not([hidden]), #lightbox:not([hidden]), #keysHelp:not([hidden])')) return;
   if (e.key === 'Enter') { e.preventDefault(); upNextGo(true); } else upNextCancel(true); // Enter = Play now
 });
+
+/* the subtitles you picked by hand for a video (or "off") come back the next time either of you plays it */
+function rememberSubChoice(f) {
+  const cur = S.current; if (!cur || (cur.kind || 'drive') !== 'drive') return;
+  const all = store.get('subFor', {});
+  all[cur.id] = f ? { id: f.id, name: f.name, at: Date.now() } : { off: 1, at: Date.now() };
+  const k = Object.keys(all); if (k.length > 400) k.sort((a, b) => all[a].at - all[b].at).slice(0, k.length - 400).forEach(x => delete all[x]);
+  store.set('subFor', all);
+}
+(() => { const o = loadFile; loadFile = (f, b) => {
+  const m = f && (f.kind || 'drive') === 'drive' && store.get('subFor', {})[f.id];
+  if (m && b === true) { f = Object.assign({}, f, m.off ? { sub: null, subName: null, noAutoSub: true } : { sub: m.id, subName: m.name }); }
+  return o(f, b);
+}; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
