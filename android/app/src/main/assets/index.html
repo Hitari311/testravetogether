@@ -7737,8 +7737,12 @@ setInterval(() => {
 (() => { const o = enterRoom; enterRoom = (...a) => {
   const r = o(...a);
   const seen = store.get('seenNews', '');
-  if (seen !== '2026-12-13') {
-    store.set('seenNews', '2026-12-13');
+  if (seen === '2026-12-13') { // saw the first note already: just what's newer
+    store.set('seenNews', '2026-12-13b');
+    sysMsg('✨ New: subtitles also match on the episode code (S01E05) and in brackets ([English]), Settings → hide sound descriptions, the library shows lengths and can sort newest first, and the Android notification has ⏮ ⏯ ⏭');
+  }
+  if (seen !== '2026-12-13' && seen !== '2026-12-13b') {
+    store.set('seenNews', '2026-12-13b');
     if (seen !== '2026-12-12') sysMsg('✨ New: “Up next” plays the next episode, Skip intro, double-tap the video sides to jump 10s on phones, tap times like 12:34 in chat, and messages wait (⏳) if the connection drops');
     sysMsg('✨ Also new: a Next episode button during the credits, the library search looks through your whole Drive, subtitles like “Show.S01E01.en.srt” or in a Subs folder turn on by themselves, video links in chat get ▶ Watch together, and ⏮ ⏭ on headphones change episode');
   }
