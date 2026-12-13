@@ -169,6 +169,9 @@ button.sm:disabled{opacity:.35;cursor:default}
 .tog-row{display:flex;gap:8px;flex-wrap:wrap}
 .tog-c{flex:1;min-width:90px;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25)}
 .tog-c b{font-size:16px}.tog-c small{font-size:11.5px;color:var(--muted)}
+.find-hit{align-items:flex-start;gap:12px;padding:9px 10px}
+.find-t{flex:none;min-width:48px;font:600 12.5px ui-monospace,Consolas,monospace;color:var(--accent);padding-top:2px}
+.find-x{font-size:14px;line-height:1.35}.find-x.two{color:#ffe7a0}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -8867,6 +8870,46 @@ async function shareMoment() {
     }
     return ov(x, y, title, items);
   };
+})();
+
+/* subtitles window → "🔎 Find a line": search what's said in the subtitles and jump there (for both of you) */
+(() => {
+  const tabs = $('#subModal .subtabs');
+  const tab = el('button', { 'data-st': 'find', type: 'button', text: '🔎 Find' });
+  tabs.append(tab);
+  const inp = el('input', { id: 'subFindIn', placeholder: 'A word or line from the subtitles…', autocomplete: 'off', dir: 'auto' });
+  const list = el('div', { class: 'lib-list', id: 'subFindList' });
+  const pane = el('div', { id: 'subFindPane', hidden: true }, el('div', { class: 'subform', style: 'grid-template-columns:1fr' }, inp), list);
+  $('#subStylePane').before(pane);
+  const norm = s => String(s).toLowerCase().replace(/<[^>]*>/g, '').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim();
+  const render = () => {
+    list.innerHTML = '';
+    const cues = (S.subCues || []).map(c => ({ c, two: false })).concat(S.sub2 && S.current && S.sub2.vid === S.current.id ? S.sub2.cues.map(c => ({ c, two: true })) : []);
+    if (!cues.length) { list.append(el('div', { class: 'empty', text: 'Turn on subtitles first: the search looks through them.' })); return; }
+    const q = norm(inp.value);
+    if (q.length < 2) { list.append(el('div', { class: 'empty', text: 'Type a few words you remember hearing.' })); return; }
+    const off = S.subOffset || 0;
+    const hits = cues.filter(x => norm(x.c.text).includes(q)).sort((a, b) => a.c.s - b.c.s);
+    if (!hits.length) { list.append(el('div', { class: 'empty', text: 'Not found in these subtitles.' })); return; }
+    hits.slice(0, 80).forEach(({ c, two }) => {
+      const at = Math.max(0, c.s + off);
+      list.append(el('div', { class: 'item find-hit', onclick: () => {
+        closeSubModal(); userSeek(Math.max(0, at - 0.4)); toast(`⏩ ${fmtTime(at)}`);
+      } }, el('span', { class: 'find-t', text: fmtTime(at) }), el('span', { class: 'find-x' + (two ? ' two' : ''), dir: 'auto', text: c.text.replace(/<[^>]*>/g, '').replace(/\n/g, ' ') })));
+    });
+    if (hits.length > 80) list.append(el('div', { class: 'empty', text: `…and ${hits.length - 80} more. Add a word to narrow it down.` }));
+  };
+  let tm = 0; inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(render, 120); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = list.querySelector('.find-hit'); if (f) f.click(); } e.stopPropagation(); });
+  tab.addEventListener('click', () => {
+    $$('#subModal .subtabs button').forEach(x => x.classList.toggle('on', x === tab));
+    ['#subDrivePane', '#subOnlinePane', '#subStylePane'].forEach(s => { $(s).hidden = true; });
+    $('#subScope').hidden = true; $('#subModal').classList.remove('dock'); S.subPreview = false; drawSubs();
+    pane.hidden = false; render(); setTimeout(() => inp.focus(), 50);
+  });
+  // any other tab hides this one
+  $$('#subModal .subtabs button').forEach(b => { if (b !== tab) b.addEventListener('click', () => { pane.hidden = true; $('#subScope').hidden = b.dataset.st === 'style'; }); });
 })();
 
 /* ---------- boot ---------- */
