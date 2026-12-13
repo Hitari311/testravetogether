@@ -7789,6 +7789,8 @@ window.__dwBack = () => {
     if ($('#setup').classList.contains('overlay')) { closeRoomSettings(); return 'handled'; }
     if ($('#picker').classList.contains('show')) { closePicker(); return 'handled'; }
     if (S.replyTo) { cancelReply(); return 'handled'; }
+    if (S.upNext) { upNextCancel(true); return 'handled'; } // Back on the Up next card = Cancel
+    if (S.pick && S.pick.by === 'me') { cancelPick(true); return 'handled'; } // and on your own pending pick
     if ($('#room').classList.contains('active')) return 'room';
     if ($('#setup').classList.contains('active') && cfg.name) { goLobby(); return 'handled'; }
   } catch (e) {}
