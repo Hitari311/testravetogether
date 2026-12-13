@@ -2021,7 +2021,7 @@ async function listFolder(id) {
   do {
     const p = new URLSearchParams({
       q: `'${id}' in parents and trashed=false`, key: cfg.apiKey, pageSize: '1000',
-      fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,shortcutDetails(targetId,targetMimeType))', orderBy: 'folder,name',
+      fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,videoMediaMetadata(durationMillis),shortcutDetails(targetId,targetMimeType))', orderBy: 'folder,name',
       supportsAllDrives: 'true', includeItemsFromAllDrives: 'true'
     });
     if (token) p.set('pageToken', token);
@@ -8221,7 +8221,8 @@ if ('mediaSession' in navigator) {
 /* library order: A–Z (episode order) or newest uploads first, remembered per device */
 S.ctime = {};
 (() => {
-  const ol = listFolder; listFolder = async id => { const a = await ol(id); a.forEach(f => { if (f.createdTime) S.ctime[f.id] = Date.parse(f.createdTime) || 0; }); return a; };
+  S.vdur = {};
+  const ol = listFolder; listFolder = async id => { const a = await ol(id); a.forEach(f => { if (f.createdTime) S.ctime[f.id] = Date.parse(f.createdTime) || 0; const ms = f.videoMediaMetadata && +f.videoMediaMetadata.durationMillis; if (ms > 0) S.vdur[f.id] = ms / 1000; }); return a; };
   const sortLib = () => {
     if (store.get('libSort', 'az') !== 'new') return;
     const L = $('#libList'); const vids = [...L.querySelectorAll(':scope > .item[data-id]')];
@@ -8233,6 +8234,8 @@ S.ctime = {};
     const r = await o(...a);
     try {
       sortLib();
+      // how long each video is (Drive knows once it has processed the file)
+      $$('#libList .item[data-id]').forEach(it => { const sec = S.vdur[it.dataset.id], inf = it.querySelector('.info'); if (!sec || !inf || inf.dataset.dur) return; inf.dataset.dur = 1; const m = Math.round(sec / 60); inf.textContent = (inf.textContent ? inf.textContent + ' · ' : '') + (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.max(1, m)} min`); });
       const cr = $('#crumbs');
       if (cr && $('#libList .item[data-id]') && !cr.querySelector('.lib-sort')) {
         const cur = store.get('libSort', 'az');

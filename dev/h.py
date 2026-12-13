@@ -40,7 +40,7 @@ def drive_route(log):
         if path.endswith('/files'):
             m = re.search(r"'([^']+)' in parents", qs.get('q', [''])[0])
             fid = m.group(1) if m else ''
-            files = [{'id': i, 'name': n, 'mimeType': t, 'size': '577745', 'createdTime': '2026-0%d-01T00:00:00Z' % (1 + (k * 5) % 9)} for k, (i, n, t) in enumerate(TREE.get(fid, []))]
+            files = [{'id': i, 'name': n, 'mimeType': t, 'size': '577745', 'createdTime': '2026-0%d-01T00:00:00Z' % (1 + (k * 5) % 9), 'videoMediaMetadata': {'durationMillis': str(1320000 + k * 61000)}} for k, (i, n, t) in enumerate(TREE.get(fid, []))]
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'files': files}),
                                  headers={'Access-Control-Allow-Origin': '*'})
         fid = path.split('/')[-1]
