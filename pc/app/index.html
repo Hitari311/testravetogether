@@ -5673,7 +5673,7 @@ async function driveCrawl() {
   if (DRV.files.length && Date.now() - DRV.at < 30 * 60e3) return DRV.files;
   if (DRV.busy) return DRV.busy;
   DRV.busy = (async () => {
-    const out = [], queue = [{ id: parseFolderId(cfg.folder), depth: 0, name: '' }];
+    const out = [], queue = [{ id: parseFolderId(cfg.folder), depth: 0, name: '', parent: null }];
     let calls = 0;
     while (queue.length && calls < 40) {
       const f = queue.shift(); calls++;
@@ -5691,8 +5691,8 @@ async function driveCrawl() {
       } catch (e) { continue; }
       const vids = items.filter(x => (x.mimeType || '').startsWith('video/') || VIDEO_EXT.test(x.name))
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-      vids.forEach((x, i) => out.push({ id: x.id, name: x.name, folder: f.id, folderName: f.name, idx: i, created: Date.parse(x.createdTime) || 0, siblings: vids.length, videoMediaMetadata: x.videoMediaMetadata }));
-      if (f.depth < 3) items.filter(x => x.mimeType === 'application/vnd.google-apps.folder').forEach(x => queue.push({ id: x.id, depth: f.depth + 1, name: x.name }));
+      vids.forEach((x, i) => out.push({ id: x.id, name: x.name, folder: f.id, folderName: f.name, parent: f.parent, idx: i, created: Date.parse(x.createdTime) || 0, siblings: vids.length, videoMediaMetadata: x.videoMediaMetadata }));
+      if (f.depth < 3) items.filter(x => x.mimeType === 'application/vnd.google-apps.folder').forEach(x => queue.push({ id: x.id, depth: f.depth + 1, name: x.name, parent: f.id }));
     }
     DRV.files = out; DRV.at = Date.now(); DRV.busy = null; return out;
   })();
@@ -5700,6 +5700,8 @@ async function driveCrawl() {
 }
 
 /* --- the suggestions screen --- */
+const SEASONISH = /^(season|series|saison|temporada|staffel|الموسم)\s*\d+|^s\d{1,2}$|^(specials?|extras?|bonus|ova)$/i;
+const EXTRAISH = /^(specials?|extras?|bonus|ova)$/i;
 function sgCard(o) {
   // o: { file, thumb, dur, badge, title, sub, prog }
   const yt = o.file.kind === 'yt';
@@ -5771,20 +5773,42 @@ async function renderSuggest() {
   { const pos = {}, tot = {}; drive.forEach(f => { tot[f.folder] = (tot[f.folder] || 0) + 1; }); drive = drive.map(f => { pos[f.folder] = (pos[f.folder] === undefined ? -1 : pos[f.folder]) + 1; return Object.assign({}, f, { idx: pos[f.folder], siblings: tot[f.folder] }); }); }
   const byFolder = {};
   drive.forEach(f => (byFolder[f.folder] = byFolder[f.folder] || []).push(f));
+  // season folders of one show, in order ("Season 1", "Season 2", … then specials/extras)
+  const seasonSibs = f => {
+    const ids = [...new Set(drive.filter(x => x.parent === f.parent && SEASONISH.test(x.folderName || '')).map(x => x.folder))];
+    return ids.sort((a, b) => (EXTRAISH.test(byFolder[a][0].folderName) - EXTRAISH.test(byFolder[b][0].folderName)) || byFolder[a][0].folderName.localeCompare(byFolder[b][0].folderName, undefined, { numeric: true, sensitivity: 'base' }));
+  };
   const recentDrive = Object.values(st.vids).filter(v => v.kind === 'drive').sort((a, b) => (b.last || 0) - (a.last || 0));
   const nextEp = [], usedFolders = new Set(), shown = new Set(Object.keys(pos));
   recentDrive.forEach(v => {
     const f = drive.find(x => x.id === v.id); if (!f || usedFolders.has(f.folder)) return;
     usedFolders.add(f.folder);
-    const nx = (byFolder[f.folder] || []).slice(f.idx + 1).find(x => !watched.has(x.id));
+    let nx = (byFolder[f.folder] || []).slice(f.idx + 1).find(x => !watched.has(x.id));
+    // finished that season: the first episode of the next season folder next to it
+    if (!nx && SEASONISH.test(f.folderName || '')) {
+      const sibs = seasonSibs(f);
+      const k = sibs.indexOf(f.folder);
+      for (let i = k + 1; k >= 0 && i < sibs.length && !nx; i++) { usedFolders.add(sibs[i]); nx = byFolder[sibs[i]].find(x => !watched.has(x.id)); }
+    }
     if (nx && !shown.has(nx.id) && !hidden.has(nx.id) && nextEp.length < 8) { shown.add(nx.id); nextEp.push(nx); }
   });
   const driveCard = (f, sub) => sgCard({ file: { kind: 'drive', id: f.id, name: f.name }, thumb: `https://drive.google.com/thumbnail?id=${f.id}&sz=w480`, title: prettyName(f.name), sub });
   parts.push(sgSection('Next episode', nextEp.map(f => driveCard(f, f.folderName ? `${f.folderName} · ${f.idx + 1} of ${f.siblings}` : ''))));
   const fresh = drive.filter(f => !watched.has(f.id) && !shown.has(f.id) && !hidden.has(f.id));
   // one starting point per folder you haven't touched, newest uploads first
+  // (a show with season folders counts as one: its first season with something unwatched, not every season, and not
+  //  its specials; a show you're already watching is under "Next episode")
   const starts = [], seenF = new Set();
-  fresh.slice().sort((a, b) => b.created - a.created).forEach(f => { if (usedFolders.has(f.folder) || seenF.has(f.folder)) return; seenF.add(f.folder); const first = byFolder[f.folder].find(x => !watched.has(x.id)) || f; starts.push(first); });
+  // (a folder of films, with no episode codes, is a shelf: each film is its own suggestion)
+  const films = {}; Object.keys(byFolder).forEach(id => { films[id] = byFolder[id].length > 1 && !byFolder[id].some(x => epCode(x.name)) && !SEASONISH.test(byFolder[id][0].folderName || ''); });
+  const showOf = f => films[f.folder] ? 'film:' + f.id : SEASONISH.test(f.folderName || '') && f.parent ? 'show:' + f.parent : f.folder;
+  const busyShows = new Set([...usedFolders].map(id => { const x = drive.find(y => y.folder === id); return x ? showOf(x) : id; }));
+  fresh.slice().sort((a, b) => b.created - a.created).forEach(f => {
+    const key = showOf(f); if (usedFolders.has(f.folder) || busyShows.has(key) || seenF.has(key)) return; seenF.add(key);
+    let first = null;
+    if (key !== f.folder) { const sibs = seasonSibs(f), main = sibs.filter(id => !EXTRAISH.test((byFolder[id][0] || {}).folderName || '')); for (const id of (main.length ? main : sibs)) { first = byFolder[id].find(x => !watched.has(x.id) && !hidden.has(x.id)); if (first) break; } }
+    first = first || (films[f.folder] ? f : byFolder[f.folder].find(x => !watched.has(x.id))) || f; starts.push(first);
+  });
   parts.push(sgSection('Not watched yet in your Drive', starts.slice(0, 12).map(f => driveCard(f, f.folderName || 'Drive'))));
   // YouTube picks (uses the same picks as the YouTube tab)
   let ytCards = [];
