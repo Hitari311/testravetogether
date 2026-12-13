@@ -5759,6 +5759,7 @@ async function renderSuggest() {
   let drive = [];
   try { drive = await driveCrawl(); } catch (e) {}
   if (seq !== S.sgSeq || S.current) return;
+  drive.forEach(f => { const ms = f.videoMediaMetadata && +f.videoMediaMetadata.durationMillis; if (ms > 0 && S.vdur) S.vdur[f.id] = ms / 1000; });
   drive = drive.filter(f => !isJunkVideo(f.name)); // no samples / trailers among the suggestions (positions recounted without them)
   { const pos = {}, tot = {}; drive.forEach(f => { tot[f.folder] = (tot[f.folder] || 0) + 1; }); drive = drive.map(f => { pos[f.folder] = (pos[f.folder] === undefined ? -1 : pos[f.folder]) + 1; return Object.assign({}, f, { idx: pos[f.folder], siblings: tot[f.folder] }); }); }
   const byFolder = {};
@@ -8365,6 +8366,12 @@ function rememberSubChoice(f) {
     return r;
   };
 })();
+
+/* suggestion cards for Drive videos show their length when Drive knows it */
+(() => { const o = sgCard; sgCard = opts => {
+  try { if (opts && opts.file && (opts.file.kind || 'drive') === 'drive' && !opts.dur && S.vdur && S.vdur[opts.file.id]) opts = Object.assign({}, opts, { dur: fmtTime(S.vdur[opts.file.id]) }); } catch (e) {}
+  return o(opts);
+}; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
