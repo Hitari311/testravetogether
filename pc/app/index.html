@@ -8325,6 +8325,14 @@ setInterval(() => {
   };
 })();
 
+/* Escape on the Up next card cancels it (when nothing else is open and you're not typing) */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !S.upNext || document.fullscreenElement) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+  if (document.querySelector('.modal:not([hidden]), #lightbox:not([hidden]), #keysHelp:not([hidden])')) return;
+  upNextCancel(true);
+});
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';

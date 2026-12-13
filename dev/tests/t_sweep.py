@@ -13,7 +13,7 @@ def sweep(d, pg, label):
         except Exception as e:
             print(label, 'click fail', bid, txt, str(e)[:120])
     # overflow check
-    ov = pg.ev("() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 2 && getComputedStyle(e).position !== 'fixed').map(e => (e.id || e.className || e.tagName).toString().slice(0,40)).slice(0,10)")
+    ov = pg.ev("() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 2 && getComputedStyle(e).position !== 'fixed').map(e => (e.id || e.className || e.tagName).toString().slice(0,40) + '<' + (e.parentElement.id || e.parentElement.className) + '> ' + (e.textContent||'').slice(0,30) + ' R' + Math.round(e.getBoundingClientRect().right)).slice(0,10)")
     print(label, 'clicked', len(ids), 'overflowing:', ov)
 with sync_playwright() as p:
     for w in (1300, 375):
