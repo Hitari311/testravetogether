@@ -158,6 +158,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 #lightbox{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #lightbox img{max-width:94vw;max-height:94vh;border-radius:12px}
 #likeBtn.on{color:var(--accent)}
+#sndChip{padding:2px 7px;margin-left:2px;border-radius:8px;font-size:11.5px;font-weight:600;background:rgba(255,93,143,.16);color:#ff9dbb;border:1px solid rgba(255,93,143,.3);white-space:nowrap}
+#sndChip[hidden]{display:none}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
 body .watch-row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
@@ -6823,7 +6825,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
@@ -8372,6 +8374,176 @@ function rememberSubChoice(f) {
   try { if (opts && opts.file && (opts.file.kind || 'drive') === 'drive' && !opts.dur && S.vdur && S.vdur[opts.file.id]) opts = Object.assign({}, opts, { dur: fmtTime(S.vdur[opts.file.id]) }); } catch (e) {}
   return o(opts);
 }; })();
+
+/* ---------- sound: volume boost above 100% and night mode (quiet parts louder, loud parts softer), just for you ----------
+   Works on Drive videos. The video's sound goes through Web Audio, which needs the video loaded in CORS mode
+   (Drive allows it: the subtitle and error checks already read Drive's answers). The element is only switched once
+   the boost or night mode is actually wanted, and only hooked up while the AudioContext is running: a suspended
+   context (no tap yet) would make the video silent, and a hooked-up element can't be unhooked. */
+const SND = { ctx: null, src: null, comp: null, gain: null, lim: null, switching: false, failed: false };
+function sndCfg() { const c = store.get('snd', {}); return { boost: Math.max(1, Math.min(3, Number(c.boost) || 1)), night: !!c.night }; }
+function sndWanted() { const c = sndCfg(); return c.boost > 1 || c.night; }
+function sndDrive() { return !!(S.current && (S.current.kind || 'drive') === 'drive' && !P.isYT()); }
+function sndCtx() {
+  if (!SND.ctx) {
+    try { SND.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { SND.failed = true; return null; }
+    SND.ctx.onstatechange = () => { if (SND.ctx.state === 'running' && !SND.src && sndWanted() && sndDrive()) sndApply(false); };
+  }
+  if (SND.ctx.state !== 'running') { try { SND.ctx.resume().catch(() => {}); } catch (e) {} }
+  return SND.ctx;
+}
+function sndWire() {
+  if (!SND.src) return;
+  const c = sndCfg(), ctx = SND.ctx;
+  try { SND.src.disconnect(); SND.comp.disconnect(); SND.gain.disconnect(); } catch (e) {}
+  // night mode: a gentle compressor, then make-up gain so speech comes up to where the loud parts were
+  const makeup = c.night ? 1.9 : 1;
+  SND.gain.gain.setTargetAtTime(c.boost * makeup, ctx.currentTime, 0.05);
+  if (c.night) { SND.src.connect(SND.comp); SND.comp.connect(SND.gain); } else SND.src.connect(SND.gain);
+  SND.gain.connect(SND.lim); // the limiter keeps the boosted sound from crackling
+}
+function sndHook() {
+  if (SND.src) { sndWire(); return true; }
+  const ctx = sndCtx(); if (!ctx || ctx.state !== 'running') return false;
+  if (video.crossOrigin !== 'anonymous' || video.readyState < 1) return false;
+  try {
+    SND.src = ctx.createMediaElementSource(video);
+    SND.comp = ctx.createDynamicsCompressor();
+    SND.comp.threshold.value = -30; SND.comp.knee.value = 20; SND.comp.ratio.value = 5; SND.comp.attack.value = 0.004; SND.comp.release.value = 0.3;
+    SND.gain = ctx.createGain();
+    SND.lim = ctx.createDynamicsCompressor();
+    SND.lim.threshold.value = -2; SND.lim.knee.value = 0; SND.lim.ratio.value = 20; SND.lim.attack.value = 0.001; SND.lim.release.value = 0.1;
+    SND.lim.connect(ctx.destination);
+    sndWire(); sndChip();
+    dlog('sound: boost/night hooked up');
+    return true;
+  } catch (e) { SND.failed = true; SND.src = null; return false; }
+}
+// the current Drive video was loaded without CORS: check Drive answers in CORS mode, then reload it in place (same spot, same play/pause)
+async function sndSwitch() {
+  if (SND.switching || SND.src || !sndDrive()) return;
+  const file = S.current; SND.switching = true;
+  try {
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 8000);
+    let ok = false;
+    try { const r = await fetch(mediaUrl(file.id), { headers: { Range: 'bytes=0-1' }, signal: ac.signal }); ok = r.ok; ac.abort(); } catch (e) { ok = false; }
+    clearTimeout(tm);
+    if (!ok) { SND.failed = true; sndChip(); toast('Volume boost and night mode aren\'t available for this video'); return; }
+    if (S.current !== file || !sndWanted()) return;
+    const t = video.currentTime, play = !video.paused;
+    quietly(() => { video.crossOrigin = 'anonymous'; video.src = mediaUrl(file.id); video.load(); });
+    await whenReady();
+    if (S.current !== file || video.error) return;
+    quietly(() => { if (t) video.currentTime = t; if (play) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
+    if (S.subText) { try { renderTrack(); } catch (e) {} }
+    sndHook();
+  } finally { SND.switching = false; }
+}
+function sndApply(fromUser) {
+  sndChip();
+  if (!sndWanted()) { if (SND.src) sndWire(); return; }
+  if (!sndDrive()) { if (fromUser) toast('Volume boost and night mode work on Drive videos'); return; }
+  const ctx = sndCtx(); if (!ctx) { if (fromUser) toast('This device can\'t boost the sound'); return; }
+  if (sndHook()) return;
+  if (video.crossOrigin !== 'anonymous') { sndSwitch(); return; }
+  if (ctx.state !== 'running') ctx.resume().then(() => sndHook()).catch(() => {});
+}
+function sndSet(patch, fromUser) {
+  if (fromUser) { SND.failed = false; SND.corsRetryFor = null; }
+  const c = Object.assign(sndCfg(), patch); c.boost = Math.max(1, Math.min(3, Math.round(c.boost * 100) / 100));
+  store.set('snd', c); sndApply(fromUser);
+  if ($('#fNight')) $('#fNight').checked = c.night;
+  if ($('#fBoost')) $('#fBoost').value = String(c.boost);
+}
+function sndChip() {
+  const b = $('#sndChip'); if (!b) return;
+  const c = sndCfg(), on = c.boost > 1 || c.night;
+  b.hidden = !on;
+  b.textContent = (c.night ? '🌙' : '') + (c.boost > 1 ? Math.round(c.boost * 100) + '%' : '');
+  const live = !!SND.src && (sndDrive() || !S.current);
+  b.style.opacity = live ? '' : '.5';
+  b.title = (live ? '' : 'Not active for this video. ') + (c.boost > 1 ? `Volume boost ${Math.round(c.boost * 100)}%` : '') + (c.boost > 1 && c.night ? ' · ' : '') + (c.night ? 'Night mode' : '') + ' (tap to change)';
+}
+function sndMenu(x, y) {
+  const c = sndCfg();
+  openVmenu(x, y, 'Sound (just for you)', [
+    { i: c.night ? '✓' : '🌙', t: c.night ? 'Night mode: on' : 'Night mode (quiet voices louder, loud parts softer)', fn: () => { sndSet({ night: !c.night }, true); toast(sndCfg().night ? '🌙 Night mode on' : 'Night mode off'); } },
+    '-',
+    ...[1, 1.5, 2, 3].map(v => ({ i: Math.abs(c.boost - v) < 0.01 ? '✓' : '🔊', t: v === 1 ? 'No boost (100%)' : `Boost to ${v * 100}%`, fn: () => { sndSet({ boost: v }, true); toast(v > 1 ? `🔊 Volume boost ${v * 100}%` : 'Volume boost off'); } }))
+  ]);
+}
+(() => {
+  // a small chip next to the volume that shows the boost / night mode (tap it for the sound menu)
+  const chip = el('button', { id: 'sndChip', type: 'button', hidden: true, onclick: e => { e.stopPropagation(); const r = e.target.getBoundingClientRect(); sndMenu(r.left, r.top - 170); } });
+  $('#volBox').append(chip);
+  sndChip();
+  // settings rows
+  $('#watchOpts').append(
+    el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+      el('input', { type: 'checkbox', id: 'fNight', style: 'width:auto' }), '🌙 Night mode: quiet voices louder, explosions and music softer (Drive videos)'),
+    el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+      '🔊 Volume boost', el('select', { id: 'fBoost', style: 'width:auto' }, ...[1, 1.5, 2, 3].map(v => el('option', { value: String(v), text: v === 1 ? 'Off (100%)' : v * 100 + '%' })))));
+  $('#fNight').checked = sndCfg().night; $('#fBoost').value = String(sndCfg().boost);
+  if (!$('#fBoost').value) $('#fBoost').value = '1';
+  $('#fNight').onchange = () => sndSet({ night: $('#fNight').checked }, false);
+  $('#fBoost').onchange = () => sndSet({ boost: Number($('#fBoost').value) || 1 }, false);
+  // Drive videos load in CORS mode once the boost/night mode is wanted (or the sound is already hooked up: then they have to)
+  const o = loadFile; loadFile = (f, b) => {
+    const drive = f && (f.kind || 'drive') === 'drive';
+    try {
+      if (SND.src || (drive && sndWanted() && !SND.failed)) video.crossOrigin = 'anonymous';
+      else if (!SND.src) video.removeAttribute('crossorigin');
+    } catch (e) {}
+    const r = o(f, b); setTimeout(sndChip, 0); return r;
+  };
+  video.addEventListener('loadedmetadata', () => { if (sndWanted() || SND.src) sndApply(false); });
+  // the browser may suspend sound until you've tapped once, or after a phone call: resume it
+  const wakeSnd = () => { if (SND.ctx && SND.ctx.state !== 'running') SND.ctx.resume().then(() => { if (!SND.src && sndWanted()) sndApply(false); }).catch(() => {}); else if (!SND.src && sndWanted() && sndDrive() && !SND.switching) sndApply(false); };
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, wakeSnd, { capture: true, passive: true }));
+  video.addEventListener('play', () => { if (SND.ctx && SND.ctx.state !== 'running') SND.ctx.resume().then(() => { if (!SND.src && sndWanted()) sndApply(false); }).catch(() => {}); });
+  // Drive (or something in between) refused the video in CORS mode before the sound was hooked up: load it the normal way
+  // again, right here, before the usual error handling sees it (that would call it a format problem). Only once per video.
+  document.addEventListener('error', e => {
+    if (e.target !== video || SND.src || video.crossOrigin !== 'anonymous' || !video.error || !sndDrive()) return;
+    const file = S.current; if (SND.corsRetryFor === file.id) return;
+    SND.corsRetryFor = file.id; SND.failed = true;
+    e.stopPropagation();
+    dlog('sound: CORS load failed (' + video.error.code + '), loading normally');
+    const t = S.lastGood || 0, play = S.wantPlay;
+    quietly(() => { video.removeAttribute('crossorigin'); video.src = mediaUrl(file.id); video.load(); });
+    whenReady().then(() => { if (S.current !== file || video.error) return; quietly(() => { if (t) video.currentTime = t; if (play) video.play().catch(() => {}); }); });
+    toast('Volume boost and night mode aren\'t available for this video'); sndChip();
+  }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && SND.ctx && SND.src && SND.ctx.state !== 'running') SND.ctx.resume().catch(() => {}); });
+  // ↑ at 100% keeps going into the boost (Drive videos), ↓ comes back down through it first
+  document.addEventListener('keydown', e => {
+    if (!S.current || !$('#room').classList.contains('active') || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const v = store.get('vol', { v: 100, muted: false }), c = sndCfg();
+    const STEPS = [1, 1.25, 1.5, 2, 2.5, 3];
+    if (e.key === 'ArrowUp' && +v.v >= 100 && !v.muted && sndDrive()) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const nb = STEPS.find(s => s > c.boost + 0.001) || 3;
+      sndSet({ boost: nb }, true); toast('🔊 ' + Math.round(nb * 100) + '% (boost)', 900);
+    } else if (e.key === 'ArrowDown' && c.boost > 1) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const nb = [...STEPS].reverse().find(s => s < c.boost - 0.001) || 1;
+      sndSet({ boost: nb }, true); toast('🔊 ' + Math.round(nb * 100) + '%' + (nb > 1 ? ' (boost)' : ''), 900);
+    }
+  }, true);
+  // right-click on the player: Sound…
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const c = sndCfg(), on = [c.night ? 'night mode' : '', c.boost > 1 ? Math.round(c.boost * 100) + '%' : ''].filter(Boolean).join(', ');
+      const it = { i: '🔊', t: on ? `Sound (${on})…` : 'Sound: boost, night mode…', fn: () => sndMenu(S.vmXY[0], S.vmXY[1]) };
+      const at = items.findIndex(i => i && i.i === '🎵');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
+  };
+  window.__snd = SND;
+})();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
