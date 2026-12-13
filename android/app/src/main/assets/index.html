@@ -164,6 +164,11 @@ button.sm:disabled{opacity:.35;cursor:default}
 #subBox .sub2{margin-top:.2em;line-height:1.25}
 #subList .sub2b{flex:none;margin-left:auto;padding:4px 10px;font-size:12px}
 #subList .sub2b.on{color:var(--accent);border-color:var(--accent)}
+.tog{margin:10px 2px 4px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(255,93,143,.13),rgba(140,100,255,.13));border:1px solid rgba(255,255,255,.08)}
+.tog-h{font-size:13px;color:var(--muted);margin-bottom:8px}
+.tog-row{display:flex;gap:8px;flex-wrap:wrap}
+.tog-c{flex:1;min-width:90px;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.25)}
+.tog-c b{font-size:16px}.tog-c small{font-size:11.5px;color:var(--muted)}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -8753,6 +8758,54 @@ setInterval(() => {
   // the avatars get redrawn: keep the glow on the right one
   const or = refreshAvatars; refreshAvatars = () => { const r = or(); const av = $('#people .av-peer'); if (av) av.classList.toggle('talking', DUCK.talking); return r; };
   window.__duck = DUCK;
+})();
+
+/* time watched together: counted while a video plays with your partner connected, per day; shown at the top of History
+   (this week, this month, all time, and how many days in a row you've watched something together) */
+function togDays() { return store.get('togDays', {}); }
+function dayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+(() => {
+  let last = Date.now();
+  setInterval(() => {
+    const now = Date.now(), dt = Math.min(15, (now - last) / 1000); last = now;
+    if (!S.current || !S.conn || !S.conn.open || !$('#room').classList.contains('active')) return;
+    let paused = true; try { paused = P.paused(); } catch (e) {}
+    if (paused) return;
+    const all = togDays(), k = dayKey();
+    all[k] = Math.round(((all[k] || 0) + dt) * 10) / 10;
+    const ks = Object.keys(all); if (ks.length > 800) ks.sort().slice(0, ks.length - 800).forEach(x => delete all[x]);
+    store.set('togDays', all);
+  }, 5000);
+})();
+function fmtDur(sec) { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`; }
+function togSummary() {
+  const all = togDays(), today = new Date();
+  const sum = from => Object.keys(all).filter(k => k >= from).reduce((a, k) => a + all[k], 0);
+  const wk = new Date(today); wk.setDate(today.getDate() - ((today.getDay() + 6) % 7)); // since Monday
+  const mo = new Date(today.getFullYear(), today.getMonth(), 1);
+  const total = Object.values(all).reduce((a, b) => a + b, 0);
+  // days in a row (today counts once you've watched 5 minutes; if not yet today, the streak up to yesterday still shows)
+  let streak = 0; const d = new Date(today);
+  if ((all[dayKey(d)] || 0) < 300) d.setDate(d.getDate() - 1);
+  while ((all[dayKey(d)] || 0) >= 300) { streak++; d.setDate(d.getDate() - 1); }
+  return { week: sum(dayKey(wk)), month: sum(dayKey(mo)), total, streak };
+}
+(() => {
+  const o = renderHistory; renderHistory = (...a) => {
+    const r = o(...a);
+    try {
+      const t = togSummary();
+      if (t.total >= 60) {
+        const who = S.peerName ? ` with ${S.peerName}` : ' together';
+        const chips = [['This week', fmtDur(t.week)], ['This month', fmtDur(t.month)], ['All time', fmtDur(t.total)]];
+        if (t.streak >= 2) chips.push(['In a row', `🔥 ${t.streak} days`]);
+        const box = el('div', { class: 'tog' }, el('div', { class: 'tog-h', text: `⏱ Time watched${who}` }),
+          el('div', { class: 'tog-row' }, ...chips.map(([k, v]) => el('div', { class: 'tog-c' }, el('b', { text: v }), el('small', { text: k })))));
+        const top = $('#sgBody .h-top'); if (top) top.after(box); else $('#sgBody').prepend(box);
+      }
+    } catch (e) {}
+    return r;
+  };
 })();
 
 /* ---------- boot ---------- */
