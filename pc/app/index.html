@@ -8325,12 +8325,12 @@ setInterval(() => {
   };
 })();
 
-/* Escape on the Up next card cancels it (when nothing else is open and you're not typing) */
+/* on the Up next card: Enter plays now, Escape cancels (when nothing else is open and you're not typing) */
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || !S.upNext || document.fullscreenElement) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+  if ((e.key !== 'Escape' && e.key !== 'Enter') || !S.upNext || (e.key === 'Escape' && document.fullscreenElement)) return;
+  if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test((document.activeElement || {}).tagName || '')) return;
   if (document.querySelector('.modal:not([hidden]), #lightbox:not([hidden]), #keysHelp:not([hidden])')) return;
-  upNextCancel(true);
+  if (e.key === 'Enter') { e.preventDefault(); upNextGo(true); } else upNextCancel(true); // Enter = Play now
 });
 
 /* ---------- boot ---------- */
