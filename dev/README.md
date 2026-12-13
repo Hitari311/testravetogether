@@ -81,6 +81,11 @@ library marks, next-season jump, sync status. See the git log for details.
   subtitles: episode-code matching (`epCode`, `S.subDirOf` per video), "Movie (2019) [English].srt",
   videos started without subtitles look them up in their folder; chat edits/deletes update the link buttons
   and tappable times; a notification when your partner joins while the app is in the background.
+- Session 5 (2026-12-13 morning): library lengths (`videoMediaMetadata`, `S.vdur`) incl. search results;
+  Android Back / PC Esc cancel Up next, Enter plays now; Back cancels your own pending pick; remembered
+  subtitle choice per video (`subFor`, incl. "off" → `noAutoSub`) and timing per video+subtitle (`subOffs`);
+  Arabic leading punctuation fix; "Hide sound descriptions" setting; partner's pick / Up next dropped when
+  they leave; follow-up what's-new note (`seenNews` = 2026-12-13b).
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
