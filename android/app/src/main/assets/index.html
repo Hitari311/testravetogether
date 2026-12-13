@@ -160,6 +160,10 @@ button.sm:disabled{opacity:.35;cursor:default}
 #likeBtn.on{color:var(--accent)}
 #sndChip{padding:2px 7px;margin-left:2px;border-radius:8px;font-size:11.5px;font-weight:600;background:rgba(255,93,143,.16);color:#ff9dbb;border:1px solid rgba(255,93,143,.3);white-space:nowrap}
 #sndChip[hidden]{display:none}
+#subBox .sub2 .cue{font-size:.74em;color:#ffe7a0}
+#subBox .sub2{margin-top:.2em;line-height:1.25}
+#subList .sub2b{flex:none;margin-left:auto;padding:4px 10px;font-size:12px}
+#subList .sub2b.on{color:var(--accent);border-color:var(--accent)}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
 body .watch-row{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
@@ -8543,6 +8547,112 @@ function sndMenu(x, y) {
     return ov(x, y, title, items);
   };
   window.__snd = SND;
+})();
+
+/* second subtitles, just for you: a second language under the main one (for example Arabic + English). Pick it with
+   "＋ 2nd" next to a subtitle file in the subtitles window. The language is remembered, so the next episodes get theirs too. */
+S.sub2 = null; // { vid, id, name, cues }
+function sub2Off(forget) {
+  S.sub2 = null; S.subKey = null; drawSubs();
+  if (forget) store.set('sub2Lang', null);
+}
+async function sub2Load(f, auto) {
+  const cur = S.current; if (!cur || !f) return false;
+  try {
+    const txt = decodeSub(await fetchBinary(mediaUrl(f.id)));
+    if (S.current !== cur) return false;
+    S.sub2 = { vid: cur.id, id: f.id, name: f.name, cues: parseVtt(txt) };
+    S.subKey = null; drawSubs();
+    if (!auto) toast(`Second subtitles: ${prettyName(f.name)} (just for you)`);
+    return true;
+  } catch (e) { if (!auto) toast('Those subtitles failed to load'); return false; }
+}
+// the 2nd line(s) go under the main ones, smaller and in a different colour
+(() => {
+  const o = drawSubs; drawSubs = () => {
+    const s2 = S.sub2 && S.current && S.sub2.vid === S.current.id && S.subCues ? S.sub2 : null;
+    let t = 0; try { t = P.time() || 0; } catch (e) {}
+    const off = S.subOffset || 0;
+    const show = s2 && !S.subPreview ? s2.cues.filter(c => t >= c.s + off && t < c.e + off) : [];
+    const key2 = show.map(c => c.s + '|' + c.text).join('#');
+    if (key2 !== S.sub2Key) { S.sub2Key = key2; S.subKey = null; }
+    const before = S.subKey;
+    const r = o();
+    if (S.subKey !== before && show.length) {
+      const box = $('#subBox');
+      if (box) {
+        const wrap = el('div', { class: 'sub2' });
+        show.forEach((c, i) => { if (i) wrap.append(document.createElement('br')); const sp = el('span', { class: 'cue', dir: 'auto' }); sp.append(cueNodes(c.text)); if (sp.textContent.trim()) wrap.append(sp); });
+        if (wrap.textContent.trim()) box.append(wrap);
+      }
+    }
+    return r;
+  };
+  // the main subtitles' timer only runs while they have cues: so does this
+  // a different video: its own 2nd subtitles (found by language below), not the last one's
+  const ol = loadFile; loadFile = (f, b) => { if (S.sub2 && (!f || f.id !== S.sub2.vid)) { S.sub2 = null; S.sub2Key = null; } return ol(f, b); };
+  // the main subtitles turned off: the 2nd go too (they're shown under them)
+  const oc = clearSubs; clearSubs = () => { const r = oc(); if (S.sub2) { S.sub2 = null; S.sub2Key = null; } return r; };
+})();
+// subtitle files of this video in its folder (and its Subs folders) in one language, other than the main one
+async function sub2Find(cur, lang) {
+  const out = [];
+  const b = baseName(cur.name || ''), k = epCode(cur.name || '');
+  const mine = f => { if (!SUB_EXT.test(f.name)) return false; const n = baseName(f.name); return n.startsWith(b) || (k && epCode(n) === k); };
+  const dirs = [];
+  const own = subDirFor(cur); if (own) dirs.push({ id: own, all: true });
+  let folder = S.folderOf[cur.id] && S.folderOf[cur.id].folder;
+  if (!folder && cfg.apiKey) {
+    try { const j = await (await fetch(`${API}/${cur.id}?fields=parents&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() })).json(); folder = j.parents && j.parents[0]; } catch (e) {}
+  }
+  if (folder) dirs.push({ id: folder, all: false });
+  for (let i = 0; i < dirs.length; i++) {
+    let files = []; try { files = await listFolder(dirs[i].id); } catch (e) { continue; }
+    files.filter(f => SUB_EXT.test(f.name) && (dirs[i].all || mine(f))).forEach(f => out.push(f));
+    if (!dirs[i].all) { const sd = files.find(f => f.mimeType === 'application/vnd.google-apps.folder' && SUBS_DIR.test(f.name.trim())); if (sd && i < 4) dirs.push({ id: sd.id, all: false }); }
+  }
+  const plain = out.filter(f => f.id !== cur.sub && subLangGuess(f.name) === lang);
+  const good = plain.filter(f => !/forced|sdh|\bhi\b|signs/i.test(f.name.replace(/[._]/g, ' ')));
+  return (good.length ? good : plain).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))[0] || null;
+}
+// main subtitles on and you had a 2nd language before: look for this video's file in that language
+(() => {
+  const o = chooseSub; chooseSub = async (id, name, b) => {
+    const r = await o(id, name, b);
+    const lang = store.get('sub2Lang', null), cur = S.current;
+    if (lang && id && cur && (cur.kind || 'drive') === 'drive' && S.subText && !(S.sub2 && S.sub2.vid === cur.id) && subLangGuess(name || '') !== lang) {
+      const f = await sub2Find(cur, lang).catch(() => null);
+      if (f && S.current === cur && S.subText && !(S.sub2 && S.sub2.vid === cur.id)) sub2Load(f, true);
+    } else if (lang && id && S.sub2 && cur && S.sub2.vid === cur.id && S.sub2.id === id) sub2Off(false); // the same file can't be both
+    return r;
+  };
+})();
+// "＋ 2nd" next to each subtitle file in the subtitles window
+(() => {
+  const o = renderSubs; renderSubs = async () => {
+    const r = await o();
+    try {
+      const fid = S.subPath[S.subPath.length - 1].id, files = await listFolder(fid);
+      const byName = {}; files.filter(f => SUB_EXT.test(f.name)).forEach(f => { byName[f.name] = f; });
+      $$('#subList .item').forEach(it => {
+        const n = it.querySelector('.name'), f = n && byName[n.textContent];
+        if (!f || it.querySelector('.sub2b') || !S.current) return;
+        const on = S.sub2 && S.sub2.vid === S.current.id && S.sub2.id === f.id;
+        const main = S.subText && S.current.sub === f.id;
+        if (main) return;
+        const bt = el('button', { class: 'ghost sm sub2b' + (on ? ' on' : ''), type: 'button', text: on ? '✓ 2nd' : '＋ 2nd', title: on ? 'Remove the second subtitles' : 'Show these as second subtitles, under the main ones (just for you)',
+          onclick: async e => {
+            e.stopPropagation();
+            if (on) { sub2Off(true); toast('Second subtitles off'); renderSubs(); return; }
+            if (!S.subText) { toast('Turn on the main subtitles first, then add a second language'); return; }
+            const l = subLangGuess(f.name); store.set('sub2Lang', l || null);
+            $('#subModal').hidden = true; await sub2Load(f, false);
+          } });
+        it.append(bt);
+      });
+    } catch (e) {}
+    return r;
+  };
 })();
 
 /* ---------- boot ---------- */
