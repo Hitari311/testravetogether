@@ -172,6 +172,8 @@ button.sm:disabled{opacity:.35;cursor:default}
 .find-hit{align-items:flex-start;gap:12px;padding:9px 10px}
 .find-t{flex:none;min-width:48px;font:600 12.5px ui-monospace,Consolas,monospace;color:var(--accent);padding-top:2px}
 .find-x{font-size:14px;line-height:1.35}.find-x.two{color:#ffe7a0}
+#seekTip{text-align:center}
+#seekTip .st-img{display:block;width:160px;height:90px;border-radius:5px;margin:3px -3px 4px;background:#000}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -8910,6 +8912,72 @@ async function shareMoment() {
   });
   // any other tab hides this one
   $$('#subModal .subtabs button').forEach(b => { if (b !== tab) b.addEventListener('click', () => { pane.hidden = true; $('#subScope').hidden = b.dataset.st === 'style'; }); });
+})();
+
+/* picture previews on the seek bar: hover (or drag on a phone) and the tip shows that moment of the video (Drive videos).
+   A second, hidden, muted copy of the video jumps around for the previews; pictures are kept per few seconds, and the copy is
+   let go a minute after the last preview (or when the video changes). Nothing is read back from the pictures, so no CORS is needed. */
+(() => {
+  const PV = { v: null, fid: null, busy: false, want: null, cache: new Map(), idleT: 0, bad: null };
+  const bucketOf = t => { const d = duration() || 0, step = Math.max(2, Math.min(10, d / 240)); return Math.round(t / step) * step; };
+  const release = () => { if (PV.v) { try { PV.v.removeAttribute('src'); PV.v.load(); } catch (e) {} } PV.v = null; PV.fid = null; PV.busy = false; PV.want = null; };
+  const ok = () => { const f = S.current; return f && (f.kind || 'drive') === 'drive' && !P.isYT() && PV.bad !== f.id && duration() > 0; };
+  function show(b) {
+    const tip = $('#seekTip'), c = PV.cache.get(PV.fid + '|' + b); if (!tip || !c) return;
+    let im = tip.querySelector('canvas.st-img');
+    if (!im) { im = el('canvas', { class: 'st-img', width: 160, height: 90 }); tip.prepend(im); }
+    im.getContext('2d').drawImage(c, 0, 0, 160, 90);
+  }
+  function next() {
+    if (PV.busy || PV.want == null || !PV.v) return;
+    const b = PV.want; PV.want = null;
+    if (PV.cache.has(PV.fid + '|' + b)) { show(b); return next(); }
+    PV.busy = true;
+    const v = PV.v, fid = PV.fid;
+    const done = () => {
+      clearTimeout(tm); v.removeEventListener('seeked', done);
+      if (PV.v !== v || PV.fid !== fid) return;
+      PV.busy = false;
+      try {
+        const c = document.createElement('canvas'); c.width = 160; c.height = 90;
+        const g = c.getContext('2d'), w = v.videoWidth || 16, h = v.videoHeight || 9, s = Math.min(160 / w, 90 / h);
+        g.fillStyle = '#000'; g.fillRect(0, 0, 160, 90); g.drawImage(v, (160 - w * s) / 2, (90 - h * s) / 2, w * s, h * s);
+        PV.cache.set(fid + '|' + b, c); if (PV.cache.size > 240) PV.cache.delete(PV.cache.keys().next().value);
+        if (PV.hoverB === b) show(b);
+      } catch (e) {}
+      next();
+    };
+    const tm = setTimeout(() => { PV.busy = false; v.removeEventListener('seeked', done); next(); }, 6000);
+    v.addEventListener('seeked', done);
+    try { v.currentTime = Math.min(b, Math.max(0, (v.duration || b + 1) - 0.1)); } catch (e) { done(); }
+  }
+  function want(t) {
+    if (!ok()) return;
+    const f = S.current, b = bucketOf(t);
+    PV.hoverB = b;
+    if (PV.fid !== f.id) {
+      release(); PV.fid = f.id;
+      const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.playsInline = true; // (only what each picture needs)
+      v.addEventListener('error', () => { if (PV.v === v) { PV.bad = f.id; release(); } });
+      v.addEventListener('loadedmetadata', () => { if (PV.v === v) next(); }, { once: true });
+      v.src = mediaUrl(f.id); PV.v = v;
+    }
+    clearTimeout(PV.idleT); PV.idleT = setTimeout(release, 60000);
+    if (PV.cache.has(f.id + '|' + b)) { show(b); return; }
+    const tip = $('#seekTip'), im = tip && tip.querySelector('canvas.st-img'); if (im) im.getContext('2d').clearRect(0, 0, 160, 90);
+    PV.want = b;
+    if (PV.v.readyState >= 1) next();
+  }
+  const bar = $('#seek');
+  bar.addEventListener('pointermove', e => {
+    const r = bar.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    if (!COARSE || bar.classList.contains('drag')) want(f * duration());
+    if (ok()) $('#seekTip').style.left = Math.max(86, Math.min(r.width - 86, f * r.width)) + 'px'; // the picture stays on screen at the ends
+  });
+  // (the tip's text is rewritten on every move: keep the picture above it)
+  new MutationObserver(() => { const tip = $('#seekTip'); if (!tip.querySelector('canvas.st-img') && PV.fid && PV.hoverB != null && PV.cache.has(PV.fid + '|' + PV.hoverB) && ok()) show(PV.hoverB); }).observe($('#seekTip'), { childList: true });
+  const ol = loadFile; loadFile = (f, b) => { if (!f || f.id !== PV.fid) release(); const tip = $('#seekTip'); const im = tip && tip.querySelector('canvas.st-img'); if (im) im.remove(); return ol(f, b); };
+  window.__pv = PV;
 })();
 
 /* ---------- boot ---------- */
