@@ -174,6 +174,12 @@ button.sm:disabled{opacity:.35;cursor:default}
 .find-x{font-size:14px;line-height:1.35}.find-x.two{color:#ffe7a0}
 #seekTip{text-align:center}
 #seekTip .st-img{display:block;width:160px;height:90px;border-radius:5px;margin:3px -3px 4px;background:#000}
+body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-width:56px;padding:0 8px;font-variant-numeric:tabular-nums}
+#vnCancel[hidden]{display:none}
+.chatbar.vn-swap.vn-empty #chatSend{display:none}
+.chatbar.vn-swap:not(.vn-empty) #vnBtn{display:none}
+.chat-aud{display:block;width:230px;max-width:100%;height:38px;margin-top:4px}
+.vn-ic{font-size:12px;opacity:.75}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -8746,7 +8752,8 @@ setInterval(() => {
     const share = DUCK.hist.reduce((x, y) => x + y, 0) / DUCK.hist.length;
     if (share > 0.7) { DUCK.gaveUp = true; sysMsg('🎙️ Your partner\'s mic seems to hear the movie or noise all the time, so the movie no longer gets quieter when they talk (for this room). Headphones on their side fix it.'); }
   }
-  const want = talking && duckWanted() && S.current ? DUCK_TO : 1;
+  const vnPlaying = typeof VN !== 'undefined' && VN.playing && !VN.playing.paused; // a voice note playing counts too
+  const want = (talking || vnPlaying) && duckWanted() && S.current ? DUCK_TO : 1;
   if (Math.abs(DUCK.f - want) > 0.001) {
     DUCK.f = want < DUCK.f ? Math.max(want, DUCK.f - 0.13) : Math.min(want, DUCK.f + 0.05); // down quickly, back up gently
     applyVolume();
@@ -9037,6 +9044,120 @@ async function onlineSubFile(url, ep) {
     return r;
   };
   $('#soGo').onclick = subdlSearch;
+})();
+
+/* 🎤 voice notes in the chat: tap the mic next to the picture button to record (up to a minute), tap again to send,
+   ✕ to throw it away. Uses the live mic if it's already on, otherwise opens the (built-in) mic just for the note. */
+const VN = { rec: null, chunks: [], stream: null, own: false, t0: 0, tick: 0, cancel: false };
+function vnType() {
+  const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  return window.MediaRecorder ? c.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '' : null;
+}
+function vnUi(on) {
+  const b = $('#vnBtn'), x = $('#vnCancel');
+  b.classList.toggle('rec', on); x.hidden = !on; if (VN.swap) VN.swap();
+  b.textContent = on ? '● 0:00' : '🎤';
+  b.title = on ? 'Tap to send the voice note' : 'Record a voice note';
+}
+async function vnStart() {
+  const type = vnType();
+  if (type === null) return toast('Voice notes aren\'t supported here');
+  let stream = null, own = false;
+  const live = S.mic && S.mic.stream && S.mic.stream.getAudioTracks().find(t => t.readyState === 'live');
+  if (live) stream = new MediaStream([live.clone()]);
+  else {
+    try {
+      const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      const id = (cfg.micSource || 'builtin') === 'builtin' ? await pickBuiltInMic().catch(() => null) : cfg.micSource !== 'default' ? cfg.micSource : null;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: id ? Object.assign({}, base, { deviceId: { exact: id } }) : base }); }
+      catch (e) { stream = await navigator.mediaDevices.getUserMedia({ audio: base }); }
+      own = true;
+    } catch (e) { return toast('Couldn\'t open the mic (allow it in the app / browser settings)'); }
+  }
+  let rec;
+  try { rec = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 32000 }, type ? { mimeType: type } : {})); }
+  catch (e) { stream.getTracks().forEach(t => t.stop()); return toast('Voice notes aren\'t supported here'); }
+  Object.assign(VN, { rec, chunks: [], stream, own, t0: Date.now(), cancel: false });
+  rec.ondataavailable = e => { if (e.data && e.data.size) VN.chunks.push(e.data); };
+  rec.onstop = () => vnDone(rec);
+  rec.start(500);
+  vnUi(true);
+  clearInterval(VN.tick);
+  VN.tick = setInterval(() => {
+    const s = Math.floor((Date.now() - VN.t0) / 1000);
+    $('#vnBtn').textContent = '● ' + fmtTime(s);
+    if (s >= 60) vnStop(false);
+  }, 250);
+}
+function vnStop(cancel) {
+  if (!VN.rec) return;
+  VN.cancel = !!cancel; clearInterval(VN.tick);
+  try { VN.rec.stop(); } catch (e) { vnDone(VN.rec); }
+}
+async function vnDone(rec) {
+  if (VN.rec !== rec) return;
+  const dur = (Date.now() - VN.t0) / 1000, chunks = VN.chunks, cancel = VN.cancel;
+  VN.stream && VN.stream.getTracks().forEach(t => t.stop());
+  Object.assign(VN, { rec: null, chunks: [], stream: null });
+  vnUi(false);
+  if (cancel) return;
+  if (dur < 0.7) return toast('Hold on a little longer: that was too short');
+  const blob = new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] });
+  if (blob.size > 900000) return toast('That voice note is too long to send');
+  const src = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(blob); });
+  if (!src) return;
+  const reply = S.replyTo; cancelReply();
+  const d = Math.round(dur);
+  const id = addMsg(cfg.name, '🎤 Voice note', true, null, reply);
+  putAudio(id, src, d);
+  send({ type: 'chataud', id, name: cfg.name, aud: src, dur: d, reply });
+}
+function putAudio(id, src, dur) {
+  const row = $(`.mrow[data-id="${CSS.escape(id)}"]`); if (!row) return;
+  const body = [...row.querySelectorAll('.msg > span')].find(s => !s.classList.contains('who') && !s.classList.contains('tm') && !s.classList.contains('quote'));
+  if (!body) return;
+  body.textContent = '';
+  // (the page only plays media from blob: URLs, so the note is turned into one)
+  const a = el('audio', { class: 'chat-aud', controls: true, preload: 'metadata' });
+  fetch(src).then(r => r.blob()).then(bl => { a.src = URL.createObjectURL(bl); }).catch(() => {});
+  body.append(el('span', { class: 'vn-ic', text: '🎤 ' + fmtTime(dur || 0) }), a);
+  if (chatNearEnd(400)) $('#msgs').scrollTop = 1e9;
+}
+(() => {
+  $('#imgBtn').after(el('button', { class: 'icon', id: 'vnBtn', type: 'button', title: 'Record a voice note', text: '🎤', onclick: () => VN.rec ? vnStop(false) : vnStart() }),
+    el('button', { class: 'icon', id: 'vnCancel', type: 'button', title: 'Throw this voice note away', text: '✕', hidden: true, onclick: () => vnStop(true) }));
+  // narrow screens: the mic takes the send button's place while there's nothing typed (like other chat apps)
+  const swap = () => { const empty = !$('#chatIn').value.trim(), narrow = innerWidth < 520 || COARSE; $('.chatbar').classList.toggle('vn-swap', narrow); $('.chatbar').classList.toggle('vn-empty', empty || !!VN.rec); };
+  $('#chatIn').addEventListener('input', swap); addEventListener('resize', swap); swap();
+  const sc = $('#chatSend'); sc.addEventListener('click', () => setTimeout(swap, 0));
+  $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') setTimeout(swap, 0); });
+  VN.swap = swap; setInterval(() => { if ($('.chatbar').offsetParent) swap(); }, 400); // (emoji added by the picker don't fire "input")
+  // the partner's voice notes
+  const o = handle; handle = async d => {
+    if (d && d.type === 'chataud' && (S.isHost || S.welcomed)) {
+      const src = typeof d.aud === 'string' && /^data:audio\/(webm|mp4|ogg|mpeg|aac|x-m4a)[;,]/.test(d.aud) && d.aud.length < 1300000 ? d.aud : null;
+      if (!src) return;
+      hideTyping();
+      const id = addMsg(str(d.name, 24) || S.peerName, '🎤 Voice note', false, str(d.id, 20) || null,
+        d.reply && typeof d.reply === 'object' ? { id: str(d.reply.id, 20), name: str(d.reply.name, 24), text: str(d.reply.text, 120) } : null);
+      putAudio(id, src, Math.max(0, Math.min(600, Number(d.dur) || 0)));
+      return;
+    }
+    return o(d);
+  };
+  // sent later if the connection is down, like other messages
+  const os = send; send = d => {
+    if (d && d.type === 'chataud' && !connReady() && $('#room').classList.contains('active')) {
+      if (S.outbox.length < 30) { S.outbox.push(d); setTimeout(() => { const row = $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.add('unsent'); }, 0); }
+      return;
+    }
+    return os(d);
+  };
+  // leaving the room stops a recording
+  const ol = $('#leaveBtn').onclick; $('#leaveBtn').onclick = e => { vnStop(true); return ol(e); };
+  // the movie gets quieter while a voice note plays (like when your partner talks)
+  document.addEventListener('play', e => { if (e.target.classList && e.target.classList.contains('chat-aud')) { $$('.chat-aud').forEach(a => { if (a !== e.target) a.pause(); }); VN.playing = e.target; } }, true);
+  ['pause', 'ended'].forEach(ev => document.addEventListener(ev, e => { if (e.target === VN.playing) VN.playing = null; }, true));
 })();
 
 /* ---------- boot ---------- */
