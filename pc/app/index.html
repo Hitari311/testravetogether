@@ -198,6 +198,7 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 #gestHud.boost .bar i{background:linear-gradient(#ff5d8f,#ffb35d)}
 #gestHud.boost .pc{color:#ffb3c8}
 body #stage.fill video{object-fit:cover}
+body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9499,6 +9500,29 @@ function setFill(on, quiet) {
     const r = video.getBoundingClientRect(); if (!r.width || !r.height) return null;
     const vw = video.videoWidth || 16, vh = video.videoHeight || 9, s = Math.max(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
     return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
+  };
+})();
+
+/* 📺 episodes: the player menu lists the other episodes of this folder (✓ finished, ▶ now playing), handy in
+   fullscreen where the library isn't visible. Picking one goes through the usual pick step. */
+// (a long menu scrolls by itself now: scrolling inside it mustn't close it)
+document.removeEventListener('scroll', closeVmenu, true);
+document.addEventListener('scroll', e => { if (e.target !== $('#vmenu')) closeVmenu(); }, true);
+(() => {
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    const cur = S.current, e = cur && S.folderOf[cur.id];
+    if (cur && e && e.list.length > 1 && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const it = { i: '📺', t: `Episodes (${e.i + 1} of ${e.list.length})…`, fn: () => {
+        openVmenu(S.vmXY[0], S.vmXY[1], 'Episodes', e.list.map((f, k) => {
+          const m = doneMark(f.id, 'drive');
+          return { i: k === e.i ? '▶' : m || '·', t: displayName(f) + (S.vdur && S.vdur[f.id] ? ` · ${Math.max(1, Math.round(S.vdur[f.id] / 60))} min` : ''), off: k === e.i, fn: () => loadFile(f, true) };
+        }));
+        const on = $('#vmenu button[disabled]'), m = $('#vmenu'); if (on) m.scrollTop = on.offsetTop - m.clientHeight / 2;
+      } };
+      const at = items.findIndex(i => i && i.i === '⏭');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
   };
 })();
 
