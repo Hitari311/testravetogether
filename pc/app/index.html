@@ -8692,7 +8692,24 @@ async function sub2Find(cur, lang) {
   }
   const plain = out.filter(f => f.id !== cur.sub && subLangGuess(f.name) === lang);
   const good = plain.filter(f => !/forced|sdh|\bhi\b|signs/i.test(f.name.replace(/[._]/g, ' ')));
-  return (good.length ? good : plain).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))[0] || null;
+  const hit = (good.length ? good : plain).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))[0] || null;
+  if (hit) return hit;
+  // no file named with that language: look inside the untagged ones ("Show.S01E02.srt") and tell by the text
+  const seen = new Set();
+  for (const f of out.filter(f => f.id !== cur.sub && !subLangGuess(f.name)).slice(0, 3)) {
+    if (seen.has(f.id)) continue; seen.add(f.id);
+    try { if (textLang(decodeSub(await fetchBinary(mediaUrl(f.id)))) === lang) return f; } catch (e) {}
+  }
+  return null;
+}
+// the language of subtitle text, roughly: by its script, and for Latin script by common English words
+function textLang(t) {
+  const s = String(t).replace(/<[^>]*>|\d+:\d+:\d+[,.]\d+|-->/g, ' ').slice(0, 20000);
+  const ar = (s.match(/[\u0600-\u06FF]/g) || []).length, he = (s.match(/[\u0590-\u05FF]/g) || []).length, ru = (s.match(/[\u0400-\u04FF]/g) || []).length, la = (s.match(/[A-Za-z]/g) || []).length;
+  const top = Math.max(ar, he, ru, la); if (top < 20) return null;
+  if (top === ar) return 'ar'; if (top === he) return 'he'; if (top === ru) return 'ru';
+  const w = s.toLowerCase().match(/[a-z']+/g) || [], en = w.filter(x => /^(the|you|and|what|is|it|to|i|that|this|we|of|don't|i'm|it's)$/.test(x)).length;
+  return w.length && en / w.length > 0.08 ? 'en' : null;
 }
 // main subtitles on and you had a 2nd language before: look for this video's file in that language
 (() => {

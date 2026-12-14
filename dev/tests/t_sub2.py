@@ -47,4 +47,18 @@ with sync_playwright() as p:
     h.ev("() => closeSubModal()")
     # main subtitles style still works with the HI filter on
     errs(h, g); b.close()
+# an untagged English file ("Show.S02E03.srt") is recognised by its text
+H.TREE['SUBSDIR00002'].append(('EPSUBDIR0003', 'Show.S02E03.WEB-GRP', H.FOLDER))
+H.TREE['EPSUBDIR0003'] = [('subS2E3xx000', 'Show.S02E03.srt', 'x'), ('subS2E3ar000', 'Show.S02E03.ar.srt', 'x')]
+H.TREE['S2FOLDER0001'].append(('vidS2E300001', 'Show.S02E03.mp4', 'video/mp4'))
+H.PARENT.update({c[0]: p for p, kids in H.TREE.items() for c in kids})
+H.SRT = "1\n00:00:01,000 --> 00:00:05,000\nWhat is this? I don't know what you mean.\n\n2\n00:00:06,000 --> 00:00:09,000\nThat is it, and you know it.\n"
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { store.set('sub2Lang', 'en'); store.set('subLang', 'ar'); S.path = [{id:'ROOTFOLDER01',name:'Library'},{id:'SHOWFOLDER01',name:'My Show'},{id:'S2FOLDER0001',name:'Season 2'}]; renderLib(); }"); d.wait(1500)
+    h.ev("() => { S.bypassPick = true; loadFile(S.folderOf['vidS2E300001'].list[S.folderOf['vidS2E300001'].i], true); S.bypassPick=false; }"); d.wait(5000)
+    x = h.ev(BOX); print('ep3', x)
+    check('untagged English file found as 2nd by its text', x['sub'] == 'subS2E3ar000' and x['s2'] == 'subS2E3xx000', x)
+    check('textLang', h.ev("() => [textLang('1\\n00:00:01,000 --> 00:00:02,000\\nWhat is this? I don\\'t know what you mean, and that is it.'), textLang('مرحبا كيف حالك يا صديقي العزيز اليوم'), textLang('12345')]") == ['en', 'ar', None])
+    errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
