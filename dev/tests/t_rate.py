@@ -25,6 +25,7 @@ with sync_playwright() as p:
     h.ev("() => { stopPlayback(true); }"); d.wait(1000)
     h.ev("() => { S.sgView = 'hist'; renderHistory(); }"); d.wait(500)
     t = h.ev("() => (document.querySelector('#sgBody .hb.rate') || {}).textContent"); check('History shows the stars', t == 'You ★★★★ · Guesty ★★★★★', t)
+    fv = h.ev("() => [...document.querySelectorAll('#sgBody .fav .fav-r')].map(x => x.textContent)"); check('favourites list', fv == ['A Movie (2020)you ★★★★ · Guesty ★★★★★'], fv)
     h.ev("() => { S.path = [{id:'ROOTFOLDER01',name:'Library'}]; renderLib(); }"); d.wait(1500)
     lr = h.ev("() => (document.querySelector('#libList .item[data-id=vidMovie00001] .lib-rate') || {}).textContent")
     check('library shows the ratings', lr and '★4 · ★5' in lr, lr)

@@ -204,6 +204,9 @@ body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:co
 #drawBar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;border-radius:12px;background:rgba(20,18,28,.88);font-size:13px}
 #drawBar[hidden]{display:none}
 .lib-rate{color:#ffc93c;font-size:12px;font-weight:600;margin-left:4px;white-space:nowrap}
+.fav .fav-r{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:9px;cursor:pointer}
+.fav .fav-r:hover{background:rgba(255,255,255,.06)}
+.fav .fav-r small{color:#ffc93c;font-size:11.5px}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9650,6 +9653,30 @@ new MutationObserver(() => {
     n.append(el('span', { class: 'lib-rate', title: [e.me ? `You: ${e.me}/5` : '', e.peer ? `${S.peerName || 'Partner'}: ${e.peer}/5` : ''].filter(Boolean).join(', '), text: ' ' + t }));
   });
 }).observe($('#libList'), { childList: true, subtree: true });
+
+/* History: "Your favourites" under the time watched together: the films you two rated highest */
+(() => {
+  const o = renderHistory; renderHistory = (...a) => {
+    const r = o(...a);
+    try {
+      const all = ratings(), rows = Object.keys(all).map(k => {
+        const e = all[k], n = [e.me, e.peer].filter(Boolean);
+        return { k, e, avg: n.length ? n.reduce((x, y) => x + y, 0) / n.length : 0, both: n.length === 2 };
+      }).filter(x => x.avg >= 4).sort((x, y) => (y.avg - x.avg) || (y.both - x.both) || (y.e.at - x.e.at)).slice(0, 5);
+      if (rows.length) {
+        const box = el('div', { class: 'tog fav' }, el('div', { class: 'tog-h', text: '⭐ Your favourites' }),
+          ...rows.map(x => {
+            const f = { kind: x.k.startsWith('yt:') ? 'yt' : 'drive', id: x.k.slice(x.k.indexOf(':') + 1), name: x.e.name || '' };
+            const st = [x.e.me ? `you ${'★'.repeat(x.e.me)}` : '', x.e.peer ? `${S.peerName || 'partner'} ${'★'.repeat(x.e.peer)}` : ''].filter(Boolean).join(' · ');
+            return el('div', { class: 'fav-r', title: 'Watch again', onclick: () => loadFile(f, true) }, el('b', { dir: 'auto', text: displayName(f) }), el('small', { text: st }));
+          }));
+        const after = $('#sgBody .tog') || $('#sgBody .h-top');
+        if (after) after.after(box); else $('#sgBody').prepend(box);
+      }
+    } catch (e) {}
+    return r;
+  };
+})();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();

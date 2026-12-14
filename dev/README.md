@@ -107,6 +107,12 @@ library marks, next-season jump, sync status. See the git log for details.
   skipped); swipe up past full volume → boost; online subtitles as 2nd; N = night mode. Tests: `t_vnote`,
   `t_hold`, `t_point`, `t_rate`, `t_still`, `t_autosync` (makes its own tone-burst video), `t_swipeboost`,
   `t_sub2online` (fake SubDL). `setup.sh` now also makes `vhevc.mp4`. Full suite run: all pass.
+  Later the same day: pinch out/in to fill the screen (`#stage.fill`, not remembered; `picRect` follows it);
+  player menu → 📺 Episodes; ✏️ draw on the picture (`DR`, `draw` messages, a canvas over the video that only
+  takes pointer events while drawing; D / Esc); the phone's Back also closes the player menu and stops
+  drawing / pointing / recording; long menus scroll (`#vmenu` max-height; scrolling inside it no longer closes it);
+  star ratings in the library. Tests: `t_fill`, `t_eps`, `t_draw`, `t_backx`; `t_autosync` also checks speech over
+  music with loud effects. Note: "Seen" under messages already existed (search before adding chat features).
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode

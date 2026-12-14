@@ -104,5 +104,6 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Ratings:** at the end of a film the chat asks how it was; your stars go to your partner and History shows both.
 - **Still watching?** If nobody on either side touched anything for 100 minutes, the next episode waits for a tap (Settings to turn it off).
 - **Subtitle timing by listening:** CC → **🪄 Fix timing by listening** listens to the voices for about a minute and lines the subtitles up (Drive videos). **N** turns night mode on and off; on phones, swiping up on the right side past full volume goes on into the boost.
+- **On the picture:** pinch out on a phone to fill the screen (pinch in for the whole picture), press **D** (or the player menu → *Draw on the picture*) to draw lines your partner sees, and the player menu's **📺 Episodes** lists the season, handy in fullscreen.
 - **Sync status:** next to the connection status you see "✓ in sync" or how many seconds apart you are; tap it to snap back together.
 - **Notifications:** the Android app notifies you of your partner's messages while it's in the background; the browser version can too (Settings → While watching).
