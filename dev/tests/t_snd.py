@@ -6,8 +6,8 @@ H.VID = 'vlong.mp4'
 fresh()
 LEVEL = """() => new Promise(res => {   // is sound actually coming out of the graph (not silence from a tainted element)?
   const S2 = window.__snd; if (!S2 || !S2.lim) return res(-1);
-  const an = S2.ctx.createAnalyser(); an.fftSize = 2048; S2.lim.connect(an);
-  setTimeout(() => { const a = new Float32Array(2048); an.getFloatTimeDomainData(a); let m = 0; a.forEach(x => m = Math.max(m, Math.abs(x))); try { S2.lim.disconnect(an); } catch (e) {} res(+m.toFixed(3)); }, 400);
+  const an = S2.ctx.createAnalyser(); an.fftSize = 2048; S2.gain.connect(an);
+  setTimeout(() => { const a = new Float32Array(2048); an.getFloatTimeDomainData(a); let m = 0; a.forEach(x => m = Math.max(m, Math.abs(x))); try { S2.gain.disconnect(an); } catch (e) {} res(+m.toFixed(3)); }, 400);
 })"""
 ST = "() => ({co: video.crossOrigin, hooked: !!(window.__snd && window.__snd.src), ctx: window.__snd && window.__snd.ctx && window.__snd.ctx.state, gain: window.__snd && window.__snd.gain && +window.__snd.gain.gain.value.toFixed(2), chip: document.querySelector('#sndChip').hidden ? '' : document.querySelector('#sndChip').textContent, t: +video.currentTime.toFixed(1), paused: video.paused, failed: window.__snd.failed})"
 ok = True
