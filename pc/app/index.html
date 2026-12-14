@@ -227,6 +227,10 @@ body #diagModal{z-index:130}
 #msgs .mrow.chit .msg{box-shadow:0 0 0 1px rgba(255,201,60,.5)}
 #msgs .mrow.chcur .msg{box-shadow:0 0 0 2px #ffc93c}
 .main:fullscreen #chatFindBtn{display:none}
+.mom-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.mom-c{flex:none;width:150px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.mom-c img{width:150px;height:84px;border-radius:8px;object-fit:cover;background:#000}
+.mom-c small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -10009,6 +10013,55 @@ document.addEventListener('keydown', e => {
   btn.onclick = () => { bar.hidden = !bar.hidden; if (!bar.hidden) setTimeout(() => inp.focus(), 30); else close(); };
   let tm = 0; inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 150); });
   inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(e.shiftKey ? 1 : -1); else if (e.key === 'Escape') close(); });
+})();
+
+/* 📌 moments you shared (📸) are kept on this device and shown in History: tap one to go back to it */
+(() => {
+  const om = shareMoment; shareMoment = async (...a) => {
+    const f = S.current; let t = 0; try { t = P.time(); } catch (e) {}
+    const before = $$('#msgs .chat-img').length;
+    const r = await om(...a);
+    try {
+      const im = [...$$('#msgs .chat-img')].pop();
+      if (f && im && $$('#msgs .chat-img').length > before) {
+        const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90;
+        const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 160, 90);
+        await new Promise(res => { if (im.complete) res(); else im.onload = res; setTimeout(res, 2000); });
+        const sc = Math.min(160 / (im.naturalWidth || 160), 90 / (im.naturalHeight || 90)), w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+        g.drawImage(im, (160 - w) / 2, (90 - h) / 2, w, h);
+        const list = store.get('moments', []);
+        list.push({ kind: f.kind === 'yt' ? 'yt' : 'drive', id: f.id, name: str(f.name, 200), t: Math.round(t * 10) / 10, at: Date.now(), th: cv.toDataURL('image/jpeg', 0.6) });
+        while (list.length > 60) list.shift();
+        store.set('moments', list);
+      }
+    } catch (e) {}
+    return r;
+  };
+  // going back to a moment: the video (through the usual pick step if it's another one), then the spot
+  window.goMoment = m => {
+    const f = { kind: m.kind, id: m.id, name: m.name };
+    if (S.current && S.current.id === m.id) { userSeek(m.t); return; }
+    S.momentSeek = { id: m.id, t: m.t, until: Date.now() + 60000 };
+    loadFile(f, true);
+  };
+  video.addEventListener('playing', () => {
+    const ms = S.momentSeek;
+    if (ms && S.current && S.current.id === ms.id && Date.now() < ms.until) { S.momentSeek = null; setTimeout(() => userSeek(ms.t), 300); }
+  });
+  const rh = renderHistory; renderHistory = (...a) => {
+    const r = rh(...a);
+    try {
+      const list = store.get('moments', []).slice().reverse();
+      if (list.length) {
+        const box = el('div', { class: 'tog mom' }, el('div', { class: 'tog-h', text: '📌 Your moments' }),
+          el('div', { class: 'mom-row' }, ...list.slice(0, 30).map(m => el('div', { class: 'mom-c', title: `${displayName(m)} · ${fmtTime(m.t)}`, onclick: () => goMoment(m) },
+            el('img', { src: m.th, alt: '' }), el('small', { dir: 'auto', text: `${fmtTime(m.t)} · ${displayName(m)}` })))));
+        const after = [...$$('#sgBody .tog')].pop() || $('#sgBody .h-top');
+        if (after) after.after(box); else $('#sgBody').prepend(box);
+      }
+    } catch (e) {}
+    return r;
+  };
 })();
 
 /* ---------- boot ---------- */
