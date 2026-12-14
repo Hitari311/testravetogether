@@ -6906,7 +6906,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['R', 'What did they say? Back 10 s, with subtitles for you'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
@@ -9675,6 +9675,69 @@ new MutationObserver(() => {
       }
     } catch (e) {}
     return r;
+  };
+})();
+
+/* ⟲ "What did they say?" (R, or the player menu): back 10 seconds for both of you, and if your subtitles are off,
+   this video's subtitles show on your screen alone for the next 20 seconds */
+S.tmpSub = null; // { vid, cues, until }
+async function subsOfVideo(cur) {
+  const out = [], b = baseName(cur.name || ''), k = epCode(cur.name || '');
+  const mine = f => { if (!SUB_EXT.test(f.name)) return false; const n = baseName(f.name); return n.startsWith(b) || (k && epCode(n) === k); };
+  const dirs = [];
+  const own = subDirFor(cur); if (own) dirs.push({ id: own, all: true });
+  let folder = S.folderOf[cur.id] && S.folderOf[cur.id].folder;
+  if (!folder && cfg.apiKey) { try { const j = await (await fetch(`${API}/${cur.id}?fields=parents&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`, { headers: authHeaders() })).json(); folder = j.parents && j.parents[0]; } catch (e) {} }
+  if (folder) dirs.push({ id: folder, all: false });
+  for (let i = 0; i < dirs.length && i < 5; i++) {
+    let files = []; try { files = await listFolder(dirs[i].id); } catch (e) { continue; }
+    files.filter(f => SUB_EXT.test(f.name) && (dirs[i].all || mine(f))).forEach(f => out.push(f));
+    if (!dirs[i].all) { const sd = files.find(f => f.mimeType === 'application/vnd.google-apps.folder' && SUBS_DIR.test(f.name.trim())); if (sd) dirs.push({ id: sd.id, all: false }); }
+  }
+  return out;
+}
+function drawTmpSub() {
+  const ts = S.tmpSub, box = $('#subBox'); if (!box) return;
+  if (!ts || S.subCues || !S.current || ts.vid !== S.current.id || Date.now() > ts.until) {
+    if (ts && !S.subCues) { box.innerHTML = ''; S.subKey = null; }
+    if (ts && (Date.now() > ts.until || !S.current || ts.vid !== S.current.id || S.subCues)) { S.tmpSub = null; clearInterval(S.tmpSubT); }
+    return;
+  }
+  let t = 0; try { t = P.time(); } catch (e) {}
+  const show = ts.cues.filter(c => t >= c.s && t < c.e), key = 'tmp:' + show.map(c => c.s).join(',');
+  if (key === ts.key && (!show.length || box.querySelector('.cue'))) return; ts.key = key;
+  box.innerHTML = '';
+  show.forEach((c, i) => { if (i) box.append(document.createElement('br')); const sp = el('span', { class: 'cue', dir: 'auto' }); sp.append(cueNodes(c.text)); box.append(sp); });
+}
+async function whatDidTheySay() {
+  const cur = S.current; if (!cur) return;
+  userSeek(Math.max(0, P.time() - 10));
+  if (S.subCues && S.subCues.length) return; // subtitles are on already
+  if ((cur.kind || 'drive') !== 'drive') return toast('⟲ Back 10 seconds');
+  toast('⟲ Back 10 seconds, with subtitles for you', 1800);
+  try {
+    let id = cur.sub, name = '';
+    if (!id) { const f = pickSubFile(await subsOfVideo(cur)); if (f) { id = f.id; name = f.name; } }
+    if (!id) return toast('⟲ Back 10 seconds (no subtitles found for this video)');
+    const cues = parseVtt(decodeSub(await fetchBinary(mediaUrl(id))));
+    if (S.current !== cur || S.subCues) return;
+    S.tmpSub = { vid: cur.id, cues, until: Date.now() + 20000 + 1500, key: null };
+    clearInterval(S.tmpSubT); S.tmpSubT = setInterval(drawTmpSub, 150); drawTmpSub();
+  } catch (e) { toast('⟲ Back 10 seconds (the subtitles didn\'t load)'); }
+}
+(() => {
+  document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.code === 'KeyR' && S.current && $('#room').classList.contains('active')) { e.preventDefault(); whatDidTheySay(); }
+  });
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const it = { i: '💬', t: 'What did they say? (back 10 s with subtitles)', fn: () => whatDidTheySay() };
+      const at = items.findIndex(i => i && i.t === 'Back 10 seconds');
+      items = [...items.slice(0, at + 1), it, ...items.slice(at + 1)];
+    }
+    return ov(x, y, title, items);
   };
 })();
 
