@@ -199,6 +199,10 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 #gestHud.boost .pc{color:#ffb3c8}
 body #stage.fill video{object-fit:cover}
 body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain}
+#drawCv{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none}
+#stage.drawing #drawCv{pointer-events:auto;cursor:crosshair;touch-action:none}
+#drawBar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;border-radius:12px;background:rgba(20,18,28,.88);font-size:13px}
+#drawBar[hidden]{display:none}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -4032,7 +4036,7 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
   const NB = window.DWNative && window.DWNative.setBrightness ? window.DWNative : null;
   const IB = !NB && window.DWiOS && window.DWiOS.setBrightness ? window.DWiOS : null;
   const NV = window.DWNative && window.DWNative.setMediaVolume ? window.DWNative : null;
-  const SKIP = 'button, input, select, textarea, a, #ctl, #fsBar, #seek, #subBox, #pickBar, #fsChat, #msgs, #fsIcons, .side, #lockFloat, #skipTop';
+  const SKIP = 'button, input, select, textarea, a, #ctl, #fsBar, #seek, #subBox, #pickBar, #fsChat, #msgs, #fsIcons, .side, #lockFloat, #skipTop, #drawCv';
   let g = null, hudT = 0, pageBright = 1, iosBright = IB ? Number(IB.brightness) || 0.5 : 0.5;
   const clamp = v => Math.max(0, Math.min(1, v));
   const getBright = () => NB ? clamp(Number(NB.getBrightness())) : IB ? iosBright : pageBright;
@@ -6898,7 +6902,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
@@ -9020,7 +9024,7 @@ async function shareMoment() {
    turn a long press into a context menu; the tap that ends the hold doesn't also play/pause */
 (() => {
   const stage = $('#stage'); let lp = null;
-  const SKIP = 'button, input, select, textarea, a, #ctl, #fsBar, #seek, #pickBar, #fsChat, #msgs, #fsIcons, .side, #lockFloat, #skipTop, #suggest, #vmenu';
+  const SKIP = 'button, input, select, textarea, a, #ctl, #fsBar, #seek, #pickBar, #fsChat, #msgs, #fsIcons, .side, #lockFloat, #skipTop, #suggest, #vmenu, #drawCv';
   stage.addEventListener('touchstart', e => {
     clearTimeout(lp && lp.t); lp = null;
     if (e.touches.length !== 1 || !S.current || (e.target.closest && e.target.closest(SKIP))) return;
@@ -9524,6 +9528,102 @@ document.addEventListener('scroll', e => { if (e.target !== $('#vmenu')) closeVm
     }
     return ov(x, y, title, items);
   };
+})();
+
+/* ✏️ draw on the picture together: the player menu → "Draw on the picture" (or D), then drag. Lines show on both
+   screens at the same spot of the picture and fade away after a few seconds. Esc, D or the ✕ ends drawing. */
+const DR = { on: false, cv: null, strokes: {}, raf: 0, mine: null, buf: [], sendT: 0 };
+function drCanvas() {
+  if (DR.cv) return DR.cv;
+  DR.cv = el('canvas', { id: 'drawCv' }); $('#stage').append(DR.cv);
+  DR.bar = el('div', { id: 'drawBar', hidden: true }, el('span', { text: '✏️ Drawing: drag on the picture' }), el('button', { type: 'button', class: 'icon', text: '✕', title: 'Stop drawing (Esc)', onclick: () => drMode(false) }));
+  $('#stage').append(DR.bar);
+  return DR.cv;
+}
+function drMode(on) {
+  drCanvas(); DR.on = !!on && !!S.current;
+  $('#stage').classList.toggle('drawing', DR.on); DR.bar.hidden = !DR.on;
+  if (DR.on) toast('✏️ Drag on the picture to draw; your partner sees it', 2200);
+}
+function drPaint() {
+  DR.raf = 0;
+  const cv = drCanvas(), st = $('#stage'), w = st.clientWidth, h = st.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const pr = picRect(), sr = st.getBoundingClientRect(); if (!pr) return;
+  const now = Date.now(); let alive = false;
+  Object.keys(DR.strokes).forEach(k => {
+    const s = DR.strokes[k], age = now - s.last, a = s.done ? Math.max(0, 1 - Math.max(0, age - 2500) / 1500) : 1;
+    if (a <= 0) { delete DR.strokes[k]; return; }
+    alive = true;
+    g.globalAlpha = a; g.lineWidth = Math.max(3, pr.width / 220); g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = s.c; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 4;
+    g.beginPath();
+    s.pts.forEach(([x, y], i) => { const px = pr.left - sr.left + x * pr.width, py = pr.top - sr.top + y * pr.height; i ? g.lineTo(px, py) : g.moveTo(px, py); });
+    if (s.pts.length === 1) g.lineTo(pr.left - sr.left + s.pts[0][0] * pr.width + 0.1, pr.top - sr.top + s.pts[0][1] * pr.height);
+    g.stroke();
+  });
+  g.globalAlpha = 1;
+  if (alive) DR.raf = requestAnimationFrame(drPaint);
+}
+const drKick = () => { if (!DR.raf) DR.raf = requestAnimationFrame(drPaint); };
+function drAdd(id, pts, c, done) {
+  const s = DR.strokes[id] || (DR.strokes[id] = { pts: [], c, done: false, last: Date.now() });
+  pts.forEach(p => { if (s.pts.length < 2000) s.pts.push(p); });
+  s.last = Date.now(); if (done) s.done = true; drKick();
+}
+function drFlush(done) {
+  clearTimeout(DR.sendT); DR.sendT = 0;
+  if (!DR.mine) return;
+  send({ type: 'draw', id: DR.mine.id, pts: DR.buf, c: DR.mine.c, end: !!done });
+  DR.buf = [];
+}
+(() => {
+  drCanvas();
+  const norm = e => { const pr = picRect(); if (!pr) return null; return [+((e.clientX - pr.left) / pr.width).toFixed(4), +((e.clientY - pr.top) / pr.height).toFixed(4)]; };
+  DR.cv.addEventListener('pointerdown', e => {
+    if (!DR.on) return; e.preventDefault(); e.stopPropagation();
+    DR.cv.setPointerCapture(e.pointerId);
+    const p = norm(e); if (!p) return;
+    DR.mine = { id: Math.random().toString(36).slice(2, 9), c: '#7ad7ff' };
+    DR.buf = [p]; drAdd(DR.mine.id, [p], DR.mine.c, false);
+    DR.sendT = setTimeout(() => drFlush(false), 60);
+  });
+  DR.cv.addEventListener('pointermove', e => {
+    if (!DR.on || !DR.mine) return;
+    const p = norm(e); if (!p) return;
+    DR.buf.push(p); drAdd(DR.mine.id, [p], DR.mine.c, false);
+    if (!DR.sendT) DR.sendT = setTimeout(() => drFlush(false), 60);
+  });
+  const up = () => { if (!DR.mine) return; drAdd(DR.mine.id, [], DR.mine.c, true); drFlush(true); DR.mine = null; };
+  DR.cv.addEventListener('pointerup', up); DR.cv.addEventListener('pointercancel', up);
+  const o = handle; handle = async d => {
+    if (d && d.type === 'draw' && (S.isHost || S.welcomed)) {
+      if (!S.current || typeof d.id !== 'string' || !Array.isArray(d.pts)) return;
+      const pts = d.pts.slice(0, 400).filter(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= -0.2 && v <= 1.2));
+      drAdd('p' + str(d.id, 12), pts, '#ff5d8f', !!d.end);
+      return;
+    }
+    return o(d);
+  };
+  document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && DR.on) drMode(false);
+    else if (e.code === 'KeyD' && S.current && $('#room').classList.contains('active')) drMode(!DR.on);
+  });
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const it = { i: '✏️', t: DR.on ? 'Stop drawing' : 'Draw on the picture (D)', fn: () => drMode(!DR.on) };
+      const at = items.findIndex(i => i && i.i === '👆');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
+  };
+  // a new video or leaving ends drawing and clears it
+  const ol = loadFile; loadFile = (f, b) => { DR.strokes = {}; drMode(false); drKick(); return ol(f, b); };
+  addEventListener('resize', drKick);
+  window.__dr = DR;
 })();
 
 /* ---------- boot ---------- */
