@@ -197,6 +197,7 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 .as-row button{font-size:13px;padding:7px 14px}
 #gestHud.boost .bar i{background:linear-gradient(#ff5d8f,#ffb35d)}
 #gestHud.boost .pc{color:#ffb3c8}
+body #stage.fill video{object-fit:cover}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9463,6 +9464,41 @@ async function asStart() {
     const r = await od(...a);
     if (S.subText && sndDrive()) setTimeout(() => sysMsg('💡 Online subtitles are often a little early or late: CC → 🪄 Fix timing by listening lines them up'), 400);
     return r;
+  };
+})();
+
+/* ⤢ fill the screen: pinch out on the video (phones) or the player menu → "Fill the screen" zooms a wide film to fill a
+   tall-ratio phone screen (the edges get cut off); pinch in (or the menu again) shows the whole picture. Just for you. */
+function setFill(on, quiet) {
+  $('#stage').classList.toggle('fill', !!on);
+  if (!quiet) toast(on ? '⤢ Zoomed to fill the screen' : '⤡ Whole picture', 1200);
+}
+(() => {
+  const stage = $('#stage'); let pz = null;
+  const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  stage.addEventListener('touchstart', e => { pz = e.touches.length === 2 && S.current ? { d0: dist(e), done: false } : null; }, { passive: true });
+  stage.addEventListener('touchmove', e => {
+    if (!pz || pz.done || e.touches.length !== 2) return;
+    const r = dist(e) / (pz.d0 || 1);
+    if (r > 1.18 && !stage.classList.contains('fill')) { pz.done = true; setFill(true); }
+    else if (r < 0.85 && stage.classList.contains('fill')) { pz.done = true; setFill(false); }
+  }, { passive: true });
+  stage.addEventListener('touchend', e => { if (e.touches.length < 2) pz = null; }, { passive: true });
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const on = $('#stage').classList.contains('fill');
+      const it = { i: on ? '⤡' : '⤢', t: on ? 'Show the whole picture' : 'Fill the screen (cuts the edges)', fn: () => setFill(!on) };
+      const at = items.findIndex(i => i && i.i === '⛶');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
+  };
+  // pointing measures the picture as it's shown
+  const pr = picRect; picRect = () => {
+    if (!$('#stage').classList.contains('fill') || (P.embed && P.embed())) return pr();
+    const r = video.getBoundingClientRect(); if (!r.width || !r.height) return null;
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9, s = Math.max(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
+    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
   };
 })();
 
