@@ -50,3 +50,34 @@ with sync_playwright() as p:
     o = h.ev("() => S.subOffset"); check('wrong subtitles: left alone', o == 0, o)
     errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
+
+# a harder mix: speech-like noise bursts over background music with loud "explosions" that don't match the lines
+def make_hard():
+    random.seed(11)
+    wins, t = [], 1.0
+    while t < 115:
+        d = random.uniform(0.8, 3.5); wins.append((round(t, 2), round(t + d, 2))); t += d + random.uniform(0.6, 4.0)
+    booms = [(random.uniform(5, 110),) for _ in range(6)]
+    gate = '+'.join(f'between(t,{a},{b})' for a, b in wins)
+    boom = '+'.join(f'between(t,{x[0]:.2f},{x[0]+1.2:.2f})' for x in booms)
+    fc = (f"anoisesrc=d=120:c=white:r=44100:a=0.5,bandpass=f=1000:width_type=h:w=1800,volume='0.9*({gate})*(0.6+0.4*sin(2*PI*4*t))':eval=frame[sp];"
+          f"aevalsrc='0.08*(sin(2*PI*110*t)+sin(2*PI*220*t)+0.6*sin(2*PI*330*t)+0.4*sin(2*PI*660*t)+0.3*sin(2*PI*1320*t))':s=44100:d=120[mu];"
+          f"anoisesrc=d=120:c=pink:r=44100:a=0.8,volume='({boom})':eval=frame[bo];"
+          f"[sp][mu][bo]amix=inputs=3:normalize=0[a]")
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=15:duration=120',
+      '-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', '/tmp/pt/vhard.mp4'], check=True)
+    return wins
+    
+HARD = make_hard()
+H.VID = 'vhard.mp4'
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000)
+    h.ev("t => applySubText(t, 'late.srt')", 'WEBVTT\n\n' + srt(HARD, 1.4).replace(',', '.'))
+    h.ev("() => P.play()"); d.wait(300)
+    h.ev("() => { window.__as.need = 60; asStart(); }")
+    d.wait(68000)
+    o = h.ev("() => S.subOffset"); check('music + explosions: 1.4 s late → moved back', o is not None and abs(o + 1.4) <= 0.2, o)
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')
