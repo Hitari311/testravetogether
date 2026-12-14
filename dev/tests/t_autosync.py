@@ -1,0 +1,52 @@
+import sys, os, random, subprocess, json; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import h as H
+from h import *
+# 🪄 subtitle timing by listening: a video with "talking" (tone bursts) and subtitles 2 s late → moved 2 s earlier;
+# subtitles that don't match the talking → left alone
+fresh()
+def make():
+    random.seed(5); wins, t = [], 1.0
+    while t < 115:
+        d = random.uniform(0.8, 3.5); wins.append((round(t, 2), round(t + d, 2))); t += d + random.uniform(0.6, 4.0)
+    expr = '+'.join(f'between(t,{a},{b})' for a, b in wins)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=15:duration=120',
+      '-f', 'lavfi', '-i', f"aevalsrc='0.5*sin(2*PI*700*t)*sin(2*PI*3*t)*({expr})+0.003*(random(0)-0.5)':s=44100:d=120",
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', '/tmp/pt/vspeech.mp4'], check=True)
+    return wins
+WINS = make()
+def srt(wins, shift):
+    f = lambda x: '%02d:%02d:%02d,%03d' % (x // 3600, x % 3600 // 60, int(x % 60), round((x % 1) * 1000) % 1000)
+    return ''.join(f'{i + 1}\n{f(a + shift)} --> {f(b + shift)}\nline {i + 1}\n\n' for i, (a, b) in enumerate(wins))
+ok = True
+def check(name, cond, info=''):
+    global ok
+    print(('PASS ' if cond else 'FAIL ') + name, info)
+    ok = ok and cond
+H.VID = 'vspeech.mp4'
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000)
+    h.ev("t => applySubText(t, 'late.srt')", 'WEBVTT\n\n' + srt(WINS, 2.0).replace(',', '.'))
+    h.ev("() => P.play()"); d.wait(500)
+    h.ev("() => { window.__as.need = 45; asStart(); }")
+    d.wait(52000)
+    o = h.ev("() => S.subOffset"); go = g.ev("() => S.subOffset")
+    print('log', h.ev("() => (window.__dlog || []).filter ? '' : ''"), o, go)
+    check('2 s late subtitles moved 2 s earlier', o is not None and abs(o + 2.0) <= 0.2, o)
+    check('for both', go == o, go)
+    check('normal sound path when no boost (no limiter)', h.ev("() => !!window.__snd.src") )
+    errs(h, g); b.close()
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000)
+    random.seed(99); other, t = [], 1.0
+    while t < 115:
+        dd = random.uniform(0.8, 3.5); other.append((round(t, 2), round(t + dd, 2))); t += dd + random.uniform(0.6, 4.0)
+    h.ev("t => applySubText(t, 'other.srt')", 'WEBVTT\n\n' + srt(other, 0).replace(',', '.'))
+    h.ev("() => P.play()"); d.wait(500)
+    h.ev("() => { window.__as.need = 45; asStart(); }")
+    d.wait(52000)
+    o = h.ev("() => S.subOffset"); check('wrong subtitles: left alone', o == 0, o)
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')

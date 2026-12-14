@@ -193,6 +193,8 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 .rate-card .stars button.on{color:#ffc93c;text-shadow:0 0 8px rgba(255,201,60,.5)}
 .rate-card small{font-size:12px;opacity:.8}
 .hb.rate{color:#ffc93c}
+.as-row{display:flex;justify-content:center;margin-top:8px}
+.as-row button{font-size:13px;padding:7px 14px}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9339,6 +9341,98 @@ S.lastAct = Date.now(); S.peerAct = Date.now();
   $('#fStill').onchange = () => { cfg.still = $('#fStill').checked; store.set('cfg', cfg); };
   // the side that held it back says so too
   const os = send; send = d => { if (d && d.type === 'stillq') sysMsg('😴 Nobody touched anything for a while, so the next episode is waiting: tap ▶ Keep watching'); return os(d); };
+})();
+
+/* 🪄 subtitle timing, found by listening: while the video plays for about a minute, the app listens for voices (the
+   sound's speech band, through the same Web Audio hook as the volume boost) and slides the subtitles until their lines
+   sit on top of the talking. If it can't tell (music, silence, no clear match), it says so and changes nothing.
+   Drive videos. The result is applied like the timing buttons (for both, unless "Just me" is chosen). */
+const AS = { on: false, samples: [], an: null, t: 0, buf: null, startT: 0, need: 70 };
+function asBand() {
+  // energy between ~300 and ~3400 Hz, where voices are
+  const an = AS.an, n = an.frequencyBinCount, rate = SND.ctx.sampleRate, hz = rate / 2 / n;
+  if (!AS.buf || AS.buf.length !== n) AS.buf = new Float32Array(n);
+  an.getFloatFrequencyData(AS.buf);
+  let e = 0; const a = Math.floor(300 / hz), b = Math.min(n - 1, Math.ceil(3400 / hz));
+  for (let i = a; i <= b; i++) e += Math.pow(10, AS.buf[i] / 10);
+  return Math.log10(e + 1e-12);
+}
+function asSolve(samples, cues, off0) {
+  // samples: [{t, v}] (t = video time); cues shown at [s + off, e + off]. Find the extra shift d (−15…+15 s) that lines
+  // the "a line is showing" windows up best with "someone is talking".
+  const vs = samples.map(x => x.v), mean = vs.reduce((a, b) => a + b, 0) / vs.length;
+  const sd = Math.sqrt(vs.reduce((a, b) => a + (b - mean) * (b - mean), 0) / vs.length) || 1;
+  const z = vs.map(v => (v - mean) / sd);
+  const starts = cues.map(c => c.s), ends = cues.map(c => c.e);
+  const on = t => { // is a cue covering time t (cue times, before the offset)?
+    let lo = 0, hi = starts.length - 1, k = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (starts[m] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+    for (let i = k; i >= 0 && i > k - 4; i--) if (t >= starts[i] && t < ends[i]) return 1;
+    return 0;
+  };
+  const score = d => { let s = 0, n1 = 0; samples.forEach((x, i) => { const c = on(x.t - off0 - d); s += c * z[i]; n1 += c; }); return n1 ? s / Math.sqrt(n1) : -1e9; };
+  const res = [];
+  for (let d = -15; d <= 15.001; d += 0.1) res.push({ d: Math.round(d * 10) / 10, s: score(d) });
+  const best = res.reduce((a, b) => b.s > a.s ? b : a);
+  const away = res.filter(r => Math.abs(r.d - best.d) > 1.5).map(r => r.s).sort((a, b) => b - a);
+  const second = away[0] != null ? away[0] : -1e9;
+  const zero = res.find(r => r.d === 0).s;
+  const covered = samples.filter(x => on(x.t - off0 - best.d)).length / samples.length;
+  return { d: best.d, best: best.s, second, zero, covered, sure: best.s > 1.5 && best.s - second > 0.6 && covered > 0.12 && covered < 0.95 };
+}
+function asStatus(t) { const b = $('#asBtn'); if (b) b.textContent = t; }
+function asStop(msg) {
+  AS.on = false; clearInterval(AS.t);
+  try { if (AS.an && SND.src) SND.src.disconnect(AS.an); } catch (e) {}
+  AS.an = null;
+  asStatus('🪄 Fix timing by listening');
+  if (msg) toast(msg, 5000);
+}
+async function asStart() {
+  if (AS.on) return asStop('Stopped listening');
+  if (!S.subCues || !S.subCues.length) return toast('Turn on subtitles first');
+  if (!sndDrive()) return toast('This works on Drive videos');
+  // the sound has to go through Web Audio: hook it up (at normal volume) if it isn't yet
+  if (!SND.src) {
+    SND.forced = true; asStatus('🪄 Getting ready…');
+    sndApply(true);
+    const t0 = Date.now(); while (!SND.src && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 300));
+    if (!SND.src) { SND.forced = false; asStatus('🪄 Fix timing by listening'); return toast('Couldn\'t listen to this video\'s sound here'); }
+  }
+  AS.an = SND.ctx.createAnalyser(); AS.an.fftSize = 2048; AS.an.smoothingTimeConstant = 0.2;
+  SND.src.connect(AS.an);
+  AS.on = true; AS.samples = []; AS.vid = S.current.id;
+  if (P.paused()) toast('🪄 Press play: I\'m listening for about a minute');
+  else toast('🪄 Listening for about a minute: just keep watching');
+  AS.t = setInterval(() => {
+    if (!AS.on) return;
+    if (!S.current || S.current.id !== AS.vid || !S.subCues) return asStop('Stopped listening (the video or subtitles changed)');
+    if (P.paused() || video.seeking || video.readyState < 3 || video.muted) return; // (muted: the hook hears nothing)
+    AS.samples.push({ t: video.currentTime, v: asBand() });
+    const secs = AS.samples.length / 10;
+    asStatus(`🪄 Listening… ${Math.min(99, Math.round(secs / AS.need * 100))}%`);
+    if (secs >= AS.need) {
+      const r = asSolve(AS.samples, S.subCues, S.subOffset || 0);
+      dlog(`autosync: d=${r.d} best=${r.best.toFixed(2)} second=${r.second.toFixed(2)} zero=${r.zero.toFixed(2)} covered=${r.covered.toFixed(2)}`);
+      if (!r.sure) return asStop('🪄 Couldn\'t tell for sure (too little talking, or the lines don\'t match this video). Timing left as it was.');
+      if (Math.abs(r.d) < 0.15) return asStop('🪄 The timing already looks right');
+      setSubOffset((S.subOffset || 0) + r.d, true);
+      asStop(`🪄 Subtitles moved ${r.d > 0 ? 'later' : 'earlier'} by ${Math.abs(r.d).toFixed(1)}s (now ${fmtOff(S.subOffset)})`);
+    }
+  }, 100);
+}
+(() => {
+  const btn = el('button', { id: 'asBtn', type: 'button', class: 'ghost', text: '🪄 Fix timing by listening', title: 'Listens to the voices for about a minute and lines the subtitles up with them', onclick: () => asStart() });
+  $('.timing').after(el('div', { class: 'as-row' }, btn));
+  // hooked up only for this: normal sound, no limiter (see sndWire)
+  const ow = sndWire; sndWire = () => {
+    const r = ow();
+    try { if (AS.on && AS.an) SND.src.connect(AS.an); } catch (e) {} // (rewiring unplugs the listener too)
+    try { const c = sndCfg(); if (SND.src && c.boost <= 1 && !c.night) { SND.gain.disconnect(); SND.gain.connect(SND.ctx.destination); } } catch (e) {}
+    return r;
+  };
+  const ow2 = sndWanted; sndWanted = () => ow2() || !!SND.forced;
+  window.__as = AS;
 })();
 
 /* ---------- boot ---------- */
