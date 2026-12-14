@@ -3755,6 +3755,7 @@ async function subdlSearch() {
     const info = [sb.language || sb.lang, sb.season ? `S${sb.season}${sb.episode ? 'E' + sb.episode : ''}` : '', sb.author ? 'by ' + sb.author : ''].filter(Boolean).join(' · ');
     const el = itemEl('🌐', sb.release_name || sb.name || 'Subtitle', info);
     el.onclick = () => downloadOnlineSub(sb, url, ep);
+    el._sb = sb; el._url = url; el._ep = ep;
     list.append(el);
   });
 }
@@ -8999,6 +9000,43 @@ async function shareMoment() {
   // a native long-press menu counts as a hold too
   document.addEventListener('contextmenu', e => { if (COARSE && e.target.closest && e.target.closest('#stage')) S.lpUntil = Date.now() + 900; }, true);
   const ot = videoTap; videoTap = e => { if (S.lpUntil && Date.now() < S.lpUntil) return; return ot(e); };
+})();
+
+/* online subtitles (SubDL) can be the second subtitles too: "＋ 2nd" on each result */
+async function onlineSubFile(url, ep) {
+  const full = /^https?:/.test(url) ? url : 'https://dl.subdl.com' + (url.startsWith('/') ? '' : '/') + url;
+  const files = await unzipSubs(await fetchBinary(full));
+  if (!files.length) throw new Error('no .srt inside');
+  let pick = files[0];
+  if (files.length > 1 && ep) { const re = new RegExp('(?:[Ee]|x)0*' + ep + '(?!\\d)'); pick = files.find(f => re.test(f.name)) || files[0]; }
+  return pick;
+}
+(() => {
+  const o = subdlSearch; subdlSearch = async (...a) => {
+    const r = await o(...a);
+    $$('#subOnlineList .item, #soList .item').forEach(it => {
+      if (!it._url || it.querySelector('.sub2b')) return;
+      it.append(el('button', { class: 'ghost sm sub2b', type: 'button', text: '＋ 2nd', title: 'Show these as second subtitles, under the main ones (just for you)', onclick: async e => {
+        e.stopPropagation();
+        const cur = S.current;
+        if (!cur || P.embed()) return toast('Play a video first');
+        if (!S.subText) return toast('Turn on the main subtitles first, then add a second language');
+        toast('Downloading subtitles…');
+        try {
+          const f = await onlineSubFile(it._url, it._ep);
+          if (S.current !== cur) return;
+          const name = it._sb.release_name || f.name;
+          S.sub2 = { vid: cur.id, id: 'online:' + name, name, cues: parseVtt(decodeSub(f.data)) };
+          S.subKey = null; drawSubs();
+          const l = subLangGuess('x.' + String(it._sb.language || it._sb.lang || '').trim() + '.srt'); if (l) store.set('sub2Lang', l);
+          $('#subModal').hidden = true;
+          toast(`Second subtitles: ${name} (just for you)`);
+        } catch (err) { toast('Couldn\'t download these subtitles (' + err.message + '). Try another one.', 5000); }
+      } }));
+    });
+    return r;
+  };
+  $('#soGo').onclick = subdlSearch;
 })();
 
 /* ---------- boot ---------- */
