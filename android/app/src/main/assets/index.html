@@ -187,6 +187,12 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 @keyframes ptr{0%{transform:scale(.3);opacity:0}12%{transform:scale(1.15);opacity:1}25%{transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 @keyframes ptrRip{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.2);opacity:0}}
 #stage.pointing,#stage.pointing video{cursor:crosshair}
+.rate-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 14px}
+.rate-card .stars{display:flex;gap:2px}
+.rate-card .stars button{background:none;border:0;padding:2px 3px;font-size:26px;line-height:1;color:#8a8598;cursor:pointer}
+.rate-card .stars button.on{color:#ffc93c;text-shadow:0 0 8px rgba(255,201,60,.5)}
+.rate-card small{font-size:12px;opacity:.8}
+.hb.rate{color:#ffc93c}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9135,7 +9141,7 @@ function putAudio(id, src, dur) {
   $('#imgBtn').after(el('button', { class: 'icon', id: 'vnBtn', type: 'button', title: 'Record a voice note', text: '🎤', onclick: () => VN.rec ? vnStop(false) : vnStart() }),
     el('button', { class: 'icon', id: 'vnCancel', type: 'button', title: 'Throw this voice note away', text: '✕', hidden: true, onclick: () => vnStop(true) }));
   // narrow screens: the mic takes the send button's place while there's nothing typed (like other chat apps)
-  const swap = () => { const empty = !$('#chatIn').value.trim(), narrow = innerWidth < 520 || COARSE; $('.chatbar').classList.toggle('vn-swap', narrow); $('.chatbar').classList.toggle('vn-empty', empty || !!VN.rec); };
+  const swap = () => { const empty = !$('#chatIn').value.trim(), narrow = innerWidth < 520 || COARSE || ($('.chatbar').clientWidth > 0 && $('.chatbar').clientWidth < 440); $('.chatbar').classList.toggle('vn-swap', narrow); $('.chatbar').classList.toggle('vn-empty', empty || !!VN.rec); };
   $('#chatIn').addEventListener('input', swap); addEventListener('resize', swap); swap();
   const sc = $('#chatSend'); sc.addEventListener('click', () => setTimeout(swap, 0));
   $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') setTimeout(swap, 0); });
@@ -9215,6 +9221,73 @@ function pointAt(cx, cy) {
       items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
     }
     return ov(x, y, title, items);
+  };
+})();
+
+/* ⭐ rate films together: when you reach the end of a film (not episodes), the chat asks "How was it?" with five stars;
+   your stars go to your partner too, and History shows both ratings */
+function ratings() { return store.get('ratings', {}); }
+function rateSet(key, who, n, name) {
+  const all = ratings(); const e = all[key] || { name: str(name, 200) };
+  e[who] = n; e.at = Date.now(); if (name) e.name = str(name, 200);
+  all[key] = e;
+  const ks = Object.keys(all); if (ks.length > 800) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 800).forEach(k => delete all[k]);
+  store.set('ratings', all);
+  return e;
+}
+const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+function rateCard(f) {
+  const key = vKey(f), name = displayName(f);
+  if ($(`#msgs .rate-card[data-k="${CSS.escape(key)}"]`)) return;
+  const cur = (ratings()[key] || {}).me || 0;
+  const row = el('div', { class: 'stars' });
+  const paint = n => [...row.children].forEach((b, i) => { b.textContent = i < n ? '★' : '☆'; b.classList.toggle('on', i < n); });
+  for (let i = 1; i <= 5; i++) row.append(el('button', { type: 'button', text: '☆', title: `${i} out of 5`, onmouseenter: () => paint(i), onmouseleave: () => paint((ratings()[key] || {}).me || 0),
+    onclick: () => {
+      const e = rateSet(key, 'me', i, f.name); paint(i);
+      send({ type: 'rate', key, name: str(f.name, 200), n: i });
+      note.textContent = e.peer ? `You: ${stars(i)} · ${S.peerName || 'Partner'}: ${stars(e.peer)}` : 'Thanks! Your partner sees your stars.';
+    } }));
+  const note = el('small', { text: '' });
+  const atEnd = chatNearEnd();
+  $('#msgs').append(el('div', { class: 'sys rate-card', 'data-k': key }, el('div', { text: `🎬 How was “${name}”?` }), row, note));
+  paint(cur); stickChat(atEnd);
+}
+S.rateMinDur = 2400; // films: 40 minutes or more
+(() => {
+  const o = histDone; histDone = (f, who) => {
+    const r = o(f, who);
+    try {
+      let d = 0; try { d = duration(); } catch (e) {}
+      if (who === 'me' && f && S.current && f.id === S.current.id && !epCode(f.name || '') && d >= S.rateMinDur && !(ratings()[vKey(f)] || {}).me) rateCard(f);
+    } catch (e) {}
+    return r;
+  };
+  const oh = handle; handle = async d => {
+    if (d && d.type === 'rate' && (S.isHost || S.welcomed)) {
+      const n = Math.round(Number(d.n)), key = str(d.key, 120);
+      if (!(n >= 1 && n <= 5) || !/^(drive|yt):[\w-]{5,80}$/.test(key)) return;
+      const e = rateSet(key, 'peer', n, d.name);
+      const nm = displayName({ kind: key.startsWith('yt:') ? 'yt' : 'drive', id: key.slice(key.indexOf(':') + 1), name: e.name || '' });
+      sysMsg(`⭐ ${S.peerName || 'Your partner'} gave “${nm}” ${stars(n)}` + (e.me ? ` (you: ${stars(e.me)})` : ''));
+      const card = $(`#msgs .rate-card[data-k="${CSS.escape(key)}"] small`);
+      if (card && e.me) card.textContent = `You: ${stars(e.me)} · ${S.peerName || 'Partner'}: ${stars(n)}`;
+      return;
+    }
+    return oh(d);
+  };
+  // History: the stars next to each film
+  const rh = renderHistory; renderHistory = (...a) => {
+    const r = rh(...a);
+    try {
+      const all = ratings();
+      $$('#sgBody .hrow').forEach(row => {
+        const f = row.__file, e = f && all[vKey(f)]; if (!e || row.querySelector('.hb.rate')) return;
+        const bits = []; if (e.me) bits.push('You ' + '★'.repeat(e.me)); if (e.peer) bits.push(`${S.peerName || 'Partner'} ` + '★'.repeat(e.peer));
+        const b = row.querySelector('.h-badges'); if (b && bits.length) b.append(el('span', { class: 'hb rate', text: bits.join(' · ') }));
+      });
+    } catch (e) {}
+    return r;
   };
 })();
 

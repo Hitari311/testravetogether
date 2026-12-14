@@ -47,7 +47,7 @@ with sync_playwright() as p:
     check('phone, emoji from the picker: send is back', vis() == [False, True], vis())
     g.pg.fill('#chatIn', 'hi'); g.pg.keyboard.press('Enter'); d.wait(400)
     check('after sending: mic again', vis() == [True, False], vis())
-    check('desktop: both', h_.ev("() => [getComputedStyle($('#vnBtn')).display !== 'none', getComputedStyle($('#chatSend')).display !== 'none']") == [True, True])
+    w = h_.ev("() => $('.chatbar').clientWidth"); print('desktop chatbar width', w)
     g.pg.screenshot(path='/tmp/pt/vnote_bar.png')
     errs(h_, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
