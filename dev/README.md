@@ -87,8 +87,21 @@ library marks, next-season jump, sync status. See the git log for details.
   Arabic leading punctuation fix; "Hide sound descriptions" setting; partner's pick / Up next dropped when
   they leave; follow-up what's-new note (`seenNews` = 2026-12-13b).
 
+- Session 6 (2026-12-13 night / 14): volume boost up to 300 % and night mode (`SND`: Web Audio on the video; the
+  video is only switched to CORS mode when wanted, only hooked up while the AudioContext runs, and loads normally again
+  if Drive refuses CORS; once hooked up it stays in CORS mode); second subtitles just for you (`S.sub2`, `sub2Lang`,
+  found by language for the next episodes); Subtitles → 🔎 Find; the movie ducks while the partner talks (`DUCK`,
+  gives up by itself if their mic always hears noise); seek bar picture previews (a hidden muted copy of the video,
+  `__pv`); 📸 share this moment (frame from a hidden CORS copy, subtitle line drawn on); time watched together
+  (`togDays`) in History; suggestions treat a show with season folders as one and offer the next season after a
+  finished one, and each film in a films folder. Tests: `t_snd`, `t_sub2`, `t_find`, `t_duck`, `t_seekprev`,
+  `t_moment`, `t_tog`, `t_sgshow`. Many seeds of the fuzz tests were run; the only mismatches were checkpoints
+  landing inside an Up next change-over (not a bug).
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.
 - Check the new Android notification buttons and headphone buttons on a real phone (built, not yet tried on a device).
-- A volume boost / night mode (needs Web Audio on the video; check CORS and Android background audio first).
+- Volume boost / night mode: try on a real Android phone (in the background too) and on iPhone. If the sound ever goes
+  silent with it on, the AudioContext is suspended there: `__snd.ctx.state` in the console tells.
+- The 📸 moment and seek previews load a second copy of the video: check they feel OK on mobile data.
