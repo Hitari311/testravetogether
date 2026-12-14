@@ -111,3 +111,13 @@ with sync_playwright() as p:
     check('after a tap: hooked and running', s['hooked'] and s['ctx'] == 'running', s)
     errs(hp); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000); h.ev("() => P.play()"); d.wait(800); h.pg.mouse.click(5, 5)
+    h.pg.keyboard.press('n'); d.wait(2500)
+    s = h.ev(ST); check('N turns night mode on', s['hooked'] and abs(s['gain'] - 1.9) < 0.05 and not s['paused'], s)
+    h.pg.keyboard.press('n'); d.wait(500)
+    s = h.ev(ST); check('N again turns it off', s['gain'] == 1, s)
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')
