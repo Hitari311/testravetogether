@@ -8984,7 +8984,9 @@ async function shareMoment() {
   const PV = { v: null, fid: null, busy: false, want: null, cache: new Map(), idleT: 0, bad: null };
   const bucketOf = t => { const d = duration() || 0, step = Math.max(2, Math.min(10, d / 240)); return Math.round(t / step) * step; };
   const release = () => { if (PV.v) { try { PV.v.removeAttribute('src'); PV.v.load(); } catch (e) {} } PV.v = null; PV.fid = null; PV.busy = false; PV.want = null; };
-  const ok = () => { const f = S.current; return f && (f.kind || 'drive') === 'drive' && !P.isYT() && PV.bad !== f.id && duration() > 0; };
+  // (not on mobile data or with data saver on: each preview loads a bit of the video)
+  const metered = () => { const c = navigator.connection; return !!(c && (c.saveData || c.type === 'cellular')); };
+  const ok = () => { const f = S.current; return f && (f.kind || 'drive') === 'drive' && !P.isYT() && PV.bad !== f.id && duration() > 0 && !metered(); };
   function show(b) {
     const tip = $('#seekTip'), c = PV.cache.get(PV.fid + '|' + b); if (!tip || !c) return;
     let im = tip.querySelector('canvas.st-img');
