@@ -209,6 +209,10 @@ body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:co
 .fav .fav-r small{color:#ffc93c;font-size:11.5px}
 @media (max-width:479px){body #subModal .subtabs button{white-space:nowrap;padding-left:4px;padding-right:4px;font-size:13.5px}}
 body #stage.lift video,body #stage.lift #ytWrap{filter:brightness(1.18) contrast(1.06) saturate(1.06)}
+body #diagModal{z-index:130}
+.diag{display:flex;flex-direction:column;gap:2px;max-height:60vh;overflow:auto}
+.diag-r{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:baseline;padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px}
+.diag-r b{font-weight:600}.diag-v{color:var(--muted);text-align:right}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9782,6 +9786,54 @@ function setLift(on, quiet) { $('#stage').classList.toggle('lift', !!on); store.
     }
     return ov(x, y, title, items);
   };
+})();
+
+/* 🩺 Settings → "Check this device": a quick list of what this phone / PC supports (sound boost, voice notes,
+   formats, notifications…), to copy or screenshot when something doesn't work on one device */
+async function deviceReport() {
+  const rows = [], add = (k, v, good) => rows.push([k, v, good]);
+  add('App', versionText(), true);
+  add('Screen', `${innerWidth}×${innerHeight} · ${COARSE ? 'touch' : 'mouse'} · ${devicePixelRatio}x`, true);
+  const c = navigator.connection; add('Network', c ? `${c.type || c.effectiveType || '?'}${c.saveData ? ' · data saver' : ''}` : 'unknown', true);
+  const v = document.createElement('video');
+  const can = t => { const r = v.canPlayType(t); return r === 'probably' || r === 'maybe'; };
+  add('H.264 video', can('video/mp4; codecs="avc1.42E01E"') ? 'yes' : 'no', can('video/mp4; codecs="avc1.42E01E"'));
+  add('H.265/HEVC video', can('video/mp4; codecs="hvc1.1.6.L93.B0"') || can('video/mp4; codecs="hev1.1.6.L93.B0"') ? 'yes' : 'no (convert those files)', null);
+  add('AC3 / E-AC3 sound', can('audio/mp4; codecs="ac-3"') || can('audio/mp4; codecs="ec-3"') ? 'yes' : 'no (those files play silent)', null);
+  let ctxState = 'none';
+  try { const ctx = SND.ctx || new (window.AudioContext || window.webkitAudioContext)(); ctxState = ctx.state; if (!SND.ctx) ctx.close(); } catch (e) { ctxState = 'not supported'; }
+  add('Web Audio (boost, night mode)', SND.src ? `hooked up · ${SND.ctx.state}` : ctxState, ctxState === 'running' || !!SND.src ? true : ctxState === 'suspended' ? null : false);
+  if (S.current && (S.current.kind || 'drive') === 'drive') {
+    let cors = 'not checked';
+    try { const r = await fetch(mediaUrl(S.current.id), { headers: { Range: 'bytes=0-1' } }); cors = r.ok ? 'yes' : 'HTTP ' + r.status; } catch (e) { cors = 'no (' + (e.message || 'blocked') + ')'; }
+    add('This video readable (CORS)', cors, cors === 'yes');
+  }
+  add('Voice notes (MediaRecorder)', vnType() === null ? 'no' : (vnType() || 'yes'), vnType() !== null);
+  add('Microphone', navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? 'available' : 'no', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
+  add('Picture in picture', document.pictureInPictureEnabled ? 'yes' : 'no', null);
+  add('Keep screen on', 'wakeLock' in navigator || window.DWNative ? 'yes' : 'no', null);
+  add('Notifications', window.DWNative ? 'Android app' : 'Notification' in window ? Notification.permission : 'no', null);
+  add('Connection to partner', S.conn && S.conn.open ? 'connected' : 'not connected', S.conn && S.conn.open ? true : null);
+  return rows;
+}
+async function showDeviceReport() {
+  let m = $('#diagModal');
+  if (!m) {
+    m = el('div', { id: 'diagModal', class: 'modal', hidden: true }, el('div', { class: 'card', style: 'max-width:440px;width:100%' },
+      el('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px' }, el('b', { style: 'font-size:16px', text: '🩺 This device' }), el('button', { class: 'icon', type: 'button', text: '✕', onclick: () => { m.hidden = true; } })),
+      el('div', { id: 'diagList', class: 'diag' }),
+      el('button', { class: 'ghost full', type: 'button', id: 'diagCopy', style: 'margin-top:10px', text: 'Copy as text' })));
+    document.body.append(m);
+    m.addEventListener('click', e => { if (e.target === m) m.hidden = true; });
+  }
+  m.hidden = false; $('#diagList').textContent = 'Checking…';
+  const rows = await deviceReport();
+  $('#diagList').innerHTML = '';
+  rows.forEach(([k, v, good]) => $('#diagList').append(el('div', { class: 'diag-r' }, el('span', { text: good === true ? '✅' : good === false ? '⚠️' : '•' }), el('b', { text: k }), el('span', { class: 'diag-v', text: String(v) }))));
+  $('#diagCopy').onclick = () => copyTxt('DriveWatch device check\n' + rows.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n' + navigator.userAgent, 'Copied');
+}
+(() => {
+  $('#watchOpts').append(el('button', { class: 'ghost', type: 'button', id: 'diagBtn', style: 'margin-top:14px', text: '🩺 Check this device', onclick: () => showDeviceReport() }));
 })();
 
 /* ---------- boot ---------- */
