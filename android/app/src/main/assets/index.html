@@ -9291,6 +9291,52 @@ S.rateMinDur = 2400; // films: 40 minutes or more
   };
 })();
 
+/* 😴 still watching? When nobody on either side has touched anything for a long while (fell asleep with episodes
+   rolling), the next episode doesn't start by itself: the Up next card asks "Still watching?" instead, so you don't
+   wake up three episodes later. Any tap, key or the card's button carries on. */
+S.stillMs = 100 * 60 * 1000; // 100 minutes without a touch on both sides
+S.lastAct = Date.now(); S.peerAct = Date.now();
+(() => {
+  let sentAt = 0;
+  const act = () => {
+    S.lastAct = Date.now();
+    if (Date.now() - sentAt > 60000 && S.conn && S.conn.open) { sentAt = Date.now(); send({ type: 'act' }); }
+  };
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, act, { capture: true, passive: true }));
+  const idle = () => Date.now() - S.lastAct > S.stillMs && (!S.conn || !S.conn.open || Date.now() - S.peerAct > S.stillMs);
+  const og = upNextGo; upNextGo = tell => {
+    const u = S.upNext;
+    // only the countdown running out is held back; a tap on "Play now" (here or there) goes ahead
+    if (u && !tell && !u.byHand && (S.isHost || !S.conn || !S.conn.open) && idle()) {
+      u.asleep = true; clearTimeout(S.upNextT); renderUpNext();
+      send({ type: 'stillq', from: u.from });
+      return;
+    }
+    return og(tell);
+  };
+  const or = renderUpNext; renderUpNext = () => {
+    const u = S.upNext;
+    if (!u || !u.asleep) return or();
+    let box = $('#upNext'); if (!box) { box = el('div', { id: 'upNext' }); $('#stage').append(box); }
+    box.innerHTML = '';
+    box.append(el('div', { class: 'un-head' }, el('div', { class: 'un-tx' }, el('div', { class: 'un-t', text: '😴 Still watching?' }), el('div', { class: 'un-n', dir: 'auto', text: 'Next: ' + displayName(u.f) }))),
+      el('div', { class: 'un-b' }, el('button', { class: 'primary sm', text: '▶ Keep watching', onclick: () => { if (S.upNext) S.upNext.byHand = true; upNextGo(true); } }),
+        el('button', { class: 'ghost sm', text: 'Stop', onclick: () => upNextCancel(true) })));
+    box.hidden = false;
+  };
+  const oh = handle; handle = async d => {
+    if (d && d.type === 'act') { S.peerAct = Date.now(); return; }
+    if (d && d.type === 'stillq' && (S.isHost || S.welcomed)) {
+      if (S.upNext && S.current && S.current.id === d.from) { S.upNext.asleep = true; renderUpNext(); sysMsg('😴 Nobody touched anything for a while, so the next episode is waiting: tap ▶ Keep watching'); }
+      return;
+    }
+    if (d && d.type === 'upnextGo') { S.peerAct = Date.now(); if (S.upNext) S.upNext.byHand = true; }
+    return oh(d);
+  };
+  // the side that held it back says so too
+  const os = send; send = d => { if (d && d.type === 'stillq') sysMsg('😴 Nobody touched anything for a while, so the next episode is waiting: tap ▶ Keep watching'); return os(d); };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
