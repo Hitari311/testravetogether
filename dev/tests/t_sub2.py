@@ -62,3 +62,12 @@ with sync_playwright() as p:
     check('textLang', h.ev("() => [textLang('1\\n00:00:01,000 --> 00:00:02,000\\nWhat is this? I don\\'t know what you mean, and that is it.'), textLang('مرحبا كيف حالك يا صديقي العزيز اليوم'), textLang('12345')]") == ['en', 'ar', None])
     errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }"); d.wait(1500)
+    h.ev("() => { applySubText('WEBVTT\\n\\n00:00:00.500 --> 00:00:30.000\\nmain', 'x'); S.sub2 = { vid: S.current.id, id: 'two', name: 'two', cues: parseVtt('WEBVTT\\n\\n00:00:00.500 --> 00:00:30.000\\nsecond') }; drawSubs(); }"); d.wait(300)
+    h.pg.mouse.click(5, 5)
+    for k in ('Shift+H', 'Shift+H', 'Shift+H', 'Shift+G'): h.pg.keyboard.press(k); d.wait(100)
+    check('Shift+H/G move only the second subtitles', h.ev("() => [S.subOffset, S.sub2Off]") == [0, 0.2], h.ev("() => [S.subOffset, S.sub2Off]"))
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')

@@ -6918,7 +6918,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s)'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['R', 'What did they say? Back 10 s, with subtitles for you'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s); with Shift: the second subtitles'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['R', 'What did they say? Back 10 s, with subtitles for you'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
@@ -9916,6 +9916,17 @@ function brbPick(i) {
   setInterval(() => { if (S.brb) { if (!S.current || !P.paused()) { S.brb = null; } brbShow(); } }, 1000);
   video.addEventListener('play', () => { S.brb = null; brbShow(); ask.hidden = true; });
 })();
+
+/* Shift+G / Shift+H: the second subtitles earlier / later by 0.1 s (just for you) */
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey || !e.shiftKey) return;
+  if ((e.code === 'KeyG' || e.code === 'KeyH') && S.sub2 && S.current && S.sub2.vid === S.current.id && $('#room').classList.contains('active')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    S.sub2Off = Math.round(((S.sub2Off || 0) + (e.code === 'KeyG' ? -0.1 : 0.1)) * 10) / 10; S.subKey = null; drawSubs();
+    toast(`Second subtitles timing ${fmtOff(S.sub2Off)}`, 1200);
+  }
+}, true);
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
