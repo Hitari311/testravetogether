@@ -12,6 +12,7 @@ cd /tmp/pt
 [ -f vmute.mp4 ] || ffmpeg -loglevel error -y -i v.mp4 -an -c copy vmute.mp4
 [ -f vac3.mp4 ] || ffmpeg -loglevel error -y -i v.mp4 -c:v copy -c:a ac3 vac3.mp4
 [ -f vac3.mkv ] || ffmpeg -loglevel error -y -i v.mp4 -c:v copy -c:a ac3 vac3.mkv
+[ -f vhevc.mp4 ] || ffmpeg -loglevel error -y -i v.mp4 -c:v libx265 -preset ultrafast -tag:v hvc1 -c:a copy -x265-params log-level=error vhevc.mp4 || true
 [ -f th.jpg ] || ffmpeg -loglevel error -y -f lavfi -i testsrc=size=320x180 -frames:v 1 th.jpg
 if ! curl -s -o /dev/null http://localhost:8765/v.mp4; then (nohup node /tmp/pt/serve.js > /tmp/pt/serve.log 2>&1 &); sleep 1; fi
 echo "ready: run e.g. python3 dev/tests/t_smoke.py"
