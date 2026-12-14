@@ -25,6 +25,9 @@ with sync_playwright() as p:
     h.ev("() => { stopPlayback(true); }"); d.wait(1000)
     h.ev("() => { S.sgView = 'hist'; renderHistory(); }"); d.wait(500)
     t = h.ev("() => (document.querySelector('#sgBody .hb.rate') || {}).textContent"); check('History shows the stars', t == 'You ★★★★ · Guesty ★★★★★', t)
+    h.ev("() => { S.path = [{id:'ROOTFOLDER01',name:'Library'}]; renderLib(); }"); d.wait(1500)
+    lr = h.ev("() => (document.querySelector('#libList .item[data-id=vidMovie00001] .lib-rate') || {}).textContent")
+    check('library shows the ratings', lr and '★4 · ★5' in lr, lr)
     # an episode doesn't ask
     h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidS1E100001', name:'Show.S01E01.mp4'}, true); S.bypassPick=false; }")
     d.wait(2000); h.ev("() => P.play()"); d.wait(500); h.ev("() => userSeek(141)"); d.wait(2500)

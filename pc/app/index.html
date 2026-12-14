@@ -203,6 +203,7 @@ body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:co
 #stage.drawing #drawCv{pointer-events:auto;cursor:crosshair;touch-action:none}
 #drawBar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:12;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;border-radius:12px;background:rgba(20,18,28,.88);font-size:13px}
 #drawBar[hidden]{display:none}
+.lib-rate{color:#ffc93c;font-size:12px;font-weight:600;margin-left:4px;white-space:nowrap}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9638,6 +9639,17 @@ function drFlush(done) {
     return o();
   };
 })();
+
+/* the library shows your ⭐ rating on films you rated (and your partner's, if they rated it too) */
+new MutationObserver(() => {
+  const all = ratings();
+  $$('#libList .item[data-id]:not(.rk)').forEach(it => {
+    it.classList.add('rk'); const e = all['drive:' + it.dataset.id]; if (!e || !(e.me || e.peer)) return;
+    const n = it.querySelector('.name'); if (!n) return;
+    const t = [e.me ? '★' + e.me : '', e.peer ? '★' + e.peer : ''].filter(Boolean).join(' · ');
+    n.append(el('span', { class: 'lib-rate', title: [e.me ? `You: ${e.me}/5` : '', e.peer ? `${S.peerName || 'Partner'}: ${e.peer}/5` : ''].filter(Boolean).join(', '), text: ' ' + t }));
+  });
+}).observe($('#libList'), { childList: true, subtree: true });
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
