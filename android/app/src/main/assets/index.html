@@ -9303,7 +9303,7 @@ S.lastAct = Date.now(); S.peerAct = Date.now();
     if (Date.now() - sentAt > 60000 && S.conn && S.conn.open) { sentAt = Date.now(); send({ type: 'act' }); }
   };
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, act, { capture: true, passive: true }));
-  const idle = () => Date.now() - S.lastAct > S.stillMs && (!S.conn || !S.conn.open || Date.now() - S.peerAct > S.stillMs);
+  const idle = () => cfg.still !== false && Date.now() - S.lastAct > S.stillMs && (!S.conn || !S.conn.open || Date.now() - S.peerAct > S.stillMs);
   const og = upNextGo; upNextGo = tell => {
     const u = S.upNext;
     // only the countdown running out is held back; a tap on "Play now" (here or there) goes ahead
@@ -9333,6 +9333,10 @@ S.lastAct = Date.now(); S.peerAct = Date.now();
     if (d && d.type === 'upnextGo') { S.peerAct = Date.now(); if (S.upNext) S.upNext.byHand = true; }
     return oh(d);
   };
+  $('#watchOpts').append(el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fStill', style: 'width:auto' }), '😴 Ask “Still watching?” before the next episode when nobody touched anything for 100 minutes'));
+  $('#fStill').checked = cfg.still !== false;
+  $('#fStill').onchange = () => { cfg.still = $('#fStill').checked; store.set('cfg', cfg); };
   // the side that held it back says so too
   const os = send; send = d => { if (d && d.type === 'stillq') sysMsg('😴 Nobody touched anything for a while, so the next episode is waiting: tap ▶ Keep watching'); return os(d); };
 })();
