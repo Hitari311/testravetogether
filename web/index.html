@@ -9114,7 +9114,7 @@ async function vnStart() {
   clearInterval(VN.tick);
   VN.tick = setInterval(() => {
     const s = Math.floor((Date.now() - VN.t0) / 1000);
-    $('#vnBtn').textContent = '● ' + fmtTime(s);
+    $('#vnBtn').textContent = '● ' + fmtTime(s) + (s >= 50 ? ' · ' + (60 - s) + 's left' : '');
     if (s >= 60) vnStop(false);
   }, 250);
 }
