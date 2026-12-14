@@ -8978,6 +8978,29 @@ async function shareMoment() {
   window.__pv = PV;
 })();
 
+/* phones: press and hold the video opens the player menu (Sound, 📸 moment, …) even where the phone itself doesn't
+   turn a long press into a context menu; the tap that ends the hold doesn't also play/pause */
+(() => {
+  const stage = $('#stage'); let lp = null;
+  const SKIP = 'button, input, select, textarea, a, #ctl, #fsBar, #seek, #pickBar, #fsChat, #msgs, #fsIcons, .side, #lockFloat, #skipTop, #suggest, #vmenu';
+  stage.addEventListener('touchstart', e => {
+    clearTimeout(lp && lp.t); lp = null;
+    if (e.touches.length !== 1 || !S.current || (e.target.closest && e.target.closest(SKIP))) return;
+    const t = e.touches[0], tg = e.target;
+    lp = { x: t.clientX, y: t.clientY, fired: false };
+    lp.t = setTimeout(() => {
+      if (!lp) return; lp.fired = true; S.lpUntil = Date.now() + 900;
+      if ($('#vmenu').hidden) tg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: lp.x, clientY: lp.y }));
+    }, 600);
+  }, { passive: true });
+  stage.addEventListener('touchmove', e => { if (!lp) return; const t = e.touches[0]; if (Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 12) { clearTimeout(lp.t); lp = null; } }, { passive: true });
+  stage.addEventListener('touchend', e => { if (!lp) return; clearTimeout(lp.t); if (lp.fired && e.cancelable) e.preventDefault(); lp = null; });
+  stage.addEventListener('touchcancel', () => { if (lp) clearTimeout(lp.t); lp = null; });
+  // a native long-press menu counts as a hold too
+  document.addEventListener('contextmenu', e => { if (COARSE && e.target.closest && e.target.closest('#stage')) S.lpUntil = Date.now() + 900; }, true);
+  const ot = videoTap; videoTap = e => { if (S.lpUntil && Date.now() < S.lpUntil) return; return ot(e); };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
