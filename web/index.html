@@ -9938,6 +9938,9 @@ document.addEventListener('keydown', e => {
   if (e.code === 'KeyX' && S.current && $('#room').classList.contains('active')) { e.preventDefault(); shareMoment(); }
 });
 
+/* headphone / lock-screen buttons (Android app) count as someone being awake, for "Still watching?" */
+(() => { const o = window.__dwMedia; if (typeof o === 'function') window.__dwMedia = (...a) => { S.lastAct = Date.now(); return o(...a); }; })();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
