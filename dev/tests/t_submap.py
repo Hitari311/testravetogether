@@ -22,3 +22,13 @@ with sync_playwright() as p:
     s.ev("() => store.set('subLang','fr')")
     print('pref fr ->', s.ev("() => { const files=[{id:'a',name:'M.mp4',mimeType:'video/mp4'},{id:'b',name:'M.en.srt',mimeType:''},{id:'c',name:'M.fre.srt',mimeType:''}]; return subMap(files)['m']; }"))
     errs(s); b.close()
+# a name with no language next to tagged ones counts as English when ranking ("Show.S01E01.srt" + ".ar.srt")
+with sync_playwright() as p:
+    b, s = solo(p)
+    r = s.ev("""() => { const L = n => n.map(x => ({ id: x, name: x })), r = [];
+      store.set('subLang', 'en'); r.push(pickSubFile(L(['Show.S01E01.ar.srt', 'Show.S01E01.srt'])).name);
+      store.set('subLang', null); r.push(pickSubFile(L(['Show.S01E01.ar.srt', 'Show.S01E01.srt'])).name);
+      store.set('subLang', 'en'); r.push(pickSubFile(L(['Show.S01E01.en.srt', 'Show.S01E01.srt', 'Show.S01E01.ar.srt'])).name);
+      return r; }""")
+    print('untagged as English:', 'OK' if r == ['Show.S01E01.srt', 'Show.S01E01.ar.srt', 'Show.S01E01.en.srt'] else 'FAIL', r)
+    errs(s); b.close()

@@ -1513,7 +1513,10 @@ function pickSubFile(list) {
   const subs = list.filter(f => SUB_EXT.test(f.name));
   const plain = subs.filter(f => !/forced|sdh|\bhi\b|signs/i.test(f.name.replace(/[._]/g, ' ')));
   const c = plain.length ? plain : subs;
-  const rank = f => { const i = want.indexOf(langOf(f.name)); return i < 0 ? want.length : i; };
+  // a file with no language in its name next to ones that have one is usually the original English ("Show.S01E01.srt"
+  // beside "Show.S01E01.ar.srt"), unless an English one is named as such
+  const hasEn = subs.some(f => langOf(f.name) === 'en'), tagged = subs.some(f => langOf(f.name));
+  const rank = f => { let l = langOf(f.name); if (!l && tagged && !hasEn) l = 'en'; const i = want.indexOf(l); return i < 0 ? want.length : i; };
   return c.slice().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))[0] || null;
 }
 // a video with its own folder of subtitles: when you pick it, turn on the best one from there (for both of you)
