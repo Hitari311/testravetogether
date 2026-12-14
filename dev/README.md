@@ -121,6 +121,8 @@ library marks, next-season jump, sync status. See the git log for details.
   Last: the second subtitles have their own timing (`S.sub2Off`, reset per file; Shift+G/H; 🪄 "2nd subtitles"
   runs the listening fix on them); `pickSubFile` counts an untagged file beside tagged ones as English.
   Full suite run after the pause-reasons change: all pass (HEVC included).
+  Also: X = share the moment; Settings → night mode by itself 11 pm–7 am (`cfg.autoNight`, `autoNightSkip` /
+  `autoNightBy`); Android headphone / lock-screen buttons count as activity for Still watching?. Tests: `t_autonight`.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
