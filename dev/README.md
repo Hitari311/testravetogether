@@ -118,6 +118,9 @@ library marks, next-season jump, sync status. See the git log for details.
   (`brb`); favourites in History; seek previews off on mobile data; ratings queued while offline; the player
   menu groups its picture/fun items under "Picture & fun…" (done on the built menu, see the last openVmenu
   wrapper; tests open it before clicking those items). Tests: `t_wdts`, `t_lift`, `t_diag`, `t_brb`.
+  Last: the second subtitles have their own timing (`S.sub2Off`, reset per file; Shift+G/H; 🪄 "2nd subtitles"
+  runs the listening fix on them); `pickSubFile` counts an untagged file beside tagged ones as English.
+  Full suite run after the pause-reasons change: all pass (HEVC included).
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
