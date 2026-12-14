@@ -7834,16 +7834,18 @@ setInterval(() => {
 (() => { const o = enterRoom; enterRoom = (...a) => {
   const r = o(...a);
   const seen = store.get('seenNews', '');
-  const NEWEST = '2026-12-14b';
+  const NEWEST = '2026-12-14c';
   if (seen === NEWEST) return r;
   store.set('seenNews', NEWEST);
+  const today3 = '✨ And: press and hold (or right-click) the video → 🎨 Picture & fun to ✏️ draw on the picture together, fill a phone screen or brighten dark scenes; 📺 Episodes in the same menu; R = “What did they say?”; after pausing, tap ☕ Snack / 🚻 BRB / 📞 Call so your partner knows; ⭐ favourites in History; Settings → 🩺 Check this device';
+  if (seen === '2026-12-14b') { sysMsg(today3); return r; }
   const today2 = '✨ Also new: 🎤 voice notes in the chat, Ctrl+click (or the press-and-hold menu) to 👆 point at something on the picture, ⭐ rate films together at the end, 😴 “Still watching?” before the next episode when you both fell asleep, 🪄 Fix timing by listening (CC → timing), N for night mode, and on phones a swipe up past full volume goes into the boost';
-  if (seen === '2026-12-14') { sysMsg(today2); return r; }
+  if (seen === '2026-12-14') { sysMsg(today2); sysMsg(today3); return r; }
   if (seen === '') sysMsg('✨ New: “Up next” plays the next episode, Skip intro, double-tap the video sides to jump 10s on phones, tap times like 12:34 in chat, and messages wait (⏳) if the connection drops');
   if (seen !== '2026-12-13b' && seen !== '2026-12-13') sysMsg('✨ Also new: a Next episode button during the credits, the library search looks through your whole Drive, subtitles like “Show.S01E01.en.srt” or in a Subs folder turn on by themselves, video links in chat get ▶ Watch together, and ⏮ ⏭ on headphones change episode');
   if (seen === '2026-12-13') sysMsg('✨ New: subtitles also match on the episode code (S01E05) and in brackets ([English]), Settings → hide sound descriptions, the library shows lengths and can sort newest first, and the Android notification has ⏮ ⏯ ⏭');
   sysMsg('✨ New: hover the seek bar for a preview, right-click / press and hold the video for 🔊 volume boost and 🌙 night mode or 📸 to share the moment in chat, CC → ＋ 2nd shows a second subtitle language just for you and 🔎 Find jumps to a line, the movie gets quieter while your partner talks on the mic, and History shows your time watched together');
-  sysMsg(today2);
+  sysMsg(today2); sysMsg(today3);
   return r;
 }; })();
 

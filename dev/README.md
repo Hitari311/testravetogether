@@ -113,6 +113,11 @@ library marks, next-season jump, sync status. See the git log for details.
   drawing / pointing / recording; long menus scroll (`#vmenu` max-height; scrolling inside it no longer closes it);
   star ratings in the library. Tests: `t_fill`, `t_eps`, `t_draw`, `t_backx`; `t_autosync` also checks speech over
   music with loud effects. Note: "Seen" under messages already existed (search before adding chat features).
+  Then: R = What did they say? (`S.tmpSub`, `subsOfVideo`); second subtitles recognise untagged files by their
+  text (`textLang`); 🌗 brighter dark scenes (`#stage.lift`); 🩺 Check this device (`deviceReport`); why the pause
+  (`brb`); favourites in History; seek previews off on mobile data; ratings queued while offline; the player
+  menu groups its picture/fun items under "Picture & fun…" (done on the built menu, see the last openVmenu
+  wrapper; tests open it before clicking those items). Tests: `t_wdts`, `t_lift`, `t_diag`, `t_brb`.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
