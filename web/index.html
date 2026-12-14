@@ -208,6 +208,7 @@ body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:co
 .fav .fav-r:hover{background:rgba(255,255,255,.06)}
 .fav .fav-r small{color:#ffc93c;font-size:11.5px}
 @media (max-width:479px){body #subModal .subtabs button{white-space:nowrap;padding-left:4px;padding-right:4px;font-size:13.5px}}
+body #stage.lift video,body #stage.lift #ytWrap{filter:brightness(1.18) contrast(1.06) saturate(1.06)}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9764,6 +9765,21 @@ async function whatDidTheySay() {
   const long = { drive: 'From Drive', online: 'Search online' }, short = { drive: '📁 Drive', online: '🌐 Online' };
   const fit = () => { const n = innerWidth < 480; $$('#subModal .subtabs button').forEach(b => { const k = b.dataset.st; if (long[k]) b.textContent = n ? short[k] : long[k]; }); };
   fit(); addEventListener('resize', fit);
+})();
+
+/* 🌗 brighter dark scenes: lifts the shadows of a dark film a little (just for you, remembered on this device) */
+function setLift(on, quiet) { $('#stage').classList.toggle('lift', !!on); store.set('lift', !!on); if (!quiet) toast(on ? '🌗 Brighter dark scenes on' : 'Brighter dark scenes off', 1300); }
+(() => {
+  setLift(store.get('lift', false), true);
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const on = $('#stage').classList.contains('lift');
+      const it = { i: '🌗', t: on ? 'Brighter dark scenes: on' : 'Brighter dark scenes', fn: () => setLift(!on) };
+      const at = items.findIndex(i => i && i.i === '🔊');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
+  };
 })();
 
 /* ---------- boot ---------- */
