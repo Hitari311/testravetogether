@@ -9941,6 +9941,36 @@ document.addEventListener('keydown', e => {
 /* headphone / lock-screen buttons (Android app) count as someone being awake, for "Still watching?" */
 (() => { const o = window.__dwMedia; if (typeof o === 'function') window.__dwMedia = (...a) => { S.lastAct = Date.now(); return o(...a); }; })();
 
+/* Settings → night mode by itself late at night (11 pm – 7 am, just for you); turning it off by hand keeps it off
+   until the next night */
+(() => {
+  $('#watchOpts').append(el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
+    el('input', { type: 'checkbox', id: 'fAutoNight', style: 'width:auto' }), '🌙 Night mode by itself from 11 pm to 7 am'));
+  $('#fAutoNight').checked = !!cfg.autoNight;
+  $('#fAutoNight').onchange = () => { cfg.autoNight = $('#fAutoNight').checked; store.set('cfg', cfg); autoNight(); };
+  const late = () => { const h = new Date().getHours(); return h >= 23 || h < 7; };
+  const nightKey = () => { const d = new Date(); if (d.getHours() < 7) d.setDate(d.getDate() - 1); return dayKey(d); };
+  window.autoNight = () => {
+    if (!cfg.autoNight) return;
+    const on = sndCfg().night;
+    if (late()) {
+      if (!on && store.get('autoNightSkip', '') !== nightKey() && S.current) { S.autoNightSet = true; sndSet({ night: true }, false); toast('🌙 Night mode on for the night (Settings)', 2500); }
+    } else if (on && store.get('autoNightBy', false)) { store.set('autoNightBy', false); sndSet({ night: false }, false); }
+  };
+  // remember whether it was switched on by the clock, and whether you turned it off by hand tonight
+  const os = sndSet; sndSet = (patch, fromUser) => {
+    const r = os(patch, fromUser);
+    if (patch && 'night' in patch) {
+      if (S.autoNightSet) { store.set('autoNightBy', true); S.autoNightSet = false; }
+      else if (!patch.night && cfg.autoNight && late()) store.set('autoNightSkip', nightKey());
+      else if (patch.night) store.set('autoNightBy', false);
+    }
+    return r;
+  };
+  setInterval(autoNight, 60000);
+  video.addEventListener('playing', () => autoNight());
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
