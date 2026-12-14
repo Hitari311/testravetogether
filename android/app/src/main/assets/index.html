@@ -5742,7 +5742,7 @@ async function driveCrawl() {
 }
 
 /* --- the suggestions screen --- */
-const SEASONISH = /^(season|series|saison|temporada|staffel|الموسم)\s*\d+|^s\d{1,2}$|^(specials?|extras?|bonus|ova)$/i;
+const SEASONISH = /(^|[\s._-])(season|series|saison|temporada|staffel|الموسم)[\s._-]*\d+|(^|[\s._-])s\d{1,2}([\s._-]|$)|^(specials?|extras?|bonus|ova)$/i; // "Season 2", "S02", "Show.S02.1080p", "Show Season 2"
 const EXTRAISH = /^(specials?|extras?|bonus|ova)$/i;
 function sgCard(o) {
   // o: { file, thumb, dur, badge, title, sub, prog }
