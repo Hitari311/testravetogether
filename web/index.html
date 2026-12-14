@@ -9445,6 +9445,24 @@ async function asStart() {
   window.__as = AS;
 })();
 
+/* hints for 🪄 Fix timing by listening: after a few manual timing nudges, and after online subtitles are added */
+(() => {
+  let nudges = [];
+  const o = setSubOffset; setSubOffset = (v, b) => {
+    const r = o(v, b);
+    if (b && !AS.on && !S.restoringOff) {
+      nudges = nudges.filter(t => Date.now() - t < 90000); nudges.push(Date.now());
+      if (nudges.length === 4 && !store.get('asHint', 0)) { store.set('asHint', 1); toast('Tip: CC → 🪄 Fix timing by listening can line the subtitles up for you', 6000); }
+    }
+    return r;
+  };
+  const od = downloadOnlineSub; downloadOnlineSub = async (...a) => {
+    const r = await od(...a);
+    if (S.subText && sndDrive()) setTimeout(() => sysMsg('💡 Online subtitles are often a little early or late: CC → 🪄 Fix timing by listening lines them up'), 400);
+    return r;
+  };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';

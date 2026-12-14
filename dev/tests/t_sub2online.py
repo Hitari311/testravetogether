@@ -35,3 +35,18 @@ with sync_playwright() as p:
     check('main subtitles unchanged for the partner', g.ev("() => document.querySelectorAll('#subBox .sub2').length") == 0)
     errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
+# downloading online subtitles as the main ones gives the timing hint; four quick nudges give the tip once
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.pg.route(re.compile(r'https://(api|dl)\.subdl\.com/.*'), subdl)
+    h.ev("() => { cfg.subdl = 'testkey1234'; S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2500)
+    h.ev("() => $('#ccBtn').click()"); d.wait(400)
+    h.ev("() => document.querySelector('#subModal .subtabs [data-st=online]').click()"); d.wait(300)
+    h.ev("() => { $('#soTitle').value = 'A Movie'; $('#soGo').click(); }"); d.wait(1500)
+    h.ev("() => document.querySelector('#soList .item').click()"); d.wait(2000)
+    m = h.st()['msgs']; check('hint after online subtitles', any('Fix timing by listening' in x for x in m), m[-2:])
+    for i in range(4): h.ev("() => setSubOffset(S.subOffset + 0.1, true)"); d.wait(100)
+    check('tip once after nudges', h.ev("() => store.get('asHint', 0)") == 1)
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')
