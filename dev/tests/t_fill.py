@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pinch(120, 40)
     check('pinch in → whole picture', fit() == 'contain', fit())
     s.ev("() => { const r = video.getBoundingClientRect(); video.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: r.left + 50, clientY: r.top + 50})); }"); s.pg.wait_for_timeout(300)
-    s.ev("() => [...document.querySelectorAll('#vmenu button')].find(b => b.textContent.includes('Fill the screen')).click()"); s.pg.wait_for_timeout(300)
+    s.ev("() => (t => { const f = () => [...document.querySelectorAll('#vmenu button')].find(b => b.textContent.includes(t)); if (!f()) { const s = [...document.querySelectorAll('#vmenu button')].find(b => b.textContent.includes('Picture & fun')); if (s) s.click(); } return f(); })('Fill the screen').click()"); s.pg.wait_for_timeout(300)
     check('menu → fill', fit() == 'cover', fit())
     errs(s); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')

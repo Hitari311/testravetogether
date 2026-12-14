@@ -21,7 +21,7 @@ with sync_playwright() as p:
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': pt}); s.pg.wait_for_timeout(900)
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); s.pg.wait_for_timeout(600)
     m = s.ev("() => !document.querySelector('#vmenu').hidden && [...document.querySelectorAll('#vmenu button, #vmenu .vm-i, #vmenu div')].map(x => x.textContent).join('|')")
-    check('hold opens the player menu', m and 'Sound' in m and 'Share this moment' in m, str(m)[:200])
+    check('hold opens the player menu', m and 'Sound' in m and 'Picture & fun' in m, str(m)[:200])
     check('still playing (the hold was not a tap)', not s.ev("() => P.paused()"))
     s.pg.screenshot(path='/tmp/pt/hold.png')
     s.ev("() => closeVmenu()"); s.pg.wait_for_timeout(400)

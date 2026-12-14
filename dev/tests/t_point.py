@@ -25,7 +25,7 @@ with sync_playwright() as p:
     check('rings go away', h.ev("() => document.querySelectorAll('.ptr').length") == 0)
     # phone: menu → point → tap
     g.ev("() => { const r = video.getBoundingClientRect(); video.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: r.left + 50, clientY: r.top + 50})); }"); d.wait(300)
-    g.ev("() => [...document.querySelectorAll('#vmenu button')].find(b => b.textContent.includes('Point at something')).click()"); d.wait(300)
+    g.ev("() => (t => { const f = () => [...document.querySelectorAll('#vmenu button')].find(b => b.textContent.includes(t)); if (!f()) { const s = [...document.querySelectorAll('#vmenu button')].find(b => b.textContent.includes('Picture & fun')); if (s) s.click(); } return f(); })('Point at something').click()"); d.wait(300)
     q = g.ev("() => { const p = picRect(); return [p.left + p.width * 0.8, p.top + p.height * 0.2]; }")
     g.pg.mouse.click(q[0], q[1]); d.wait(500)
     a = h.ev(REL); check('pointing from the menu', a and abs(a[0] - 0.8) < 0.02 and abs(a[1] - 0.2) < 0.02 and a[2] == 'Guesty', a)

@@ -9758,7 +9758,7 @@ async function whatDidTheySay() {
   });
   const ov = openVmenu; openVmenu = (x, y, title, items) => {
     if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
-      const it = { i: '💬', t: 'What did they say? (back 10 s with subtitles)', fn: () => whatDidTheySay() };
+      const it = { i: '💬', t: 'What did they say? (R)', fn: () => whatDidTheySay() };
       const at = items.findIndex(i => i && i.t === 'Back 10 seconds');
       items = [...items.slice(0, at + 1), it, ...items.slice(at + 1)];
     }
@@ -9834,6 +9834,32 @@ async function showDeviceReport() {
 }
 (() => {
   $('#watchOpts').append(el('button', { class: 'ghost', type: 'button', id: 'diagBtn', style: 'margin-top:14px', text: '🩺 Check this device', onclick: () => showDeviceReport() }));
+})();
+
+/* the player menu got long: the picture and fun items go into one "Picture & fun…" entry */
+(() => {
+  const KEYS = ['Share this moment', 'Point at something', 'Draw on the picture', 'Stop drawing', 'Fill the screen', 'Show the whole picture', 'Brighter dark scenes'];
+  const ov = openVmenu; openVmenu = (...a) => {
+    const r = ov(...a);
+    try {
+      const m = $('#vmenu'), all = [...m.querySelectorAll('button')];
+      if (!all.some(b => b.textContent.includes('Back 10 seconds'))) return r;
+      const btns = all.filter(b => KEYS.some(k => b.textContent.includes(k)));
+      if (btns.length < 3) return r;
+      const sub = el('button', { type: 'button' }, el('span', { class: 'vm-i', text: '🎨' }), el('span', { text: 'Picture & fun…' }));
+      btns[0].before(sub); btns.forEach(b => b.remove());
+      // tidy separators left next to each other
+      [...m.children].forEach((c, i, arr) => { if (c.classList.contains('vm-sep') && (!arr[i + 1] || arr[i + 1].classList.contains('vm-sep'))) c.remove(); });
+      sub.onclick = e => {
+        e.stopPropagation();
+        const x = parseFloat(m.style.left) || 8, y = parseFloat(m.style.top) || 8;
+        m.innerHTML = ''; m.append(el('div', { class: 'vm-t', text: 'Picture & fun' }), ...btns);
+        const rr = m.getBoundingClientRect();
+        m.style.left = Math.max(8, Math.min(x, innerWidth - rr.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - rr.height - 8)) + 'px';
+      };
+    } catch (e) {}
+    return r;
+  };
 })();
 
 /* ---------- boot ---------- */
