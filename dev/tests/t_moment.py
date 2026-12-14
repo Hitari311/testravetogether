@@ -17,7 +17,7 @@ with sync_playwright() as p:
     h.ev("() => userPlayPause()"); d.wait(800)
     t = h.ev("() => P.time()")
     sub = h.ev("() => document.querySelector('#subBox').textContent")
-    h.ev("() => shareMoment()"); d.wait(4000)
+    h.pg.mouse.click(5, 5); h.pg.keyboard.press('x'); d.wait(4000)  # X = share this moment
     img = h.ev("() => { const i = [...document.querySelectorAll('#msgs .chat-img')].pop(); return i && [i.naturalWidth, i.naturalHeight, i.src.slice(0, 23)]; }")
     print('host img', img, 'sub', sub)
     check('picture in the host chat', img and img[0] > 100 and img[2] == 'data:image/jpeg;base64,', img)
