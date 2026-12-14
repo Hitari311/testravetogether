@@ -180,6 +180,13 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 .chatbar.vn-swap:not(.vn-empty) #vnBtn{display:none}
 .chat-aud{display:block;width:230px;max-width:100%;height:38px;margin-top:4px}
 .vn-ic{font-size:12px;opacity:.75}
+.ptr{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid #ff5d8f;box-shadow:0 0 0 2px rgba(0,0,0,.45),0 0 18px rgba(255,93,143,.9);pointer-events:none;z-index:40;animation:ptr 2.6s ease-out forwards}
+.ptr::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:3px solid inherit;border-color:inherit;animation:ptrRip 1s ease-out 3}
+.ptr.me{border-color:#7ad7ff;box-shadow:0 0 0 2px rgba(0,0,0,.45),0 0 18px rgba(122,215,255,.9)}
+.ptr-n{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:6px;font-size:12px;font-weight:600;background:rgba(0,0,0,.65);padding:1px 7px;border-radius:7px;white-space:nowrap;color:#fff}
+@keyframes ptr{0%{transform:scale(.3);opacity:0}12%{transform:scale(1.15);opacity:1}25%{transform:scale(1)}80%{opacity:1}100%{opacity:0}}
+@keyframes ptrRip{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+#stage.pointing,#stage.pointing video{cursor:crosshair}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9158,6 +9165,56 @@ function putAudio(id, src, dur) {
   // the movie gets quieter while a voice note plays (like when your partner talks)
   document.addEventListener('play', e => { if (e.target.classList && e.target.classList.contains('chat-aud')) { $$('.chat-aud').forEach(a => { if (a !== e.target) a.pause(); }); VN.playing = e.target; } }, true);
   ['pause', 'ended'].forEach(ev => document.addEventListener(ev, e => { if (e.target === VN.playing) VN.playing = null; }, true));
+})();
+
+/* 👆 point at something: a ring pops up at the same spot of the picture on both screens (Ctrl+click on PC, or the
+   player menu → "Point at something" and then a tap). The spot is measured on the picture itself (not the black bars),
+   so it lands right even when your screens have different shapes. */
+function picRect() {
+  const emb = P.embed && P.embed();
+  const elx = emb ? $('#ytWrap') : video; if (!elx) return null;
+  const r = elx.getBoundingClientRect(); if (!r.width || !r.height) return null;
+  const vw = emb ? 16 : video.videoWidth || 16, vh = emb ? 9 : video.videoHeight || 9;
+  const s = Math.min(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
+  return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
+}
+function showPoint(x, y, who, mine) {
+  const pr = picRect(), st = $('#stage'); if (!pr || !st) return;
+  const sr = st.getBoundingClientRect();
+  const ring = el('div', { class: 'ptr' + (mine ? ' me' : '') }, el('span', { class: 'ptr-n', text: who || '' }));
+  ring.style.left = (pr.left - sr.left + x * pr.width) + 'px'; ring.style.top = (pr.top - sr.top + y * pr.height) + 'px';
+  st.append(ring); setTimeout(() => ring.remove(), 2600);
+}
+function pointAt(cx, cy) {
+  const pr = picRect(); if (!pr || !S.current) return false;
+  const x = (cx - pr.left) / pr.width, y = (cy - pr.top) / pr.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+  showPoint(x, y, 'You', true);
+  send({ type: 'point', x: +x.toFixed(4), y: +y.toFixed(4) });
+  return true;
+}
+(() => {
+  // Ctrl+click on the picture (PC)
+  $('#stage').addEventListener('click', e => {
+    if (S.pointArm) { S.pointArm = false; $('#stage').classList.remove('pointing'); e.stopPropagation(); e.preventDefault(); if (!pointAt(e.clientX, e.clientY)) toast('Tap on the picture to point'); return; }
+    if ((e.ctrlKey || e.metaKey) && S.current && !(e.target.closest && e.target.closest('#ctl, #fsBar, button, #seek'))) { e.stopPropagation(); e.preventDefault(); pointAt(e.clientX, e.clientY); }
+  }, true);
+  const o = handle; handle = async d => {
+    if (d && d.type === 'point') {
+      const x = Number(d.x), y = Number(d.y);
+      if (S.current && x >= 0 && x <= 1 && y >= 0 && y <= 1) showPoint(x, y, S.peerName || 'Partner', false);
+      return;
+    }
+    return o(d);
+  };
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (S.current && items.some(i => i && i.t === 'Back 10 seconds')) {
+      const it = { i: '👆', t: COARSE ? 'Point at something (then tap it)' : 'Point at something (or Ctrl+click)', fn: () => { S.pointArm = true; $('#stage').classList.add('pointing'); toast(COARSE ? '👆 Tap where you want to point' : '👆 Click where you want to point', 2500); setTimeout(() => { if (S.pointArm) { S.pointArm = false; $('#stage').classList.remove('pointing'); } }, 8000); } };
+      const at = items.findIndex(i => i && i.i === '📸');
+      items = at >= 0 ? [...items.slice(0, at + 1), it, ...items.slice(at + 1)] : items.concat(it);
+    }
+    return ov(x, y, title, items);
+  };
 })();
 
 /* ---------- boot ---------- */
