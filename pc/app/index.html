@@ -195,6 +195,8 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 .hb.rate{color:#ffc93c}
 .as-row{display:flex;justify-content:center;margin-top:8px}
 .as-row button{font-size:13px;padding:7px 14px}
+#gestHud.boost .bar i{background:linear-gradient(#ff5d8f,#ffb35d)}
+#gestHud.boost .pc{color:#ffb3c8}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -4061,11 +4063,11 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
     setVolume(Math.round(v * 100), false);
     return v;
   };
-  const showHud = (side, v) => {
-    hud.className = 'show ' + side;
+  const showHud = (side, v, boost) => {
+    hud.className = 'show ' + side + (boost > 1 ? ' boost' : '');
     hud.querySelector('.ic').textContent = side === 'l' ? (v < 0.34 ? '🔅' : '🔆') : (v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊');
     hud.querySelector('.bar i').style.height = Math.round(v * 100) + '%';
-    hud.querySelector('.pc').textContent = Math.round(v * 100) + '%';
+    hud.querySelector('.pc').textContent = boost > 1 ? Math.round(boost * 100) + '% boost' : Math.round(v * 100) + '%';
     clearTimeout(hudT); hudT = setTimeout(() => { hud.className = ''; }, 900);
   };
   document.addEventListener('touchstart', e => {
@@ -4080,13 +4082,13 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
   let raf = 0, want = null;
   const apply = () => {
     raf = 0; if (!want) return;
-    const { side, v } = want; want = null;
+    const { side, v, boost } = want; want = null;
     try {
       const last = side === 'l' ? g && g.lastB : g && g.lastV;
       if (last != null && Math.abs(last - v) < 0.01) return;
       const got = side === 'l' ? setBright(v) : setVol(v);
       if (g) { if (side === 'l') g.lastB = v; else g.lastV = v; }
-      showHud(side, got);
+      showHud(side, got, boost);
     } catch (e) {}
   };
   document.addEventListener('touchmove', e => {
@@ -4096,16 +4098,23 @@ $('#lockFloat').onclick = e => { e.stopPropagation(); setBarLock(false); toast('
       // only a clearly vertical slide counts; sideways movement leaves it alone
       if (Math.abs(dy) < 14 || Math.abs(dy) < Math.abs(dx) * 1.4) { if (Math.abs(dx) > 30) g = null; return; }
       g.on = true; g.y = t.clientY; g.start = g.side === 'l' ? getBright() : getVol();
+      // (Drive videos: past the top of the volume, the swipe goes on into the volume boost, up to 300%)
+      g.canBoost = g.side === 'r' && window.sndDrive && sndDrive();
+      if (g.canBoost && sndCfg().boost > 1 && g.start >= 0.99) g.start = 1 + (sndCfg().boost - 1) / 2;
       if (g.side === 'r' && NV) unmuteApp();
     }
     e.preventDefault(); e.stopPropagation();
     // sliding across ~80% of the player's height goes from 0 to 100%
-    const v = clamp(g.start + (g.y - t.clientY) / (g.h * 0.8));
-    showHud(g.side, v);
-    want = { side: g.side, v };
+    const raw = g.start + (g.y - t.clientY) / (g.h * 0.8), v = clamp(raw);
+    if (g.canBoost) g.boost = raw > 1 ? Math.round(Math.min(3, 1 + (raw - 1) * 2) * 20) / 20 : 1;
+    showHud(g.side, v, g.boost);
+    want = { side: g.side, v, boost: g.boost };
     if (!raf) raf = requestAnimationFrame(apply);
   }, { capture: true, passive: false });
-  const end = () => { if (g && g.on) S.gestEnd = Date.now(); g = null; };
+  const end = () => {
+    if (g && g.on) { S.gestEnd = Date.now(); if (g.canBoost && g.boost != null && Math.abs(g.boost - sndCfg().boost) > 0.01) sndSet({ boost: g.boost }, true); }
+    g = null;
+  };
   document.addEventListener('touchend', end, { capture: true, passive: true });
   document.addEventListener('touchcancel', end, { capture: true, passive: true });
   // the tap that ends a swipe must not pause the video or bring up the bar
@@ -9017,7 +9026,8 @@ async function shareMoment() {
       if ($('#vmenu').hidden) tg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: lp.x, clientY: lp.y }));
     }, 600);
   }, { passive: true });
-  stage.addEventListener('touchmove', e => { if (!lp) return; const t = e.touches[0]; if (Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 12) { clearTimeout(lp.t); lp = null; } }, { passive: true });
+  // (on the document: the volume/brightness swipe stops moves from reaching the player)
+  document.addEventListener('touchmove', e => { if (!lp) return; const t = e.touches[0]; if (!t || Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 12) { clearTimeout(lp.t); lp = null; } }, { capture: true, passive: true });
   stage.addEventListener('touchend', e => { if (!lp) return; clearTimeout(lp.t); if (lp.fired && e.cancelable) e.preventDefault(); lp = null; });
   stage.addEventListener('touchcancel', () => { if (lp) clearTimeout(lp.t); lp = null; });
   // a native long-press menu counts as a hold too
