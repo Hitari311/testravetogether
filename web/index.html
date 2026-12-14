@@ -8547,7 +8547,7 @@ function sndMenu(x, y) {
 (() => {
   // a small chip next to the volume that shows the boost / night mode (tap it for the sound menu)
   const chip = el('button', { id: 'sndChip', type: 'button', hidden: true, onclick: e => { e.stopPropagation(); const r = e.target.getBoundingClientRect(); sndMenu(r.left, r.top - 170); } });
-  $('#volBox').append(chip);
+  $('#ccBtn').before(chip); // (next to CC: the volume box is hidden on phones)
   sndChip();
   // settings rows
   $('#watchOpts').append(
