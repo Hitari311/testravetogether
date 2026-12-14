@@ -213,6 +213,11 @@ body #diagModal{z-index:130}
 .diag{display:flex;flex-direction:column;gap:2px;max-height:60vh;overflow:auto}
 .diag-r{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:baseline;padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px}
 .diag-r b{font-weight:600}.diag-v{color:var(--muted);text-align:right}
+#brbAsk{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);display:flex;gap:6px;z-index:8;flex-wrap:nowrap;justify-content:center;max-width:96%}
+#brbAsk button{white-space:nowrap;padding:5px 10px;font-size:12.5px}
+#brbAsk[hidden],#brbNote[hidden]{display:none}
+#brbAsk button{background:rgba(20,18,28,.88);backdrop-filter:blur(4px)}
+#brbNote{position:absolute;top:12px;left:12px;z-index:8;background:rgba(20,18,28,.88);padding:6px 12px;border-radius:12px;font-size:13.5px;pointer-events:none}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9860,6 +9865,47 @@ async function showDeviceReport() {
     } catch (e) {}
     return r;
   };
+})();
+
+/* why the pause: right after you pause, a few quick reasons pop up (☕ snack, 🚻 BRB, 📞 call…). Tapping one tells your
+   partner in the chat, and while the video stays paused both screens show it with how long it's been. Playing clears it. */
+const BRB = [['☕', 'Snack break'], ['🚻', 'Be right back'], ['📞', 'Phone call'], ['💬', 'Let\'s talk']];
+S.brb = null; // { who, i, at }
+function brbShow() {
+  let o = $('#brbNote');
+  if (!S.brb || !S.current || !P.paused()) { if (o) o.hidden = true; return; }
+  if (!o) { o = el('div', { id: 'brbNote' }); $('#stage').append(o); }
+  const s = Math.floor((Date.now() - S.brb.at) / 1000), [ic, tx] = BRB[S.brb.i] || BRB[1];
+  o.textContent = `${ic} ${S.brb.who}: ${tx} · ${fmtTime(s)}`; o.hidden = false;
+}
+function brbPick(i) {
+  $('#brbAsk') && ($('#brbAsk').hidden = true);
+  S.brb = { who: 'You', i, at: Date.now() };
+  const [ic, tx] = BRB[i]; const text = `${ic} ${tx}`;
+  const id = addMsg(cfg.name, text, true, null, null); send({ type: 'chat', id, name: cfg.name, text, reply: null });
+  send({ type: 'brb', i }); brbShow();
+}
+(() => {
+  const SHORT = ['Snack', 'BRB', 'Call', 'Talk'];
+  const ask = el('div', { id: 'brbAsk', hidden: true }, ...BRB.map(([ic, tx], i) => el('button', { type: 'button', class: 'ghost sm', title: tx, text: `${ic} ${SHORT[i]}`, onclick: e => { e.stopPropagation(); brbPick(i); } })));
+  $('#stage').append(ask);
+  let askT = 0;
+  const o = userPlayPause; userPlayPause = (...a) => {
+    const wasPlaying = S.current && !P.paused();
+    const r = o(...a);
+    if (wasPlaying && S.conn && S.conn.open) { ask.hidden = false; clearTimeout(askT); askT = setTimeout(() => { ask.hidden = true; }, 5000); }
+    else ask.hidden = true;
+    return r;
+  };
+  const oh = handle; handle = async d => {
+    if (d && d.type === 'brb' && (S.isHost || S.welcomed)) {
+      const i = Math.round(Number(d.i)); if (i >= 0 && i < BRB.length) { S.brb = { who: S.peerName || 'Partner', i, at: Date.now() }; brbShow(); }
+      return;
+    }
+    return oh(d);
+  };
+  setInterval(() => { if (S.brb) { if (!S.current || !P.paused()) { S.brb = null; } brbShow(); } }, 1000);
+  video.addEventListener('play', () => { S.brb = null; brbShow(); ask.hidden = true; });
 })();
 
 /* ---------- boot ---------- */
