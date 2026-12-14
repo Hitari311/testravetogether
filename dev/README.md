@@ -122,7 +122,7 @@ library marks, next-season jump, sync status. See the git log for details.
   runs the listening fix on them); `pickSubFile` counts an untagged file beside tagged ones as English.
   Full suite run after the pause-reasons change: all pass (HEVC included).
   Also: X = share the moment; Settings → night mode by itself 11 pm–7 am (`cfg.autoNight`, `autoNightSkip` /
-  `autoNightBy`); Android headphone / lock-screen buttons count as activity for Still watching?. Tests: `t_autonight`.
+  `autoNightBy`); Android headphone / lock-screen buttons count as activity for Still watching?; 🔎 chat search. Tests: `t_autonight`, `t_chatfind`.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
