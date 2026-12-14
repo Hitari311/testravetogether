@@ -9626,6 +9626,19 @@ function drFlush(done) {
   window.__dr = DR;
 })();
 
+/* the phone's Back also closes the player menu, stops drawing / pointing and throws away a voice note being recorded */
+(() => {
+  const o = window.__dwBack; window.__dwBack = () => {
+    try {
+      if (!$('#vmenu').hidden) { closeVmenu(); return 'handled'; }
+      if (DR.on) { drMode(false); return 'handled'; }
+      if (S.pointArm) { S.pointArm = false; $('#stage').classList.remove('pointing'); return 'handled'; }
+      if (VN.rec) { vnStop(true); toast('Voice note thrown away'); return 'handled'; }
+    } catch (e) {}
+    return o();
+  };
+})();
+
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
 ['#verLobby', '#verSetup'].forEach(sel => { const v = $(sel); if (!v) return; v.style.cursor = 'pointer'; v.title = 'Tap to copy the video log';
