@@ -219,6 +219,14 @@ body #diagModal{z-index:130}
 #brbAsk[hidden],#brbNote[hidden]{display:none}
 #brbAsk button{background:rgba(20,18,28,.88);backdrop-filter:blur(4px)}
 #brbNote{position:absolute;top:12px;left:12px;z-index:8;background:rgba(20,18,28,.88);padding:6px 12px;border-radius:12px;font-size:13.5px;pointer-events:none}
+#chatFindBtn{position:absolute;top:46px;right:10px;z-index:3;width:34px;height:30px;border-radius:50%;padding:0;background:rgba(30,27,42,.8);border:1px solid rgba(255,255,255,.12);font-size:14px}
+#chatFind{display:flex;align-items:center;gap:6px;padding:6px 52px 6px 8px;border-bottom:1px solid rgba(255,255,255,.08)}
+#chatFind[hidden]{display:none}
+#chatFind input{flex:1;min-width:0;padding:7px 10px;font-size:14px}
+#chatFindN{color:var(--muted);font-size:12px;white-space:nowrap}
+#msgs .mrow.chit .msg{box-shadow:0 0 0 1px rgba(255,201,60,.5)}
+#msgs .mrow.chcur .msg{box-shadow:0 0 0 2px #ffc93c}
+.main:fullscreen #chatFindBtn{display:none}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9969,6 +9977,38 @@ document.addEventListener('keydown', e => {
   };
   setInterval(autoNight, 60000);
   video.addEventListener('playing', () => autoNight());
+})();
+
+/* 🔎 search the chat: the button under ✨ opens a box; matching messages are highlighted, Enter goes to the next one
+   (older messages kept on this device included), Esc closes */
+(() => {
+  const btn = el('button', { id: 'chatFindBtn', type: 'button', title: 'Search the chat', text: '🔎' });
+  const inp = el('input', { id: 'chatFindIn', placeholder: 'Search the chat…', dir: 'auto', autocomplete: 'off' });
+  const cnt = el('small', { id: 'chatFindN' });
+  const bar = el('div', { id: 'chatFind', hidden: true }, inp, cnt, el('button', { type: 'button', class: 'icon', text: '✕', title: 'Close (Esc)', onclick: () => close() }));
+  $('#fxBtn').after(btn); $('#msgs').before(bar);
+  let hits = [], k = -1;
+  const norm = t => String(t).toLowerCase().replace(/[ً-ٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  const clear = () => $$('#msgs .mrow.chit').forEach(r => r.classList.remove('chit', 'chcur'));
+  const run = () => {
+    clear(); const q = norm(inp.value.trim()); hits = []; k = -1;
+    if (q.length < 2) { cnt.textContent = ''; return; }
+    hits = [...$$('#msgs .mrow')].filter(r => { const b = r.querySelector('.msg'); return b && norm(b.textContent).includes(q); });
+    hits.forEach(r => r.classList.add('chit'));
+    cnt.textContent = hits.length ? `${hits.length}` : 'none';
+    if (hits.length) go(-1);
+  };
+  const go = dir => {
+    if (!hits.length) return;
+    k = k < 0 ? hits.length - 1 : (k + dir + hits.length) % hits.length; // starts at the newest
+    $$('#msgs .mrow.chcur').forEach(r => r.classList.remove('chcur'));
+    const r = hits[k]; r.classList.add('chcur'); r.scrollIntoView({ block: 'center' });
+    cnt.textContent = `${k + 1} / ${hits.length}`;
+  };
+  const close = () => { bar.hidden = true; inp.value = ''; clear(); hits = []; };
+  btn.onclick = () => { bar.hidden = !bar.hidden; if (!bar.hidden) setTimeout(() => inp.focus(), 30); else close(); };
+  let tm = 0; inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 150); });
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(e.shiftKey ? 1 : -1); else if (e.key === 'Escape') close(); });
 })();
 
 /* ---------- boot ---------- */
