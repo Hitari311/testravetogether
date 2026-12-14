@@ -99,5 +99,10 @@ The worker only forwards `youtube.com/youtubei/*` calls, so nothing else is expo
 - **Seek bar previews:** hover the seek bar (or drag it on a phone) to see that moment of the video.
 - **Share a moment:** right-click / press and hold the video → **📸 Share this moment** sends the current picture, with its subtitle line on it, to the chat.
 - **History** shows how long you've watched together this week, this month and in all, and how many days in a row.
+- **Voice notes:** tap 🎤 next to the picture button in the chat to record (up to a minute) and tap again to send; ✕ throws it away. The movie gets quieter while one plays.
+- **Point at something:** Ctrl+click the picture (on a phone: press and hold → *Point at something*, then tap) and a ring pops up at that spot on both screens.
+- **Ratings:** at the end of a film the chat asks how it was; your stars go to your partner and History shows both.
+- **Still watching?** If nobody on either side touched anything for 100 minutes, the next episode waits for a tap (Settings to turn it off).
+- **Subtitle timing by listening:** CC → **🪄 Fix timing by listening** listens to the voices for about a minute and lines the subtitles up (Drive videos). **N** turns night mode on and off; on phones, swiping up on the right side past full volume goes on into the boost.
 - **Sync status:** next to the connection status you see "✓ in sync" or how many seconds apart you are; tap it to snap back together.
 - **Notifications:** the Android app notifies you of your partner's messages while it's in the background; the browser version can too (Settings → While watching).

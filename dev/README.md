@@ -97,6 +97,16 @@ library marks, next-season jump, sync status. See the git log for details.
   finished one, and each film in a films folder. Tests: `t_snd`, `t_sub2`, `t_find`, `t_duck`, `t_seekprev`,
   `t_moment`, `t_tog`, `t_sgshow`. Many seeds of the fuzz tests were run; the only mismatches were checkpoints
   landing inside an Up next change-over (not a bug).
+- Session 6, continued (2026-12-14): 🎤 voice notes (`VN`, `chataud`, played from blob: URLs because the page's
+  CSP has no `data:` for media; on narrow chat bars the mic takes the send button's place while nothing is typed);
+  press-and-hold menu on every phone (`S.lpUntil`; the long-press is cancelled from a document-level touchmove
+  because the swipe handler stops moves reaching the player); 👆 point (`point`, measured on the picture, not the
+  black bars); ⭐ film ratings (`ratings`, `rate`, films ≥ `S.rateMinDur`); 😴 Still watching? (`act` / `stillq`,
+  `S.stillMs`, `cfg.still`); 🪄 Fix timing by listening (`AS`, `asSolve`: correlates speech-band energy with the
+  cue windows over ±15 s; `SND.forced` hooks the sound at normal volume, and at normal volume the limiter is
+  skipped); swipe up past full volume → boost; online subtitles as 2nd; N = night mode. Tests: `t_vnote`,
+  `t_hold`, `t_point`, `t_rate`, `t_still`, `t_autosync` (makes its own tone-burst video), `t_swipeboost`,
+  `t_sub2online` (fake SubDL). `setup.sh` now also makes `vhevc.mp4`. Full suite run: all pass.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
