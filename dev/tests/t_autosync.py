@@ -81,3 +81,17 @@ with sync_playwright() as p:
     o = h.ev("() => S.subOffset"); check('music + explosions: 1.4 s late → moved back', o is not None and abs(o + 1.4) <= 0.2, o)
     errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
+# the second subtitles get their own timing fix (just for you); the main ones stay put
+H.VID = 'vspeech.mp4'
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000)
+    h.ev("t => applySubText(t, 'right.srt')", 'WEBVTT\n\n' + srt(WINS, 0).replace(',', '.'))
+    h.ev("t => { S.sub2 = { vid: S.current.id, id: 'two', name: 'two', cues: parseVtt(t) }; S.subKey = null; drawSubs(); }", 'WEBVTT\n\n' + srt(WINS, -2.5).replace(',', '.'))
+    h.ev("() => P.play()"); d.wait(300)
+    h.ev("() => { window.__as.need = 45; asStart(true); }")
+    d.wait(52000)
+    x = h.ev("() => [S.subOffset, S.sub2Off]"); check('2nd subtitles fixed on their own', x[0] == 0 and x[1] is not None and abs(x[1] - 2.5) <= 0.2, x)
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')

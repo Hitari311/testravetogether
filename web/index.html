@@ -193,7 +193,8 @@ body #vnBtn.rec{color:#ff6b6b;font-size:12.5px;font-weight:700;width:auto;min-wi
 .rate-card .stars button.on{color:#ffc93c;text-shadow:0 0 8px rgba(255,201,60,.5)}
 .rate-card small{font-size:12px;opacity:.8}
 .hb.rate{color:#ffc93c}
-.as-row{display:flex;justify-content:center;margin-top:8px}
+.as-row{display:flex;justify-content:center;gap:8px;margin-top:8px}
+#asBtn2[hidden]{display:none}
 .as-row button{font-size:13px;padding:7px 14px}
 #gestHud.boost .bar i{background:linear-gradient(#ff5d8f,#ffb35d)}
 #gestHud.boost .pc{color:#ffb3c8}
@@ -8663,7 +8664,8 @@ async function sub2Load(f, auto) {
   const o = drawSubs; drawSubs = () => {
     const s2 = S.sub2 && S.current && S.sub2.vid === S.current.id && S.subCues ? S.sub2 : null;
     let t = 0; try { t = P.time() || 0; } catch (e) {}
-    const off = S.subOffset || 0;
+    if (s2 && S.sub2OffFor !== s2.id) { S.sub2OffFor = s2.id; S.sub2Off = 0; } // (its own timing starts at 0 for each file)
+    const off = (S.subOffset || 0) + (s2 ? S.sub2Off || 0 : 0);
     const show = s2 && !S.subPreview ? s2.cues.filter(c => t >= c.s + off && t < c.e + off) : [];
     const key2 = show.map(c => c.s + '|' + c.text).join('#');
     if (key2 !== S.sub2Key) { S.sub2Key = key2; S.subKey = null; }
@@ -8965,11 +8967,11 @@ async function shareMoment() {
     if (!cues.length) { list.append(el('div', { class: 'empty', text: 'Turn on subtitles first: the search looks through them.' })); return; }
     const q = norm(inp.value);
     if (q.length < 2) { list.append(el('div', { class: 'empty', text: 'Type a few words you remember hearing.' })); return; }
-    const off = S.subOffset || 0;
+    const off = S.subOffset || 0, off2 = off + (S.sub2Off || 0);
     const hits = cues.filter(x => norm(x.c.text).includes(q)).sort((a, b) => a.c.s - b.c.s);
     if (!hits.length) { list.append(el('div', { class: 'empty', text: 'Not found in these subtitles.' })); return; }
     hits.slice(0, 80).forEach(({ c, two }) => {
-      const at = Math.max(0, c.s + off);
+      const at = Math.max(0, c.s + (two ? off2 : off));
       list.append(el('div', { class: 'item find-hit', onclick: () => {
         closeSubModal(); userSeek(Math.max(0, at - 0.4)); toast(`⏩ ${fmtTime(at)}`);
       } }, el('span', { class: 'find-t', text: fmtTime(at) }), el('span', { class: 'find-x' + (two ? ' two' : ''), dir: 'auto', text: c.text.replace(/<[^>]*>/g, '').replace(/\n/g, ' ') })));
@@ -9435,17 +9437,19 @@ function asSolve(samples, cues, off0) {
   const covered = samples.filter(x => on(x.t - off0 - best.d)).length / samples.length;
   return { d: best.d, best: best.s, second, zero, covered, sure: best.s > 1.5 && best.s - second > 0.6 && covered > 0.12 && covered < 0.95 };
 }
-function asStatus(t) { const b = $('#asBtn'); if (b) b.textContent = t; }
+function asStatus(t) { const b = $(AS.two ? '#asBtn2' : '#asBtn'); if (b) b.textContent = t; }
 function asStop(msg) {
   AS.on = false; clearInterval(AS.t);
   try { if (AS.an && SND.src) SND.src.disconnect(AS.an); } catch (e) {}
   AS.an = null;
-  asStatus('🪄 Fix timing by listening');
+  if ($('#asBtn')) $('#asBtn').textContent = '🪄 Fix timing by listening';
+  if ($('#asBtn2')) $('#asBtn2').textContent = '🪄 2nd subtitles';
   if (msg) toast(msg, 5000);
 }
-async function asStart() {
+async function asStart(two) {
   if (AS.on) return asStop('Stopped listening');
   if (!S.subCues || !S.subCues.length) return toast('Turn on subtitles first');
+  two = !!two && !!(S.sub2 && S.current && S.sub2.vid === S.current.id); AS.two = two;
   if (!sndDrive()) return toast('This works on Drive videos');
   // the sound has to go through Web Audio: hook it up (at normal volume) if it isn't yet
   if (!SND.src) {
@@ -9461,24 +9465,27 @@ async function asStart() {
   else toast('🪄 Listening for about a minute: just keep watching');
   AS.t = setInterval(() => {
     if (!AS.on) return;
-    if (!S.current || S.current.id !== AS.vid || !S.subCues) return asStop('Stopped listening (the video or subtitles changed)');
+    if (!S.current || S.current.id !== AS.vid || !S.subCues || (AS.two && !S.sub2)) return asStop('Stopped listening (the video or subtitles changed)');
     if (P.paused() || video.seeking || video.readyState < 3 || video.muted) return; // (muted: the hook hears nothing)
     AS.samples.push({ t: video.currentTime, v: asBand() });
     const secs = AS.samples.length / 10;
     asStatus(`🪄 Listening… ${Math.min(99, Math.round(secs / AS.need * 100))}%`);
     if (secs >= AS.need) {
-      const r = asSolve(AS.samples, S.subCues, S.subOffset || 0);
+      const r = AS.two ? asSolve(AS.samples, S.sub2.cues, (S.subOffset || 0) + (S.sub2Off || 0)) : asSolve(AS.samples, S.subCues, S.subOffset || 0);
       dlog(`autosync: d=${r.d} best=${r.best.toFixed(2)} second=${r.second.toFixed(2)} zero=${r.zero.toFixed(2)} covered=${r.covered.toFixed(2)}`);
       if (!r.sure) return asStop('🪄 Couldn\'t tell for sure (too little talking, or the lines don\'t match this video). Timing left as it was.');
       if (Math.abs(r.d) < 0.15) return asStop('🪄 The timing already looks right');
+      if (AS.two) { S.sub2Off = Math.round(((S.sub2Off || 0) + r.d) * 10) / 10; S.subKey = null; drawSubs(); return asStop(`🪄 Second subtitles moved ${r.d > 0 ? 'later' : 'earlier'} by ${Math.abs(r.d).toFixed(1)}s`); }
       setSubOffset((S.subOffset || 0) + r.d, true);
       asStop(`🪄 Subtitles moved ${r.d > 0 ? 'later' : 'earlier'} by ${Math.abs(r.d).toFixed(1)}s (now ${fmtOff(S.subOffset)})`);
     }
   }, 100);
 }
 (() => {
-  const btn = el('button', { id: 'asBtn', type: 'button', class: 'ghost', text: '🪄 Fix timing by listening', title: 'Listens to the voices for about a minute and lines the subtitles up with them', onclick: () => asStart() });
-  $('.timing').after(el('div', { class: 'as-row' }, btn));
+  const btn = el('button', { id: 'asBtn', type: 'button', class: 'ghost', text: '🪄 Fix timing by listening', title: 'Listens to the voices for about a minute and lines the subtitles up with them', onclick: () => asStart(false) });
+  const btn2 = el('button', { id: 'asBtn2', type: 'button', class: 'ghost', hidden: true, text: '🪄 2nd subtitles', title: 'The same for the second subtitles (just for you)', onclick: () => asStart(true) });
+  $('.timing').after(el('div', { class: 'as-row' }, btn, btn2));
+  const rs = renderSubs; renderSubs = async (...a) => { const r = await rs(...a); btn2.hidden = !(S.sub2 && S.current && S.sub2.vid === S.current.id); return r; };
   // hooked up only for this: normal sound, no limiter (see sndWire)
   const ow = sndWire; sndWire = () => {
     const r = ow();
