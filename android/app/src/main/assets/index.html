@@ -207,6 +207,7 @@ body #vmenu{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:co
 .fav .fav-r{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:9px;cursor:pointer}
 .fav .fav-r:hover{background:rgba(255,255,255,.06)}
 .fav .fav-r small{color:#ffc93c;font-size:11.5px}
+@media (max-width:479px){body #subModal .subtabs button{white-space:nowrap;padding-left:4px;padding-right:4px;font-size:13.5px}}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9739,6 +9740,13 @@ async function whatDidTheySay() {
     }
     return ov(x, y, title, items);
   };
+})();
+
+/* narrow screens: shorter subtitle tab names, so the four tabs fit on one line */
+(() => {
+  const long = { drive: 'From Drive', online: 'Search online' }, short = { drive: '📁 Drive', online: '🌐 Online' };
+  const fit = () => { const n = innerWidth < 480; $$('#subModal .subtabs button').forEach(b => { const k = b.dataset.st; if (long[k]) b.textContent = n ? short[k] : long[k]; }); };
+  fit(); addEventListener('resize', fit);
 })();
 
 /* ---------- boot ---------- */
