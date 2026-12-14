@@ -35,3 +35,13 @@ with sync_playwright() as p:
     n = h.ev("() => document.querySelectorAll('#msgs .rate-card').length"); check('episodes are not rated', n == 1, n)
     errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
+# offline when rating: the stars go out once you're back together
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { window.__cr = connReady; connReady = () => false; rateSet('drive:vidMovie00001', 'me', 3, 'A Movie (2020).mp4'); send({ type: 'rate', key: 'drive:vidMovie00001', name: 'A Movie (2020).mp4', n: 3 }); }")
+    d.wait(500)
+    check('queued while offline', h.ev("() => S.outbox.filter(x => x.type === 'rate').length") == 1 and g.ev("() => (ratings()['drive:vidMovie00001'] || {}).peer") is None)
+    h.ev("() => { connReady = window.__cr; flushOutbox(); }"); d.wait(800)
+    check('delivered when back', g.ev("() => (ratings()['drive:vidMovie00001'] || {}).peer") == 3)
+    errs(h, g); b.close()
+print('ALL PASS' if ok else 'SOME FAILED')

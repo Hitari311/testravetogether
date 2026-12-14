@@ -9184,10 +9184,10 @@ function putAudio(id, src, dur) {
     }
     return o(d);
   };
-  // sent later if the connection is down, like other messages
+  // sent later if the connection is down, like other messages (star ratings too)
   const os = send; send = d => {
-    if (d && d.type === 'chataud' && !connReady() && $('#room').classList.contains('active')) {
-      if (S.outbox.length < 30) { S.outbox.push(d); setTimeout(() => { const row = $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.add('unsent'); }, 0); }
+    if (d && (d.type === 'chataud' || d.type === 'rate') && !connReady() && $('#room').classList.contains('active')) {
+      if (S.outbox.length < 30) { S.outbox.push(d); if (d.id) setTimeout(() => { const row = $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.add('unsent'); }, 0); }
       return;
     }
     return os(d);
