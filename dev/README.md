@@ -124,6 +124,11 @@ library marks, next-season jump, sync status. See the git log for details.
   Also: X = share the moment; Settings → night mode by itself 11 pm–7 am (`cfg.autoNight`, `autoNightSkip` /
   `autoNightBy`); Android headphone / lock-screen buttons count as activity for Still watching?; 🔎 chat search; 📌 moments in History (`moments`, `goMoment`, `S.momentSeek`). Tests: `t_autonight`, `t_chatfind`.
 
+- 2026-12-18: Skip intro taken out on request (`introPlan()` returns null, the "Skip intros by themselves" setting is
+  gone, `t_autointro` removed). A 403 from Drive on a video that was already playing (it happened right after a Skip
+  intro jump) is now treated as Drive briefly holding back: retried after 3 / 8 / 15 / 30 s, and if it keeps refusing
+  the message says the sharing is fine instead of "won't share". Test: `t_drive403`.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

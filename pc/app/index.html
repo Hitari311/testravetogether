@@ -2174,7 +2174,7 @@ function itemEl(icon, name, info, thumbId, thumbUrl) {
 async function loadFile(file, broadcast) {
   file.kind = file.kind || 'drive';
   S.current = file; S.loadAt = Date.now();
-  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.wantPlay = false; S.ytRecover = 0;
+  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.driveBusyTries = 0; S.wantPlay = false; S.ytRecover = 0;
   S.ytStalls = []; S.ytAutoCap = null; S.ytAudioTries = 0;
   S.ytCompatAuto = cfg.ytMode === 'compat'; S.ytMuxed = null;
   S.remoteBuffering = S.resumeAfterBuffer = S.localWaiting = false;
@@ -2428,7 +2428,7 @@ function setWatching(on) {
 }
 video.addEventListener('play', () => setWatching(true));
 video.addEventListener('pause', () => setWatching(false));
-video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) S.recoverTries = 0; }, 8000); });
+video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) { S.recoverTries = 0; S.driveBusyTries = 0; } }, 8000); });
 video.addEventListener('pause', () => { if (!video.error) S.wantPlay = false; });
 // Ask Drive directly what's going on with a file (same request the player makes, cut short).
 async function probeDrive(file) {
@@ -2495,7 +2495,30 @@ video.addEventListener('error', async () => {
   const n = $('#bufferNote');
   const probe = await probeDrive(file);
   if (S.current !== file) return;
-  if (!probe.ok) { n.classList.remove('show'); showErr(driveErrorText(probe)); return; }
+  if (!probe.ok) {
+    // It was playing a moment ago, so the sharing is fine: a 403 / 429 / 5xx now (often right after a jump, like Skip
+    // intro) is Drive briefly holding back. Wait and try again a few times before saying anything is wrong.
+    const brief = S.hadPlayed && (probe.status === 403 || probe.status === 429 || probe.status >= 500) && !/API_KEY|referer|referrer|notFound/i.test(probe.reason + ' ' + probe.message);
+    if (brief && (S.driveBusyTries || 0) < 4) {
+      S.driveBusyTries = (S.driveBusyTries || 0) + 1;
+      const wait = [3, 8, 15, 30][S.driveBusyTries - 1], t = S.lastGood, resume = S.wantPlay;
+      dlog(`drive ${probe.status} ${probe.reason} after playing: retry ${S.driveBusyTries} in ${wait}s`);
+      n.textContent = `Google Drive is holding this video back for a moment. Trying again in ${wait}s…`; n.classList.add('show');
+      setTimeout(async () => {
+        if (S.current !== file) return;
+        quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
+        await whenReady();
+        if (S.current !== file || video.error) return;
+        n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
+        quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
+        if (S.subText) renderTrack();
+      }, wait * 1000);
+      return;
+    }
+    n.classList.remove('show');
+    showErr(brief ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. (Drive: ${probe.status}${probe.reason ? ' ' + probe.reason : ''})` : driveErrorText(probe));
+    return;
+  }
   // Drive is fine. Reconnect only if it was already playing (a dropped stream), not for a file that never started.
   if ((S.hadPlayed || code === 2) && S.recoverTries < 3) {
     S.recoverTries++;
@@ -6933,7 +6956,7 @@ $('#sleepChip').onclick = e => { e.stopPropagation(); setSleep(null); };
 /* keyboard shortcuts help (press ?) */
 function showKeys() {
   const k = $('#keysHelp'); k.innerHTML = '';
-  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Skip intro / next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s); with Shift: the second subtitles'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['R', 'What did they say? Back 10 s, with subtitles for you'], ['X', 'Share this moment (picture) in the chat'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
+  const rows = [['Space / K', 'Play or pause'], ['← / →', 'Back or forward 5 seconds (Shift: 30)'], ['J', 'Back 10 seconds'], ['↑ / ↓', 'Volume (↑ past 100%: boost, Drive videos)'], ['0–9', 'Jump to 0%–90%'], ['F', 'Fullscreen'], ['M', 'Mute'], ['C', 'Subtitles'], ['Shift+N', 'Next episode / skip'], ['Shift+P', 'Previous episode'], ['S', 'Next episode (when the button shows)'], ['Enter / Esc', 'Up next: play now / cancel'], ['G / H', 'Subtitles earlier / later (0.1s); with Shift: the second subtitles'], ['L', 'Lock (taps won\'t pause)'], ['N', 'Night mode on/off (just for you)'], ['Ctrl+click', 'Point at something on the picture'], ['D', 'Draw on the picture (Esc stops)'], ['R', 'What did they say? Back 10 s, with subtitles for you'], ['X', 'Share this moment (picture) in the chat'], ['?', 'Show these shortcuts'], ['Right-click', 'More options']];
   k.append(el('b', { text: 'Keyboard shortcuts' }), ...rows.map(([a, b]) => el('div', { class: 'kh' }, el('kbd', { text: a }), el('span', { text: b }))), el('small', { text: 'Click anywhere to close' }));
   k.hidden = false;
   setTimeout(() => document.addEventListener('click', () => { k.hidden = true; }, { once: true }), 0);
@@ -7638,6 +7661,7 @@ $('#libFilter').addEventListener('input', applyLibFilter);
    episode, the next episodes of that folder offer the same jump at the same spot. */
 function introKey() { const e = S.current && S.folderOf && S.folderOf[S.current.id]; return e ? e.list[0].id : null; }
 function introPlan() {
+  return null; // Skip intro was taken out (Dec 2026): the button never shows
   if (!S.current || S.current.kind !== 'drive') return null;
   const learned = (store.get('intro', {})[introKey()] || null);
   if (learned) return { show: [Math.max(0, learned.from - 20), learned.from + 45], to: learned.to };
@@ -7857,7 +7881,7 @@ setInterval(() => {
   if (seen === '2026-12-14b') { sysMsg(today3); return r; }
   const today2 = '✨ Also new: 🎤 voice notes in the chat, Ctrl+click (or the press-and-hold menu) to 👆 point at something on the picture, ⭐ rate films together at the end, 😴 “Still watching?” before the next episode when you both fell asleep, 🪄 Fix timing by listening (CC → timing), N for night mode, and on phones a swipe up past full volume goes into the boost';
   if (seen === '2026-12-14') { sysMsg(today2); sysMsg(today3); return r; }
-  if (seen === '') sysMsg('✨ New: “Up next” plays the next episode, Skip intro, double-tap the video sides to jump 10s on phones, tap times like 12:34 in chat, and messages wait (⏳) if the connection drops');
+  if (seen === '') sysMsg('✨ New: “Up next” plays the next episode, double-tap the video sides to jump 10s on phones, tap times like 12:34 in chat, and messages wait (⏳) if the connection drops');
   if (seen !== '2026-12-13b' && seen !== '2026-12-13') sysMsg('✨ Also new: a Next episode button during the credits, the library search looks through your whole Drive, subtitles like “Show.S01E01.en.srt” or in a Subs folder turn on by themselves, video links in chat get ▶ Watch together, and ⏮ ⏭ on headphones change episode');
   if (seen === '2026-12-13') sysMsg('✨ New: subtitles also match on the episode code (S01E05) and in brackets ([English]), Settings → hide sound descriptions, the library shows lengths and can sort newest first, and the Android notification has ⏮ ⏯ ⏭');
   sysMsg('✨ New: hover the seek bar for a preview, right-click / press and hold the video for 🔊 volume boost and 🌙 night mode or 📸 to share the moment in chat, CC → ＋ 2nd shows a second subtitle language just for you and 🔎 Find jumps to a line, the movie gets quieter while your partner talks on the mic, and History shows your time watched together');
@@ -8290,31 +8314,6 @@ if ('mediaSession' in navigator) {
   }
   return r;
 }; })();
-
-/* Settings → "Skip intros by themselves": once a show's intro is known, jump over it without a tap (for both of you) */
-(() => {
-  const row = el('label', { style: 'display:flex;align-items:center;gap:10px;color:var(--text);font-size:14px;margin-top:12px' },
-    el('input', { type: 'checkbox', id: 'fAutoIntro', style: 'width:auto' }), '⏩ Skip intros by themselves (once you\'ve skipped one in that show)');
-  $('#watchOpts').append(row);
-  $('#fAutoIntro').checked = !!cfg.autoIntro;
-  $('#fAutoIntro').onchange = () => { cfg.autoIntro = $('#fAutoIntro').checked; store.set('cfg', cfg); };
-  let doneFor = null;
-  setInterval(() => {
-    const cur = S.current;
-    if (!cfg.autoIntro || !cur || cur.kind !== 'drive' || P.embed()) return; // either of you having it on is enough (you'd both jump to the same spot)
-    if (doneFor === cur.id || S.introDoneFor === cur.id) return;
-    const learned = store.get('intro', {})[introKey()];
-    if (!learned || !(learned.to > learned.from)) return;
-    let t = 0, paused = true; try { t = P.time(); paused = P.paused(); } catch (e) {}
-    if (paused || seekQuiet()) return;
-    if (t > learned.to + 5) { doneFor = cur.id; return; } // already past it (resumed later on)
-    if (t >= learned.from - 0.5 && t < learned.to - 3) {
-      doneFor = cur.id; S.introDoneFor = cur.id;
-      userSeek(learned.to);
-      sysMsg(`⏩ Skipped the intro (${fmtTime(learned.from)}–${fmtTime(learned.to)})`);
-    }
-  }, 500);
-})();
 
 /* folder listings are reused for 20 seconds: going back and forth in the library, Up next and subtitle lookups don't ask Drive again */
 (() => {
