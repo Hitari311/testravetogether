@@ -140,6 +140,13 @@ library marks, next-season jump, sync status. See the git log for details.
   both (`S.decodeHits`). Not yet tried on a phone: whether Android's WebView plays video through the relay.
   Tests: `t_relay`, `t_decode`.
 
+- 2026-12-18 (night): 📡 stream to the partner (`SH`, `shareStart('video'|'screen')`, a PeerJS call with
+  metadata.kind 'screen'; the watcher's own player is emptied and its play/pause/seek messages are held back, its
+  ⏪⏯⏩ send `sctl`; `pc/main.js` has a display-media handler for "Share my screen"). Not yet tried between two real
+  devices. Film ratings now travel as `stars` (they had taken over the playback-speed message `rate`). Pictures and
+  windows opened in full screen move into the full-screen element. Locked player: no subtitle lift on mouse moves,
+  Space/K/J/arrows/digits do nothing. Tests: `t_share`, `t_fspop`, `t_lockkeys`.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

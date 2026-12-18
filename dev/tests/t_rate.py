@@ -34,13 +34,21 @@ with sync_playwright() as p:
     d.wait(2000); h.ev("() => P.play()"); d.wait(500); h.ev("() => userSeek(141)"); d.wait(2500)
     n = h.ev("() => document.querySelectorAll('#msgs .rate-card').length"); check('episodes are not rated', n == 1, n)
     errs(h, g); b.close()
+# the playback speed still syncs from either side (it shares the old 'rate' message name)
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000); h.ev("() => P.play()"); d.wait(800)
+    g.ev("() => send({ type: 'rate', r: 1.5 })"); d.wait(600)
+    check('guest speed reaches the host', h.ev("() => S.rate") == 1.5, h.ev("() => S.rate"))
+    errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
 # offline when rating: the stars go out once you're back together
 with sync_playwright() as p:
     b, h, g, d = duo(p)
-    h.ev("() => { window.__cr = connReady; connReady = () => false; rateSet('drive:vidMovie00001', 'me', 3, 'A Movie (2020).mp4'); send({ type: 'rate', key: 'drive:vidMovie00001', name: 'A Movie (2020).mp4', n: 3 }); }")
+    h.ev("() => { window.__cr = connReady; connReady = () => false; rateSet('drive:vidMovie00001', 'me', 3, 'A Movie (2020).mp4'); send({ type: 'stars', key: 'drive:vidMovie00001', name: 'A Movie (2020).mp4', n: 3 }); }")
     d.wait(500)
-    check('queued while offline', h.ev("() => S.outbox.filter(x => x.type === 'rate').length") == 1 and g.ev("() => (ratings()['drive:vidMovie00001'] || {}).peer") is None)
+    check('queued while offline', h.ev("() => S.outbox.filter(x => x.type === 'stars').length") == 1 and g.ev("() => (ratings()['drive:vidMovie00001'] || {}).peer") is None)
     h.ev("() => { connReady = window.__cr; flushOutbox(); }"); d.wait(800)
     check('delivered when back', g.ev("() => (ratings()['drive:vidMovie00001'] || {}).peer") == 3)
     errs(h, g); b.close()

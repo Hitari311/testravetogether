@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage, powerSaveBlocker, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, powerSaveBlocker, screen, nativeImage, desktopCapturer } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -91,6 +91,15 @@ function createWindow() {
     if (!h.Referer && !h.referer) h.Referer = REMOTE_URL;
     cb({ requestHeaders: h });
   });
+
+  // "Share my screen" in the app: the whole main screen, with the computer's sound (Windows loopback).
+  try {
+    win.webContents.session.setDisplayMediaRequestHandler((request, callback) => {
+      desktopCapturer.getSources({ types: ['screen'] })
+        .then(sources => callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {}))
+        .catch(() => callback({}));
+    });
+  } catch (e) {}
 
   // Always fetch the newest version (unless started with --local).
   win.webContents.session.clearCache()

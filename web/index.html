@@ -231,6 +231,15 @@ body #diagModal{z-index:130}
 .mom-c{flex:none;width:150px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
 .mom-c img{width:150px;height:84px;border-radius:8px;object-fit:cover;background:#000}
 .mom-c small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shareView{position:absolute;inset:0;z-index:9;background:#000;display:flex;align-items:center;justify-content:center}
+#shareView[hidden]{display:none}
+#shareView video{width:100%;height:100%;object-fit:contain;background:#000}
+#shareBar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border-radius:14px;background:rgba(20,18,28,.82);font-size:13px;opacity:.35;transition:opacity .2s}
+#shareView:hover #shareBar,#shareBar:focus-within{opacity:1}
+#shareTitle{margin-right:6px;white-space:nowrap}
+#shareChip{padding:2px 8px;margin-right:4px;border-radius:8px;font-size:11.5px;font-weight:700;background:rgba(255,80,80,.2);color:#ff8f8f;border:1px solid rgba(255,80,80,.4)}
+#shareChip[hidden]{display:none}
+#stage.locked.has-media:not(.idle) #subBox,#stage.locked #subBox{margin-bottom:0}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -9270,7 +9279,7 @@ function putAudio(id, src, dur) {
   };
   // sent later if the connection is down, like other messages (star ratings too)
   const os = send; send = d => {
-    if (d && (d.type === 'chataud' || d.type === 'rate') && !connReady() && $('#room').classList.contains('active')) {
+    if (d && (d.type === 'chataud' || d.type === 'stars') && !connReady() && $('#room').classList.contains('active')) {
       if (S.outbox.length < 30) { S.outbox.push(d); if (d.id) setTimeout(() => { const row = $(`.mrow[data-id="${CSS.escape(d.id)}"]`); if (row) row.classList.add('unsent'); }, 0); }
       return;
     }
@@ -9354,7 +9363,7 @@ function rateCard(f) {
   for (let i = 1; i <= 5; i++) row.append(el('button', { type: 'button', text: '☆', title: `${i} out of 5`, onmouseenter: () => paint(i), onmouseleave: () => paint((ratings()[key] || {}).me || 0),
     onclick: () => {
       const e = rateSet(key, 'me', i, f.name); paint(i);
-      send({ type: 'rate', key, name: str(f.name, 200), n: i });
+      send({ type: 'stars', key, name: str(f.name, 200), n: i });
       note.textContent = e.peer ? `You: ${stars(i)} · ${S.peerName || 'Partner'}: ${stars(e.peer)}` : 'Thanks! Your partner sees your stars.';
     } }));
   const note = el('small', { text: '' });
@@ -9373,7 +9382,8 @@ S.rateMinDur = 2400; // films: 40 minutes or more
     return r;
   };
   const oh = handle; handle = async d => {
-    if (d && d.type === 'rate' && (S.isHost || S.welcomed)) {
+    // ('stars'; earlier builds sent ratings as 'rate' with a key, which is also the playback speed message: only those with a key are ratings)
+    if (d && (d.type === 'stars' || (d.type === 'rate' && d.key)) && (S.isHost || S.welcomed)) {
       const n = Math.round(Number(d.n)), key = str(d.key, 120);
       if (!(n >= 1 && n <= 5) || !/^(drive|yt):[\w-]{5,80}$/.test(key)) return;
       const e = rateSet(key, 'peer', n, d.name);
@@ -10117,6 +10127,210 @@ document.addEventListener('error', e => {
   const t = S.lastGood || 0, play = S.wantPlay;
   quietly(() => { video.src = mediaUrl(file.id); video.load(); });
   whenReady().then(() => { if (S.current !== file || video.error) return; quietly(() => { if (t) video.currentTime = t; if (play) video.play().catch(() => $('#tapToPlay').classList.add('show')); }); if (S.subText) { try { renderTrack(); } catch (x) {} } });
+}, true);
+
+/* 📡 stream to your partner: your app plays the video and sends the picture and sound live to your partner's app
+   (like a video call), so their device doesn't load anything from Drive: no Drive limits for them, no format
+   problems on their side. Two ways:
+   - "Stream this video" (PC): sends exactly what your player shows, in good quality, without anything else on screen.
+   - "Share my screen": anything on your screen (with the computer's sound on Windows).
+   Your partner's ⏯ / ±10 s buttons on the stream control your player. Stop with the same menu or ✕. */
+const SH = { out: null, stream: null, mode: null, inCall: null, inStream: null };
+function shareCan() { return !!(S.conn && S.conn.open && S.peer && !S.peer.destroyed); }
+function shareCaptureVideo() {
+  if (typeof video.captureStream !== 'function' && typeof video.mozCaptureStream !== 'function') throw new Error('this player can\'t be captured');
+  const st = (video.captureStream || video.mozCaptureStream).call(video);
+  if (!st.getVideoTracks().length) throw new Error('no picture yet');
+  return st;
+}
+function shareTune(call) {
+  // movie quality: keep motion smooth, allow up to ~6 Mbit/s
+  const pc = call && call.peerConnection; if (!pc) return;
+  const go = () => pc.getSenders().forEach(s => {
+    if (!s.track) return;
+    if (s.track.kind === 'video') { try { s.track.contentHint = SH.mode === 'screen' ? 'detail' : 'motion'; } catch (e) {} }
+    try { const p = s.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
+      if (s.track.kind === 'video') { p.encodings[0].maxBitrate = 6000000; p.encodings[0].maxFramerate = 30; p.degradationPreference = 'maintain-framerate'; }
+      else p.encodings[0].maxBitrate = 160000;
+      s.setParameters(p).catch(() => {}); } catch (e) {}
+  });
+  go(); setTimeout(go, 1500);
+}
+function shareSend(stream) {
+  try { if (SH.out) SH.out.close(); } catch (e) {}
+  SH.out = S.peer.call(S.conn.peer, stream, { metadata: { kind: 'screen', mode: SH.mode } });
+  SH.out.on('error', () => {});
+  shareTune(SH.out);
+}
+async function shareStart(mode) {
+  if (!shareCan()) return toast('Connect with your partner first');
+  shareStop(true);
+  SH.mode = mode;
+  try {
+    if (mode === 'screen') {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('screen sharing isn\'t available here');
+      SH.stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+      SH.stream.getVideoTracks()[0].addEventListener('ended', () => shareStop());
+    } else {
+      if (!S.current || P.embed()) throw new Error('play a Drive video first');
+      // the player has to be readable to be captured (Drive allows it): same switch as the volume boost uses
+      if (video.crossOrigin !== 'anonymous' && (S.current.kind || 'drive') === 'drive') {
+        SND.forced = true; sndApply(false);
+        const t0 = Date.now(); while (video.crossOrigin !== 'anonymous' || SND.switching || video.readyState < 2) { if (Date.now() - t0 > 15000) throw new Error('the video couldn\'t be prepared'); await new Promise(r => setTimeout(r, 300)); }
+      }
+      SH.stream = shareCaptureVideo();
+    }
+  } catch (e) { SH.mode = null; SH.stream = null; return toast('Couldn\'t start streaming: ' + (e.message || e), 5000); }
+  shareSend(SH.stream);
+  send({ type: 'share', on: true, mode });
+  shareUi();
+  sysMsg(mode === 'screen' ? '📡 You\'re sharing your screen with your partner' : '📡 Your partner is now watching your stream of this video (their device loads nothing from Drive)');
+}
+function shareStop(quiet) {
+  const was = !!SH.mode;
+  try { if (SH.out) SH.out.close(); } catch (e) {}
+  if (SH.stream && SH.mode === 'screen') SH.stream.getTracks().forEach(t => t.stop());
+  SH.out = null; SH.stream = null; SH.mode = null;
+  if (was) { send({ type: 'share', on: false }); if (!quiet) sysMsg('📡 Streaming stopped'); }
+  shareUi();
+}
+// a new video in "stream this video" mode: send the new picture
+video.addEventListener('loadeddata', () => {
+  if (SH.mode !== 'video' || !shareCan()) return;
+  setTimeout(() => { try { SH.stream = shareCaptureVideo(); shareSend(SH.stream); } catch (e) {} }, 300);
+});
+/* ---- your partner's side ---- */
+function shareView() {
+  let v = $('#shareView');
+  if (!v) {
+    v = el('div', { id: 'shareView', hidden: true },
+      el('video', { id: 'shareVid', autoplay: true, playsinline: true }),
+      el('div', { id: 'shareBar' },
+        el('span', { id: 'shareTitle', text: '📡 Live from your partner' }),
+        el('button', { type: 'button', class: 'icon', title: 'Back 10 s', text: '⏪', onclick: () => send({ type: 'sctl', a: 'seek', d: -10 }) }),
+        el('button', { type: 'button', class: 'icon', title: 'Play / pause', text: '⏯', onclick: () => send({ type: 'sctl', a: 'toggle' }) }),
+        el('button', { type: 'button', class: 'icon', title: 'Forward 10 s', text: '⏩', onclick: () => send({ type: 'sctl', a: 'seek', d: 10 }) }),
+        el('button', { type: 'button', class: 'icon', title: 'Full screen', text: '⛶', onclick: () => { const t = $('#shareView'); (document.fullscreenElement ? document.exitFullscreen() : t.requestFullscreen ? t.requestFullscreen() : Promise.resolve()).catch(() => {}); } }),
+        el('button', { type: 'button', class: 'icon', title: 'Stop watching the stream', text: '✕', onclick: () => { send({ type: 'sctl', a: 'stop' }); shareInEnd(); } })));
+    $('#stage').append(v);
+  }
+  return v;
+}
+function shareInStart(call) {
+  SH.inCall = call;
+  call.on('stream', s => {
+    SH.inStream = s;
+    const v = shareView(), vid = $('#shareVid');
+    vid.srcObject = s; vid.muted = false;
+    const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.muted = true; vid.play().catch(() => {}); toast('Tap the stream for sound'); vid.onclick = () => { vid.muted = false; vid.onclick = null; }; });
+    v.hidden = false; $('#stage').classList.add('streaming');
+    // your own player stops loading from Drive while the stream is on
+    S.streamIn = true; try { video.pause(); video.muted = true; video.removeAttribute('src'); video.load(); } catch (e) {}
+    $('#shareTitle').textContent = (call.metadata && call.metadata.mode) === 'screen' ? `📡 ${S.peerName || 'Partner'}'s screen` : `📡 Live from ${S.peerName || 'your partner'}`;
+  });
+  call.on('close', () => shareInEnd());
+  call.on('error', () => {});
+}
+function shareInEnd() {
+  try { if (SH.inCall) SH.inCall.close(); } catch (e) {}
+  SH.inCall = null; SH.inStream = null;
+  const v = $('#shareView'); if (v) { v.hidden = true; $('#shareVid').srcObject = null; }
+  $('#stage').classList.remove('streaming');
+  if (S.streamIn) {
+    S.streamIn = false; video.muted = !!store.get('vol', { muted: false }).muted;
+    // back to your own copy, at your partner's spot
+    if (S.current && (S.current.kind || 'drive') === 'drive') { const f = S.current; quietly(() => { video.src = mediaUrl(f.id); video.load(); });  }
+  }
+}
+(() => {
+  // incoming calls: a "screen" call is the stream; voice calls keep going to the voice player as before
+  const hook = () => {
+    if (!S.peer || S.peer.__shareHooked) return;
+    S.peer.__shareHooked = true;
+    const lis = S.peer.listeners ? S.peer.listeners('call') : [];
+    S.peer.removeAllListeners && S.peer.removeAllListeners('call');
+    S.peer.on('call', call => {
+      if (call.metadata && call.metadata.kind === 'screen') { call.answer(); shareInStart(call); return; }
+      lis.forEach(fn => fn(call));
+    });
+  };
+  setInterval(hook, 1000);
+  // while the stream is on, a new video from the host doesn't load here
+  const ol = loadFile; loadFile = (f, b) => {
+    const r = ol(f, b);
+    if (S.streamIn && f && (f.kind || 'drive') === 'drive') { try { video.removeAttribute('src'); video.load(); } catch (e) {} }
+    return r;
+  };
+  const oh = handle; handle = async d => {
+    if (d && (S.isHost || S.welcomed)) {
+      if (d.type === 'share') { if (!d.on) shareInEnd(); else sysMsg(d.mode === 'screen' ? `📡 ${S.peerName || 'Your partner'} is sharing their screen` : `📡 ${S.peerName || 'Your partner'} is streaming the video to you: your device doesn't need Drive for it`); return; }
+      if (d.type === 'sctl') {
+        if (!SH.mode) return;
+        if (d.a === 'toggle') userPlayPause();
+        else if (d.a === 'seek' && isFinite(d.d)) userSeek(Math.max(0, P.time() + Math.max(-60, Math.min(60, Number(d.d)))));
+        else if (d.a === 'stop') shareStop();
+        return;
+      }
+    }
+    return oh(d);
+  };
+  // while the stream is on, the watching side's own (empty) player must not steer the streaming one, and the
+  // streaming side ignores the watcher's playback messages: only ⏯ / ±10 s (sctl) control it
+  const SYNCY = ['play', 'pause', 'seek', 'sync', 'buffering', 'ready', 'rate'];
+  const os2 = send; send = d => { if (S.streamIn && d && SYNCY.includes(d.type)) return; return os2(d); };
+  const oh2 = handle; handle = async d => { if (SH.mode && d && SYNCY.includes(d.type) && !(d.type === 'rate' && d.key)) return; return oh2(d); };
+  // the partner left: stop
+  setInterval(() => { if (SH.mode && !shareCan()) shareStop(true); if (S.streamIn && !(S.conn && S.conn.open)) shareInEnd(); }, 2000);
+  // the player menu
+  const ov = openVmenu; openVmenu = (x, y, title, items) => {
+    if (items.some(i => i && i.t === 'Back 10 seconds') && shareCan()) {
+      const its = SH.mode ? [{ i: '📡', t: 'Stop streaming to your partner', fn: () => shareStop() }]
+        : [{ i: '📡', t: 'Stream this video to your partner', fn: () => shareStart('video') }].concat(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !COARSE ? [{ i: '🖥️', t: 'Share my screen with my partner', fn: () => shareStart('screen') }] : []);
+      items = items.concat('-', ...its);
+    }
+    return ov(x, y, title, items);
+  };
+  window.__sh = SH;
+})();
+function shareUi() {
+  let b = $('#shareChip');
+  if (!b) { b = el('button', { id: 'shareChip', type: 'button', hidden: true, title: 'Stop streaming', onclick: e => { e.stopPropagation(); shareStop(); } }); $('#ccBtn').before(b); }
+  b.hidden = !SH.mode; b.textContent = '📡 Live ✕';
+}
+
+/* full screen: pictures, GIFs and windows opened from the mini chat (or anywhere) show on top of the full-screen
+   video instead of behind it. A browser only shows what's inside the full-screen part, so they move in while open
+   and go back when closed or when full screen ends. */
+(() => {
+  const SEL = '#lightbox, #gifPop, .modal, #keysHelp, #emojiPop, #imgAsk';
+  const moved = new Map(); // element → [parent, next sibling]
+  const home = e => { const m = moved.get(e); if (!m) return; moved.delete(e); try { m[1] && m[1].parentNode === m[0] ? m[0].insertBefore(e, m[1]) : m[0].append(e); } catch (x) {} };
+  const check = e => {
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!e.hidden && fs && !fs.contains(e)) { moved.set(e, [e.parentNode, e.nextSibling]); fs.append(e); }
+    else if (e.hidden && moved.has(e)) home(e);
+  };
+  new MutationObserver(ms => ms.forEach(m => { const e = m.target; if (e.nodeType === 1 && e.matches && e.matches(SEL)) check(e); }))
+    .observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+  const fsc = () => {
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fs) [...moved.keys()].forEach(home);
+    else $$(SEL).forEach(e => { if (!e.hidden) check(e); });
+  };
+  document.addEventListener('fullscreenchange', fsc); document.addEventListener('webkitfullscreenchange', fsc);
+})();
+
+/* locked player: moving the mouse no longer lifts the subtitles (the bar stays hidden, so there's nothing to make room
+   for), and the keys that pause or jump do nothing either (L still unlocks) */
+document.addEventListener('keydown', e => {
+  if (!S.barLock || !S.current) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.code;
+  if (k === 'Space' || k === 'KeyK' || k === 'KeyJ' || k === 'ArrowLeft' || k === 'ArrowRight' || /^Digit\d$|^Numpad\d$/.test(k) || k === 'MediaPlayPause') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    toast('🔒 Locked: press L to unlock', 1500);
+  }
 }, true);
 
 /* ---------- boot ---------- */
