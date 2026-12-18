@@ -134,6 +134,12 @@ library marks, next-season jump, sync status. See the git log for details.
   only: `DWNative.driveRelay()`; older builds keep the API key). `probeDrive` asks for 2 bytes, and a download
   refused unreadably while Drive's API still answers counts as a Drive limit, not "can't reach Drive".
 
+- 2026-12-18 (evening): relay fallback (a video from `/__dwdrive` that won't play reloads from the plain link, once per
+  video, `S.noRelay`, `S.relayErr`; 🩺 shows "Drive with sign-in (relay)": on / old app build / not signed in /
+  failed). Decode errors (code 3) mid-video reload at the spot, then step 1 / 3 / 6 / 12 / 25 s past the damaged bit for
+  both (`S.decodeHits`). Not yet tried on a phone: whether Android's WebView plays video through the relay.
+  Tests: `t_relay`, `t_decode`.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

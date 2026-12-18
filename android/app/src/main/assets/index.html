@@ -1580,7 +1580,7 @@ function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e
 const SW_VIDEO = !window.DWNative;
 function mediaUrl(id) {
   // Android app with the host's sign-in: through the app's own relay, which adds the token (newer app builds only)
-  if (!SW_VIDEO && S.authToken && window.DWNative && typeof DWNative.driveRelay === 'function' && location.protocol === 'https:') {
+  if (!SW_VIDEO && S.authToken && window.DWNative && typeof DWNative.driveRelay === 'function' && location.protocol === 'https:' && !(S.noRelay && (S.noRelay.has(id) || S.noRelay.size >= 2))) {
     try { if (DWNative.driveRelay()) return `${location.origin}/__dwdrive?id=${encodeURIComponent(id)}&t=${encodeURIComponent(S.authToken)}`; } catch (e) {}
   }
   const viaSignIn = SW_VIDEO && S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
@@ -2178,7 +2178,7 @@ function itemEl(icon, name, info, thumbId, thumbUrl) {
 async function loadFile(file, broadcast) {
   file.kind = file.kind || 'drive';
   S.current = file; S.loadAt = Date.now();
-  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.driveBusyTries = 0; S.wantPlay = false; S.ytRecover = 0;
+  S.lastGood = 0; S.hadPlayed = false; S.recoverTries = 0; S.driveBusyTries = 0; S.decodeHits = 0; S.decodeLast = null; S.wantPlay = false; S.ytRecover = 0;
   S.ytStalls = []; S.ytAutoCap = null; S.ytAudioTries = 0;
   S.ytCompatAuto = cfg.ytMode === 'compat'; S.ytMuxed = null;
   S.remoteBuffering = S.resumeAfterBuffer = S.localWaiting = false;
@@ -2432,7 +2432,7 @@ function setWatching(on) {
 }
 video.addEventListener('play', () => setWatching(true));
 video.addEventListener('pause', () => setWatching(false));
-video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) { S.recoverTries = 0; S.driveBusyTries = 0; } }, 8000); });
+video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) { S.recoverTries = 0; S.driveBusyTries = 0; } }, 8000); setTimeout(() => { if (!video.paused && S.decodeLast != null && (S.lastGood || 0) > S.decodeLast + 30) { S.decodeHits = 0; S.decodeLast = null; } }, 60000); });
 video.addEventListener('pause', () => { if (!video.error) S.wantPlay = false; });
 // Ask Drive directly what's going on with a file (same request the player makes, cut short).
 async function probeDrive(file) {
@@ -2530,6 +2530,30 @@ video.addEventListener('error', async () => {
     n.classList.remove('show');
     showErr(brief && S.hadPlayed ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. (Drive: ${probe.status}${probe.reason && probe.reason !== 'noReason' ? ' ' + probe.reason : ''})` : driveErrorText(probe));
     return;
+  }
+  // A damaged piece of sound or picture in a video that was playing (decode error): reload at the same spot, and if it
+  // fails at the same place again, step just past the bad bit (for both of you) instead of giving up.
+  if (code === 3 && S.hadPlayed) {
+    const at = S.lastGood || 0;
+    S.decodeHits = S.decodeLast != null && Math.abs(at - S.decodeLast) < 12 ? (S.decodeHits || 0) + 1 : 1;
+    if (S.decodeHits === 1) S.decodeLast = at;
+    const jumps = [0, 1, 3, 6, 12, 25];
+    if (S.decodeHits <= jumps.length) {
+      const to = (S.decodeLast || at) + jumps[S.decodeHits - 1], resume = S.wantPlay;
+      dlog(`decode error at ${fmtTime(at)} (${detail}) → reload at ${fmtTime(to)}`);
+      n.textContent = jumps[S.decodeHits - 1] ? `A bit of this video is damaged, skipping ${jumps[S.decodeHits - 1]}s past it…` : 'Glitch in the video, picking up again…'; n.classList.add('show');
+      setTimeout(async () => {
+        if (S.current !== file) return;
+        quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
+        await whenReady();
+        if (S.current !== file || video.error) return;
+        n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
+        if (jumps[S.decodeHits - 1]) { userSeek(to); if (resume) setTimeout(() => { if (P.paused()) userPlayPause(); }, 300); sysMsg(`⏩ Skipped a damaged bit of the video at ${fmtTime(S.decodeLast)}`); }
+        else quietly(() => { video.currentTime = to; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
+        if (S.subText) renderTrack();
+      }, 600);
+      return;
+    }
   }
   // Drive is fine. Reconnect only if it was already playing (a dropped stream), not for a file that never started.
   if ((S.hadPlayed || code === 2) && S.recoverTries < 3) {
@@ -9853,6 +9877,7 @@ async function deviceReport() {
   add('Picture in picture', document.pictureInPictureEnabled ? 'yes' : 'no', null);
   add('Keep screen on', 'wakeLock' in navigator || window.DWNative ? 'yes' : 'no', null);
   add('Notifications', window.DWNative ? 'Android app' : 'Notification' in window ? Notification.permission : 'no', null);
+  if (window.DWNative) add('Drive with sign-in (relay)', typeof DWNative.driveRelay !== 'function' ? 'old app build' : !S.authToken ? 'not signed in (host)' : S.relayErr ? 'failed: ' + S.relayErr : (S.noRelay && S.noRelay.size >= 2) ? 'off' : 'on', S.relayErr ? false : null);
   add('Connection to partner', S.conn && S.conn.open ? 'connected' : 'not connected', S.conn && S.conn.open ? true : null);
   return rows;
 }
@@ -10074,6 +10099,25 @@ document.addEventListener('keydown', e => {
     return r;
   };
 })();
+
+/* Android with the host's sign-in: if a video coming through the app's relay won't play, load it the plain way
+   (once per video; after two such videos the relay is left alone for this session). Runs before the usual error
+   handling, so no "format" message for something the relay caused. */
+document.addEventListener('error', e => {
+  if (e.target !== video || !video.error || !S.current) return;
+  const src = video.getAttribute('src') || '';
+  if (!/\/__dwdrive\?/.test(src)) return;
+  const file = S.current;
+  S.noRelay = S.noRelay || new Set();
+  if (S.noRelay.has(file.id)) return;
+  S.noRelay.add(file.id);
+  e.stopPropagation();
+  dlog(`relay: player error ${video.error.code} ${(video.error.message || '').slice(0, 80)} → plain link`);
+  S.relayErr = `${video.error.code} ${(video.error.message || '').slice(0, 80)}`;
+  const t = S.lastGood || 0, play = S.wantPlay;
+  quietly(() => { video.src = mediaUrl(file.id); video.load(); });
+  whenReady().then(() => { if (S.current !== file || video.error) return; quietly(() => { if (t) video.currentTime = t; if (play) video.play().catch(() => $('#tapToPlay').classList.add('show')); }); if (S.subText) { try { renderTrack(); } catch (x) {} } });
+}, true);
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
