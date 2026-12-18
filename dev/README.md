@@ -129,6 +129,11 @@ library marks, next-season jump, sync status. See the git log for details.
   intro jump) is now treated as Drive briefly holding back: retried after 3 / 8 / 15 / 30 s, and if it keeps refusing
   the message says the sharing is fine instead of "won't share". Test: `t_drive403`.
 
+- 2026-12-18 (later): the Android app now streams Drive videos with the host's Google sign-in too: the page asks
+  `<site>/__dwdrive?id=…&t=<token>` and `MainActivity.driveRelay` fetches from Drive with the token (newer builds
+  only: `DWNative.driveRelay()`; older builds keep the API key). `probeDrive` asks for 2 bytes, and a download
+  refused unreadably while Drive's API still answers counts as a Drive limit, not "can't reach Drive".
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

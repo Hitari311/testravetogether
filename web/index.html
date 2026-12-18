@@ -1579,6 +1579,10 @@ function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e
 // for files shared with "Anyone with the link").
 const SW_VIDEO = !window.DWNative;
 function mediaUrl(id) {
+  // Android app with the host's sign-in: through the app's own relay, which adds the token (newer app builds only)
+  if (!SW_VIDEO && S.authToken && window.DWNative && typeof DWNative.driveRelay === 'function' && location.protocol === 'https:') {
+    try { if (DWNative.driveRelay()) return `${location.origin}/__dwdrive?id=${encodeURIComponent(id)}&t=${encodeURIComponent(S.authToken)}`; } catch (e) {}
+  }
   const viaSignIn = SW_VIDEO && S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
   return `${API}/${id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}${viaSignIn ? '&dwauth=1' : ''}`;
 }
@@ -2435,15 +2439,20 @@ async function probeDrive(file) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 12000);
   try {
-    const r = await fetch(mediaUrl(file.id), { signal: ac.signal });
+    const r = await fetch(mediaUrl(file.id), { signal: ac.signal, headers: { Range: 'bytes=0-1' } });
     if (r.ok) { ac.abort(); return { ok: true, status: r.status, type: r.headers.get('content-type') || '' }; }
-    const j = await r.json().catch(() => ({}));
+    const raw = await r.text().catch(() => '');
+    let j = {}; try { j = JSON.parse(raw); } catch (e) { j = { error: { errors: [{ reason: 'noReason' }], message: raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) } }; }
     const err = j.error || {};
     // Newer Google errors put the reason in details[] (e.g. API_KEY_HTTP_REFERRER_BLOCKED), not errors[].
     const reason = ((err.errors || [])[0] || {}).reason || ((err.details || []).find(d => d && d.reason) || {}).reason || err.status || '';
     return { ok: false, status: r.status, reason, message: err.message || '' };
   } catch (e) {
-    return e.name === 'AbortError' ? { ok: true, status: 200 } : { ok: false, status: 0, reason: 'network', message: String(e.message || e) };
+    if (e.name === 'AbortError') return { ok: true, status: 200 };
+    // the download was refused in a way the page can't read (Drive sends its "limit" page without CORS). If Drive's
+    // API itself answers, the internet is fine and it's Drive refusing this file.
+    try { const m = await fetch(`${API}/${file.id}?fields=id&supportsAllDrives=true&key=${encodeURIComponent(cfg.apiKey)}`); if (m.status) return { ok: false, status: 403, reason: 'noReason', message: '' }; } catch (e2) {}
+    return { ok: false, status: 0, reason: 'network', message: String(e.message || e) };
   } finally { clearTimeout(t); }
 }
 function driveErrorText(p) {
@@ -2453,6 +2462,9 @@ function driveErrorText(p) {
     return `Google Drive has temporarily limited this file (too many plays/downloads today). Wait a few hours, or in Drive right-click the file → Make a copy and play the copy. ${why}`;
   if (/API_KEY|referer|referrer|blocked/i.test(p.reason + ' ' + p.message))
     return `The API key refused this app (${p.message || p.reason}). In Google Cloud → Credentials, open the key and allow this site under Website restrictions, or set restrictions to None and keep only the Drive API. ${why}`;
+  // a 403 without Drive's usual explanation is Drive limiting the file or your connection, not a sharing problem
+  if (p.status === 403 && /noReason|^$/.test(p.reason || ''))
+    return `Google Drive is limiting this video right now (too many plays or jumps today, or too many requests from your internet). It's not a sharing problem. Wait a while and try again, or in Drive make a copy of the file and play the copy. On the Windows app, Settings → Google sign-in avoids these limits. ${why.replace(' noReason', '')}`;
   if (p.status === 403 || p.status === 404) return `Drive won't share this file. Check it's inside the shared folder and the folder is “Anyone with the link”. ${why}`;
   return `Google Drive returned an error: ${p.message || p.status}. ${why}`;
 }
@@ -2498,7 +2510,7 @@ video.addEventListener('error', async () => {
   if (!probe.ok) {
     // It was playing a moment ago, so the sharing is fine: a 403 / 429 / 5xx now (often right after a jump, like Skip
     // intro) is Drive briefly holding back. Wait and try again a few times before saying anything is wrong.
-    const brief = S.hadPlayed && (probe.status === 403 || probe.status === 429 || probe.status >= 500) && !/API_KEY|referer|referrer|notFound/i.test(probe.reason + ' ' + probe.message);
+    const brief = (S.hadPlayed || probe.reason === 'noReason') && (probe.status === 403 || probe.status === 429 || probe.status >= 500) && !/API_KEY|referer|referrer|notFound/i.test(probe.reason + ' ' + probe.message);
     if (brief && (S.driveBusyTries || 0) < 4) {
       S.driveBusyTries = (S.driveBusyTries || 0) + 1;
       const wait = [3, 8, 15, 30][S.driveBusyTries - 1], t = S.lastGood, resume = S.wantPlay;
@@ -2516,7 +2528,7 @@ video.addEventListener('error', async () => {
       return;
     }
     n.classList.remove('show');
-    showErr(brief ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. (Drive: ${probe.status}${probe.reason ? ' ' + probe.reason : ''})` : driveErrorText(probe));
+    showErr(brief && S.hadPlayed ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. (Drive: ${probe.status}${probe.reason && probe.reason !== 'noReason' ? ' ' + probe.reason : ''})` : driveErrorText(probe));
     return;
   }
   // Drive is fine. Reconnect only if it was already playing (a dropped stream), not for a file that never started.

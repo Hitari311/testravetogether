@@ -218,6 +218,8 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
+                if ("https".equals(u.getScheme()) && Uri.parse(REMOTE_URL).getHost().equals(u.getHost())
+                        && "/__dwdrive".equals(u.getPath())) return driveRelay(u, req);
                 if (!"https".equals(u.getScheme()) || !Uri.parse(REMOTE_URL).getHost().equals(u.getHost())
                         || !"/__dwproxy".equals(u.getPath())) return null;
                 java.util.Map<String, String> out = new java.util.HashMap<>();
@@ -425,7 +427,47 @@ public class MainActivity extends Activity {
         }
     };
 
+    // A Drive video with the host's Google sign-in: the page asks for <site>/__dwdrive?id=<file>&t=<token> and the
+    // bytes come from Drive with that token (so Drive's per-file limits for anonymous plays don't apply).
+    // The <video> element can't send the token itself.
+    private WebResourceResponse driveRelay(Uri u, WebResourceRequest req) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        out.put("Access-Control-Allow-Origin", "*");
+        out.put("Cache-Control", "no-store");
+        out.put("Accept-Ranges", "bytes");
+        try {
+            String id = u.getQueryParameter("id"), tok = u.getQueryParameter("t");
+            if (id == null || !id.matches("[\\w-]{10,80}") || tok == null || tok.isEmpty())
+                return new WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", out, new java.io.ByteArrayInputStream(new byte[0]));
+            HttpURLConnection c = (HttpURLConnection) new URL("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media&supportsAllDrives=true").openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("Authorization", "Bearer " + tok);
+            java.util.Map<String, String> rh = req.getRequestHeaders();
+            if (rh != null) for (java.util.Map.Entry<String, String> e : rh.entrySet())
+                if ("Range".equalsIgnoreCase(e.getKey())) c.setRequestProperty("Range", e.getValue());
+            int code = c.getResponseCode();
+            if (code < 200 || code > 599 || (code >= 300 && code < 400)) code = 502;
+            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            if (in == null) in = new java.io.ByteArrayInputStream(new byte[0]);
+            String cr = c.getHeaderField("Content-Range");
+            if (cr != null) out.put("Content-Range", cr);
+            String cl = c.getHeaderField("Content-Length");
+            if (cl != null) out.put("Content-Length", cl);
+            String type = c.getContentType();
+            String mime = type == null ? "application/octet-stream" : type.split(";")[0].trim();
+            String msg = c.getResponseMessage();
+            return new WebResourceResponse(mime, null, code, msg == null || msg.isEmpty() ? "OK" : msg, out, in);
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", out, new java.io.ByteArrayInputStream(new byte[0]));
+        }
+    }
+
     private class NativeBridge {
+        @JavascriptInterface
+        public boolean driveRelay() { return true; }
+
         @JavascriptInterface
         public void keepAwake(final boolean on) {
             videoPlaying = on;
