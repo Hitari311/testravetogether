@@ -47,4 +47,17 @@ with sync_playwright() as p:
     st = s.ev(ST); v = s.ev("() => store.get('vol').v")
     check('finger drawing makes a stroke, volume untouched, no menu', len(st) == 1 and st[0][1] > 8 and v == 70 and s.ev("() => document.querySelector('#vmenu').hidden"), (st, v))
     errs(s); b.close()
+# full screen with the player locked: drawing still works
+with sync_playwright() as p:
+    b, h, g, d = duo(p)
+    h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
+    d.wait(2000); h.ev("() => P.play()"); d.wait(500)
+    h.pg.click('#fsBtn'); d.wait(800); h.pg.keyboard.press('l'); d.wait(300); h.pg.keyboard.press('d'); d.wait(300)
+    pr = h.ev("() => { const p = picRect(); return [p.left + p.width * 0.3, p.top + p.height * 0.4]; }")
+    h.pg.mouse.move(pr[0], pr[1]); h.pg.mouse.down()
+    for i in range(10): h.pg.mouse.move(pr[0] + i * 10, pr[1] + i * 3); d.wait(20)
+    h.pg.mouse.up(); d.wait(300)
+    check('full screen + locked: drawing works', len(h.ev(ST)) == 1 and len(g.ev(ST)) == 1, (h.ev(ST), g.ev(ST)))
+    check('and the video kept playing', not h.ev("() => P.paused()"))
+    errs(h, g); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
