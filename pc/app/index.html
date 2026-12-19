@@ -240,6 +240,8 @@ body #diagModal{z-index:130}
 #shareChip{padding:2px 8px;margin-right:4px;border-radius:8px;font-size:11.5px;font-weight:700;background:rgba(255,80,80,.2);color:#ff8f8f;border:1px solid rgba(255,80,80,.4)}
 #shareChip[hidden]{display:none}
 #stage.locked.has-media:not(.idle) #subBox,#stage.locked #subBox{margin-bottom:0}
+#shareTopBtn[hidden]{display:none}
+#shareTopBtn.on{color:#ff8f8f;border-color:rgba(255,80,80,.5)}
 body .people .av.talking{box-shadow:0 0 0 2px #4ade80,0 0 12px rgba(74,222,128,.8);transition:box-shadow .15s;position:relative;z-index:1}
 body .setdet select{max-width:100%;text-overflow:ellipsis}
 body #stage.credits #skipTop{display:none}
@@ -1768,6 +1770,8 @@ function createPeer(id, onOpen) {
   p.on('error', err => {
     if (err.type === 'unavailable-id' && S.isHost) {
       p.destroy(); S.peer = null;
+      // coming back after a drop: the server still holds the old connection for a bit. Keep the room, try again.
+      if (S.reviving && $('#room').classList.contains('active')) { setStatus('Getting your room back after the connection dropped…', 'wait'); return; }
       toast(`The code “${S.code}” is already in use. Pick another one (if you just closed the app, wait ~10 seconds and try again).`, 6000);
       goLobby(); return;
     }
@@ -10332,6 +10336,87 @@ document.addEventListener('keydown', e => {
     toast('🔒 Locked: press L to unlock', 1500);
   }
 }, true);
+
+/* a 📡 button in the top bar (next to the mic) for streaming, so it isn't hidden at the bottom of the player menu */
+(() => {
+  const b = el('button', { class: 'ghost mic', id: 'shareTopBtn', type: 'button', title: 'Stream the video (or your screen) to your partner', hidden: true },
+    '📡', el('span', { class: 'lbl', text: ' Stream' }));
+  $('#micBtn').after(b);
+  b.onclick = e => {
+    e.stopPropagation();
+    if (SH.mode) return shareStop();
+    const r = b.getBoundingClientRect();
+    const items = [{ i: '📡', t: 'Stream this video to your partner', fn: () => shareStart('video') }];
+    if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !COARSE) items.push({ i: '🖥️', t: 'Share my screen with my partner', fn: () => shareStart('screen') });
+    openVmenu(r.left, r.bottom + 6, 'Stream to your partner', items);
+  };
+  const upd = () => {
+    b.hidden = !shareCan() || !!S.streamIn;
+    b.classList.toggle('on', !!SH.mode);
+    b.querySelector('.lbl').textContent = SH.mode ? ' Stop stream' : ' Stream';
+  };
+  setInterval(upd, 1000); upd();
+})();
+
+/* ---------- staying connected through drops and packet loss ----------
+   - Both apps send a tiny "still here" every 3 s. If nothing at all comes from the partner for 15 s (90 s while their
+     app is in the background), the link is treated as dead and rebuilt, instead of sitting there looking connected.
+   - The connection to the signalling server and the room itself are retried until they're back (2 s, 4 s, 8 s, 15 s,
+     then every 30 s), right away when the internet comes back, and the host never gets sent out of their own room. */
+(() => {
+  S.lastRx = Date.now();
+  const oh = handle; handle = async d => {
+    S.lastRx = Date.now();
+    if (d && d.type === 'hb') { S.peerHidden = !!d.h; return; }
+    return oh(d);
+  };
+  const oa = attachConn; attachConn = c => { S.lastRx = Date.now(); S.peerHidden = false; c.on('open', () => { S.lastRx = Date.now(); }); return oa(c); };
+  setInterval(() => { if (S.conn && S.conn.open) { try { S.conn.send({ type: 'hb', h: document.hidden ? 1 : 0 }); } catch (e) {} } }, 3000);
+  let tries = 0, nextAt = 0;
+  const STEP = [2, 4, 8, 15, 30];
+  const later = () => { nextAt = Date.now() + STEP[Math.min(tries, STEP.length - 1)] * 1000; tries++; };
+  function revive() {
+    try { if (S.peer && !S.peer.destroyed) S.peer.destroy(); } catch (e) {}
+    S.peer = null;
+    dlog('connection: making a new connection to the server');
+    if (S.isHost) {
+      S.reviving = true;
+      createPeer(PREFIX + S.code, () => { S.reviving = false; tries = 0; if (!(S.conn && S.conn.open)) setStatus('Back online. Waiting for your partner to rejoin…', 'wait'); });
+      S.peer.on('connection', guardConnection);
+    } else {
+      createPeer(null, () => { tries = 0; S.conn = null; connectToHost(); });
+    }
+  }
+  function tick(force) {
+    if (!$('#room').classList.contains('active') || !S.code || S.denied) return;
+    const now = Date.now();
+    // a link that went silent
+    const okConn = S.conn && S.conn.open && (S.isHost || S.welcomed);
+    if (okConn && now - S.lastRx > (S.peerHidden ? 90000 : 15000) && !document.hidden) {
+      dlog(`connection: nothing from the partner for ${Math.round((now - S.lastRx) / 1000)} s, reconnecting`);
+      const c = S.conn; try { c.close(); } catch (e) {}
+      if (S.conn === c) { // (a link that won't even close: let go of it by hand)
+        S.conn = null; if (!S.isHost) scheduleRejoin(); else setStatus('Partner left, waiting for them to rejoin…', 'bad');
+      }
+      return;
+    }
+    if (okConn) { tries = 0; return; }
+    if (!navigator.onLine) { setStatus('No internet. Reconnecting by itself when it\'s back…', 'bad'); return; }
+    if (!force && now < nextAt) return;
+    const p = S.peer;
+    if (!p || p.destroyed) { revive(); later(); return; }
+    if (p.disconnected) { try { p.reconnect(); } catch (e) { revive(); } later(); return; }
+    // the guest has a working server connection but no room connection and nothing pending: try again
+    if (!S.isHost && !S.conn && !S.rejoinPending) { connectToHost(); later(); }
+  }
+  // (scheduleRejoin sets a timer; note it so the watchdog doesn't double up)
+  const osr = scheduleRejoin; scheduleRejoin = () => { S.rejoinPending = true; setTimeout(() => { S.rejoinPending = false; }, 3500); return osr(); };
+  setInterval(() => tick(false), 2000);
+  addEventListener('online', () => { tries = 0; nextAt = 0; setStatus('Internet is back, reconnecting…', 'wait'); setTimeout(() => tick(true), 500); });
+  addEventListener('offline', () => setStatus('No internet. Reconnecting by itself when it\'s back…', 'bad'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { S.lastRx = Math.max(S.lastRx, Date.now() - 5000); setTimeout(() => tick(true), 300); } });
+  window.__net = { tick, revive };
+})();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();

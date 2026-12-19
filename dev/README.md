@@ -147,6 +147,13 @@ library marks, next-season jump, sync status. See the git log for details.
   windows opened in full screen move into the full-screen element. Locked player: no subtitle lift on mouse moves,
   Space/K/J/arrows/digits do nothing. Tests: `t_share`, `t_fspop`, `t_lockkeys`.
 
+- 2026-12-19: 📡 Stream button in the top bar (`#shareTopBtn`). Staying connected through drops (block "staying
+  connected through drops and packet loss"): both sides send `hb` every 3 s; a link with no data for 15 s (90 s when
+  the partner's app is in the background) is closed and rebuilt; a dead PeerJS peer is recreated (host keeps its
+  room code, `S.reviving` stops "room code taken" from throwing it out); offline/online events, backoff 2–30 s.
+  Test `t_netreal` uses real PeerJS through a local PeerServer (needs `npm install peer@1 peerjs@1.5.4 express` in
+  /tmp/ps): frozen link, guest offline 20 s, server down 15 s, host offline 20 s — all heal by themselves.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.
