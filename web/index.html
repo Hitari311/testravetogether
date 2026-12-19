@@ -2509,7 +2509,7 @@ function ytReconnect(file) {
 }
 video.addEventListener('error', async () => {
   if (!S.current || !video.error || !video.getAttribute('src')) return;
-  const file = S.current, code = video.error.code, detail = (video.error.message || '').slice(0, 120);
+  const file = S.current, code = video.error.code, detail = (video.error.message || '').slice(0, 120), src0 = video.src;
   // YouTube: the link expired or the server refused, so fetch a fresh one.
   if (P.isYT() && !P.embed()) {
     if (S.ytAttaching) return;
@@ -2518,6 +2518,7 @@ video.addEventListener('error', async () => {
   }
   if (P.isYT()) return;
   const n = $('#bufferNote');
+  if (!navigator.onLine) { n.textContent = "No internet. The video picks up by itself when it's back…"; n.classList.add('show'); return; }
   const probe = await probeDrive(file);
   if (S.current !== file) return;
   if (!probe.ok) {
@@ -2530,10 +2531,10 @@ video.addEventListener('error', async () => {
       dlog(`drive ${probe.status} ${probe.reason} after playing: retry ${S.driveBusyTries} in ${wait}s`);
       n.textContent = `Google Drive is holding this video back for a moment. Trying again in ${wait}s…`; n.classList.add('show');
       setTimeout(async () => {
-        if (S.current !== file) return;
-        quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
+        if (S.current !== file || video.src !== src0) return;
+        quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); }); const mine = video.src;
         await whenReady();
-        if (S.current !== file || video.error) return;
+        if (S.current !== file || video.error || video.src !== mine) return;
         n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
         quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
         if (S.subText) renderTrack();
@@ -2556,10 +2557,10 @@ video.addEventListener('error', async () => {
       dlog(`decode error at ${fmtTime(at)} (${detail}) → reload at ${fmtTime(to)}`);
       n.textContent = jumps[S.decodeHits - 1] ? `A bit of this video is damaged, skipping ${jumps[S.decodeHits - 1]}s past it…` : 'Glitch in the video, picking up again…'; n.classList.add('show');
       setTimeout(async () => {
-        if (S.current !== file) return;
-        quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
+        if (S.current !== file || video.src !== src0) return;
+        quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); }); const mine = video.src;
         await whenReady();
-        if (S.current !== file || video.error) return;
+        if (S.current !== file || video.error || video.src !== mine) return;
         n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
         if (jumps[S.decodeHits - 1]) { userSeek(to); if (resume) setTimeout(() => { if (P.paused()) userPlayPause(); }, 300); sysMsg(`⏩ Skipped a damaged bit of the video at ${fmtTime(S.decodeLast)}`); }
         else quietly(() => { video.currentTime = to; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
@@ -2574,10 +2575,10 @@ video.addEventListener('error', async () => {
     const t = S.lastGood, resume = S.wantPlay;
     n.textContent = 'Connection to Drive dropped, reconnecting…'; n.classList.add('show');
     setTimeout(async () => {
-      if (S.current !== file) return;
-      quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
+      if (S.current !== file || video.src !== src0) return;
+      quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); }); const mine = video.src;
       await whenReady();
-      if (S.current !== file || video.error) return;
+      if (S.current !== file || video.error || video.src !== mine) return;
       n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…';
       quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
       if (S.subText) renderTrack();
@@ -2590,9 +2591,9 @@ video.addEventListener('error', async () => {
     S.fmtRetryFor = file.id;
     n.textContent = 'Retrying the video…'; n.classList.add('show');
     setTimeout(() => {
-      if (S.current !== file) return;
-      quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); });
-      whenReady().then(() => { if (S.current === file && !video.error) { n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…'; } });
+      if (S.current !== file || video.src !== src0) return;
+      quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); }); const mine = video.src;
+      whenReady().then(() => { if (S.current === file && !video.error && video.src === mine) { n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…'; } });
     }, 1200);
     return;
   }
@@ -10370,7 +10371,7 @@ document.addEventListener('keydown', e => {
     if (d && d.type === 'hb') { S.peerHidden = !!d.h; return; }
     return oh(d);
   };
-  const oa = attachConn; attachConn = c => { S.lastRx = Date.now(); S.peerHidden = false; c.on('open', () => { S.lastRx = Date.now(); }); return oa(c); };
+  const oa = attachConn; attachConn = c => { S.lastRx = Date.now(); S.connAt = Date.now(); S.peerHidden = false; c.on('open', () => { S.lastRx = Date.now(); }); return oa(c); };
   setInterval(() => { if (S.conn && S.conn.open) { try { S.conn.send({ type: 'hb', h: document.hidden ? 1 : 0 }); } catch (e) {} } }, 3000);
   let tries = 0, nextAt = 0;
   const STEP = [2, 4, 8, 15, 30];
@@ -10401,6 +10402,13 @@ document.addEventListener('keydown', e => {
       return;
     }
     if (okConn) { tries = 0; return; }
+    // a guest whose link opened but the host never let it in (the host lost its side mid-handshake): start over
+    if (!S.isHost && S.conn && S.conn.open && !S.welcomed && now - (S.connAt || now) > 75000) { // (the host has up to 60 s to say yes)
+      dlog('connection: stuck before the host let us in, reconnecting');
+      const c = S.conn; try { c.close(); } catch (e) {}
+      if (S.conn === c) { S.conn = null; scheduleRejoin(); }
+      return;
+    }
     if (!navigator.onLine) { setStatus('No internet. Reconnecting by itself when it\'s back…', 'bad'); return; }
     if (!force && now < nextAt) return;
     const p = S.peer;
@@ -10417,6 +10425,69 @@ document.addEventListener('keydown', e => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { S.lastRx = Math.max(S.lastRx, Date.now() - 5000); setTimeout(() => tick(true), 300); } });
   window.__net = { tick, revive };
 })();
+
+/* the video comes back by itself after the internet does: a Drive stream cut by a drop often just hangs (no error),
+   so watch for a stuck player and reload it at the same spot, keeping play/pause */
+const VR = { lastT: -1, still: 0, busy: false, at: 0 };
+function vrStreaming() { return !!(SH.inStream || SH.inCall); }
+async function vrReload(why) {
+  const file = S.current;
+  if (!file || file.kind === 'yt' || P.embed() || vrStreaming() || VR.busy || !navigator.onLine) return false;
+  VR.busy = true; VR.at = Date.now();
+  let t = 0; try { t = video.currentTime || S.lastGood || 0; } catch (e) {}
+  if (!t) t = S.lastGood || 0;
+  const resume = S.wantPlay || !video.paused;
+  dlog(`video reload (${why}) at ${fmtTime(t)}`);
+  $('#slowNote').hidden = true; S.slowShown = true;
+  $('#errNote').classList.remove('show');
+  const n = $('#bufferNote'); n.textContent = 'Connection is back, picking the video up again…'; n.classList.add('show');
+  try {
+    quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); }); const mine = video.src;
+    await whenReady();
+    if (S.current !== file || video.src !== mine) return false;
+    if (video.error) return false;
+    quietly(() => { if (t) video.currentTime = t; if (resume) video.play().catch(() => $('#tapToPlay').classList.add('show')); });
+    if (S.subText) renderTrack();
+    S.recoverTries = 0; S.driveBusyTries = 0;
+    return true;
+  } finally {
+    VR.busy = false; VR.still = 0;
+    if (n.textContent.startsWith('Connection is back')) { n.classList.remove('show'); n.textContent = 'Waiting for your partner to buffer…'; }
+  }
+}
+function vrStuck() {
+  if (!S.current || S.current.kind === 'yt' || P.embed() || vrStreaming()) return false;
+  if (video.error) return S.hadPlayed;
+  if (!S.loadAt || Date.now() - S.loadAt < 15000) return false;
+  return video.readyState < 3 || video.networkState === 3;
+}
+// the internet is back (or the room link was rebuilt): if the player is stuck or failed, pick it up again
+function vrCheckSoon(why) {
+  setTimeout(() => { if (vrStuck() && Date.now() - VR.at > 8000) vrReload(why); }, 1500);
+  setTimeout(() => { if (vrStuck() && Date.now() - VR.at > 8000) vrReload(why); }, 6000);
+}
+window.addEventListener('online', () => vrCheckSoon('online'));
+(() => { const o = attachConn; attachConn = (...a) => { const r = o(...a); vrCheckSoon('reconnected'); return r; }; })();
+// a player meant to be playing whose time hasn't moved for 12 s and has nothing buffered ahead: reload it
+setInterval(() => {
+  if (document.hidden || !navigator.onLine || VR.busy || !S.current || S.current.kind === 'yt' || P.embed() || vrStreaming()) { VR.still = 0; return; }
+  const t = video.currentTime, playing = S.wantPlay && !video.paused;
+  let ahead = 0; try { for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= t + 0.5 && video.buffered.end(i) > t) ahead = video.buffered.end(i) - t; } catch (e) {}
+  if (playing && Math.abs(t - VR.lastT) < 0.05 && ahead < 1 && !S.remoteBuffering) VR.still += 2; else VR.still = 0;
+  VR.lastT = t;
+  if (VR.still >= 12 && Date.now() - VR.at > 20000) vrReload('stuck');
+}, 2000);
+// the "still loading" note goes away by itself once the video is actually there
+['canplay', 'playing', 'loadeddata'].forEach(ev => video.addEventListener(ev, () => { $('#slowNote').hidden = true; }));
+// Retry now picks up where you were instead of starting over
+$('#slowRetry').onclick = async e => {
+  e.stopPropagation(); $('#slowNote').hidden = true;
+  if (!S.current) return;
+  if (!S.hadPlayed && !(video.currentTime > 0)) { const f = S.current; S.bypassPick = true; try { loadFile(f, false); } finally { S.bypassPick = false; } }
+  else { VR.at = 0; VR.busy = false; await vrReload('retry button'); }
+  sysMsg('↻ Reloading the video on this device');
+};
+window.__vr = { reload: vrReload, stuck: vrStuck, VR };
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();

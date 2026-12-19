@@ -153,6 +153,11 @@ library marks, next-season jump, sync status. See the git log for details.
   room code, `S.reviving` stops "room code taken" from throwing it out); offline/online events, backoff 2–30 s.
   Test `t_netreal` uses real PeerJS through a local PeerServer (needs `npm install peer@1 peerjs@1.5.4 express` in
   /tmp/ps): frozen link, guest offline 20 s, server down 15 s, host offline 20 s — all heal by themselves.
+- 2026-12-19 (evening): the video itself comes back after a drop (block "the video comes back by itself after the
+  internet does", `vrReload`): on `online` / a rebuilt room link, a stuck or failed player reloads at the same spot;
+  a playing video whose time hasn't moved for 12 s with nothing buffered reloads too. Offline errors no longer burn
+  Drive retries; older retry timers give up if the video was reloaded since (`src0` / `mine` checks). The
+  "Still loading" note hides once the video plays, and its Retry keeps the spot. Test: `t_vreload`.
 
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode

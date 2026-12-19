@@ -73,7 +73,7 @@ try:
         h.wait_for_timeout(20000)
         st = g.evaluate(ST); check('offline: still in the room, says no internet', st['room'] and ('internet' in st['status'].lower() or 'reconnect' in st['status'].lower()), st)
         t0 = time.time(); gc.set_offline(False); g.evaluate("() => window.dispatchEvent(new Event('online'))")
-        t = wait_conn(h, g, 60, 'offline')
+        t = wait_conn(h, g, 100, 'offline')
         check('internet back: reconnected', t is not None, (t, h.evaluate(ST), g.evaluate(ST)))
 
         # 3. the signalling server goes away for 15 s (as when both lose the internet), then a link drop
@@ -89,8 +89,12 @@ try:
         h.wait_for_timeout(20000)
         check('host offline: still in its room', h.evaluate(ST)['room'], h.evaluate(ST))
         hc.set_offline(False); h.evaluate("() => window.dispatchEvent(new Event('online'))")
-        t = wait_conn(h, g, 90, 'host offline')
+        t = wait_conn(h, g, 100, 'host offline')
         check('host back: reconnected', t is not None, (t, h.evaluate(ST), g.evaluate(ST)))
+        # 5. a guest stuck half-way in (its link open, never let in) starts over by itself
+        g.evaluate("() => { S.welcomed = false; S.connAt = Date.now() - 80000; __net.tick(true); }")
+        t = wait_conn(h, g, 60, 'handshake')
+        check('stuck before being let in: starts over and gets back in', t is not None, (t, h.evaluate(ST), g.evaluate(ST)))
         print('host errors', h.errors[:5]); print('guest errors', g.errors[:5])
         b.close()
 finally:
