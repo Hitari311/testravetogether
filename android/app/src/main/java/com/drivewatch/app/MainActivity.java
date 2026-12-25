@@ -430,6 +430,7 @@ public class MainActivity extends Activity {
     // A Drive video with the host's Google sign-in: the page asks for <site>/__dwdrive?id=<file>&t=<token> and the
     // bytes come from Drive with that token (so Drive's per-file limits for anonymous plays don't apply).
     // The <video> element can't send the token itself.
+    private volatile String driveTok = "";
     private WebResourceResponse driveRelay(Uri u, WebResourceRequest req) {
         java.util.Map<String, String> out = new java.util.HashMap<>();
         out.put("Access-Control-Allow-Origin", "*");
@@ -437,6 +438,7 @@ public class MainActivity extends Activity {
         out.put("Accept-Ranges", "bytes");
         try {
             String id = u.getQueryParameter("id"), tok = u.getQueryParameter("t");
+            if (!driveTok.isEmpty()) tok = driveTok; // the one in the address may have run out since the video started
             if (id == null || !id.matches("[\\w-]{10,80}") || tok == null || tok.isEmpty())
                 return new WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", out, new java.io.ByteArrayInputStream(new byte[0]));
             HttpURLConnection c = (HttpURLConnection) new URL("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media&supportsAllDrives=true").openConnection();
@@ -467,6 +469,10 @@ public class MainActivity extends Activity {
     private class NativeBridge {
         @JavascriptInterface
         public boolean driveRelay() { return true; }
+
+        // the page passes on every renewed sign-in, so a video that is already playing keeps working past the hour
+        @JavascriptInterface
+        public void driveToken(String t) { driveTok = t == null ? "" : t; }
 
         @JavascriptInterface
         public void keepAwake(final boolean on) {

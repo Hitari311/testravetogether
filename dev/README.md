@@ -159,6 +159,15 @@ library marks, next-season jump, sync status. See the git log for details.
   Drive retries; older retry timers give up if the video was reloaded since (`src0` / `mine` checks). The
   "Still loading" note hides once the video plays, and its Retry keeps the spot. Test: `t_vreload`.
 
+- 2026-12-26: partner "rate limited" ~30 min into films. The host's Google token lasts an hour, was looked at only every
+  30 min and was fixed in the relay address, so it could die mid-film; the Android fallback then stayed on the anonymous
+  link (`S.noRelay`) for the session. Now: checked every 4 min, `needauth` / `auth` messages and `freshAuth()` fetch a new
+  one before any retry, `sw.js` renews on 401, relay errors in a video that had played go back through the relay
+  (`S.relayWorked`), `DWNative.driveToken` keeps the native relay current. `authLost()` tells the host when Google has
+  ended the sign-in (7 days while the OAuth app is in "Testing"). Only the host's sign-in is shared. The "holding this
+  video back" note shows the status and signed in / not signed in. Not yet tried on real devices.
+  Tests: `t_authlong`, `node dev/tests/t_sw.js`.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

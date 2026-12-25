@@ -2019,6 +2019,10 @@ async function handle(d) {
       break;
     case 'auth':
       if (!S.isHost && d.token) setAuthToken(str(d.token, 4096) || null);
+      if (!S.isHost && S.authWait) S.authWait();
+      break;
+    case 'needauth': // their sign-in ran out: send one that works (or say there is none)
+      if (S.isHost) refreshAuth().then(() => send({ type: 'auth', token: S.authToken }));
       break;
     case 'suboffset':
       setSubOffset(d.o, false);
@@ -2448,6 +2452,8 @@ video.addEventListener('pause', () => setWatching(false));
 video.addEventListener('playing', () => { S.hadPlayed = true; S.wantPlay = true; setTimeout(() => { if (!video.paused) { S.recoverTries = 0; S.driveBusyTries = 0; } }, 8000); setTimeout(() => { if (!video.paused && S.decodeLast != null && (S.lastGood || 0) > S.decodeLast + 30) { S.decodeHits = 0; S.decodeLast = null; } }, 60000); });
 video.addEventListener('pause', () => { if (!video.error) S.wantPlay = false; });
 // Ask Drive directly what's going on with a file (same request the player makes, cut short).
+// how a video address reaches Drive (for the log)
+function driveVia(u) { return /__dwdrive/.test(u) ? 'relay' : /dwauth/.test(u) ? 'signed in' : 'no sign-in'; }
 async function probeDrive(file) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 12000);
@@ -2524,13 +2530,15 @@ video.addEventListener('error', async () => {
   if (!probe.ok) {
     // It was playing a moment ago, so the sharing is fine: a 403 / 429 / 5xx now (often right after a jump, like Skip
     // intro) is Drive briefly holding back. Wait and try again a few times before saying anything is wrong.
-    const brief = (S.hadPlayed || probe.reason === 'noReason') && (probe.status === 403 || probe.status === 429 || probe.status >= 500) && !/API_KEY|referer|referrer|notFound/i.test(probe.reason + ' ' + probe.message);
+    const brief = (S.hadPlayed || probe.reason === 'noReason') && (probe.status === 401 || probe.status === 403 || probe.status === 429 || probe.status >= 500) && !/API_KEY|referer|referrer|notFound/i.test(probe.reason + ' ' + probe.message);
     if (brief && (S.driveBusyTries || 0) < 4) {
       S.driveBusyTries = (S.driveBusyTries || 0) + 1;
       const wait = [3, 8, 15, 30][S.driveBusyTries - 1], t = S.lastGood, resume = S.wantPlay;
-      dlog(`drive ${probe.status} ${probe.reason} after playing: retry ${S.driveBusyTries} in ${wait}s`);
-      n.textContent = `Google Drive is holding this video back for a moment. Trying again in ${wait}s…`; n.classList.add('show');
+      dlog(`drive ${probe.status} ${probe.reason} (${driveVia(src0)}) after playing: retry ${S.driveBusyTries} in ${wait}s`);
+      n.textContent = `Google Drive is holding this video back for a moment (${probe.status}, ${S.authToken ? 'signed in' : 'not signed in'}). Trying again in ${wait}s…`; n.classList.add('show');
       setTimeout(async () => {
+        await freshAuth(); // the retry goes out with a sign-in that works, if there is one
+        if (S.relayWorked && S.noRelay) S.noRelay.delete(file.id);
         if (S.current !== file || video.src !== src0) return;
         quietly(() => { video.src = mediaUrl(file.id) + '&quotaUser=dw' + Date.now().toString(36); video.load(); }); const mine = video.src;
         await whenReady();
@@ -2542,7 +2550,7 @@ video.addEventListener('error', async () => {
       return;
     }
     n.classList.remove('show');
-    showErr(brief && S.hadPlayed ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. (Drive: ${probe.status}${probe.reason && probe.reason !== 'noReason' ? ' ' + probe.reason : ''})` : driveErrorText(probe));
+    showErr(brief && S.hadPlayed ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. ${S.authToken ? '' : 'No Google sign-in is active in this room: the one who made the room should sign in again (Settings, Windows app). '}Or let your partner send the video with 📡 Stream. (Drive: ${probe.status}${probe.reason && probe.reason !== 'noReason' ? ' ' + probe.reason : ''})` : driveErrorText(probe));
     return;
   }
   // A damaged piece of sound or picture in a video that was playing (decode error): reload at the same spot, and if it
@@ -4549,11 +4557,13 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !SW_VIDEO)
 } else if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => {
-    if (e.data && e.data.type === 'need-token' && e.ports[0]) e.ports[0].postMessage(S.authToken);
+    // (fresh: Drive just refused the one it had, so get a new one first)
+    if (e.data && e.data.type === 'need-token' && e.ports[0]) { const port = e.ports[0]; if (e.data.fresh) freshAuth().then(() => port.postMessage(S.authToken)); else port.postMessage(S.authToken); }
   });
 }
 function setAuthToken(t, exp) {
   S.authToken = t || null; S.authExp = exp || 0;
+  try { if (window.DWNative && DWNative.driveToken) DWNative.driveToken(S.authToken || ''); } catch (e) {} // the Android relay always uses the newest one
   try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'token', token: S.authToken }); } catch (e) {}
   if (S.isHost && S.authToken) send({ type: 'auth', token: S.authToken });
   renderAuthStatus();
@@ -4566,19 +4576,45 @@ function renderAuthStatus() {
 }
 async function refreshAuth() {
   if (!window.DWDesktop) return;
-  try { const r = await DWDesktop.getToken(); if (r && r.token) setAuthToken(r.token, r.exp); else if (S.authToken && !S.isHost) {} else setAuthToken(null); }
-  catch (e) {}
+  try {
+    const r = await DWDesktop.getToken();
+    if (r && r.token) { S.authLost = false; if (r.token !== S.authToken) setAuthToken(r.token, r.exp); else S.authExp = r.exp || S.authExp; return; }
+    if (S.authToken && !S.isHost && !S.authExp) return; // the host's sign-in, shared with you
+    if (S.authToken && S.authExp > Date.now() + 60000) return; // couldn't renew just now, but this one still works
+    setAuthToken(null);
+    // you signed in on this PC before, and Google no longer accepts it (it can end by itself after 7 days)
+    if (navigator.onLine && cfg.oauthId && cfg.oauthSecret && !store.get('gOut', 0)) authLost();
+  } catch (e) {}
+}
+function authLost() {
+  const first = !S.authLost; S.authLost = true;
+  const l = $('#authLobby'); if (l) l.textContent = '⚠️ Your Google sign-in has ended: sign in again in Settings';
+  const st = $('#gStatus'); if (st) st.textContent = '⚠️ Your sign-in has ended. Press Sign in with Google again.';
+  if (first && $('#room').classList.contains('active')) sysMsg('⚠️ Your Google sign-in has ended, so Drive now treats you both as anonymous and may limit the video. Sign in again in Settings.');
+}
+// a sign-in that surely works right now: your own (Windows app), or a new one from the host. At most ~6 s.
+let authAsk = null;
+function freshAuth() {
+  if (authAsk) return authAsk;
+  authAsk = (async () => {
+    if (window.DWDesktop) { const had = S.authToken; await Promise.race([refreshAuth(), new Promise(r => setTimeout(r, 6000))]); if (S.authToken && (S.isHost || S.authExp || S.authToken !== had)) return; }
+    if (S.isHost || !S.conn || !S.conn.open) return;
+    await new Promise(res => { S.authWait = res; send({ type: 'needauth' }); setTimeout(res, 6000); });
+    S.authWait = null;
+  })().catch(() => {}).finally(() => { authAsk = null; });
+  return authAsk;
 }
 $('#gSignIn').onclick = async () => {
   const id = $('#fOid').value.trim(), sec = $('#fOsec').value.trim();
   if (!id || !sec) return toast('Paste your OAuth client ID and secret first');
   cfg.oauthId = id; cfg.oauthSecret = sec; store.set('cfg', cfg);
   $('#gStatus').textContent = 'Finish signing in in your browser…';
-  try { const r = await DWDesktop.signIn(id, sec); setAuthToken(r.token, r.exp); toast('Signed in to Google ✔'); }
+  try { const r = await DWDesktop.signIn(id, sec); S.authLost = false; store.set('gOut', 0); setAuthToken(r.token, r.exp); toast('Signed in to Google ✔'); }
   catch (e) { $('#gStatus').textContent = 'Sign-in failed: ' + (e.message || e).toString().replace(/^Error invoking remote method 'dw-signin': (Error: )?/, ''); }
 };
-$('#gSignOut').onclick = async () => { try { await DWDesktop.signOut(); } catch (e) {} setAuthToken(null); toast('Signed out'); };
-if (window.DWDesktop) { refreshAuth(); setInterval(refreshAuth, 30 * 60 * 1000); }
+$('#gSignOut').onclick = async () => { store.set('gOut', 1); try { await DWDesktop.signOut(); } catch (e) {} setAuthToken(null); toast('Signed out'); };
+// a sign-in lasts an hour and the app renews it in its last 10 minutes: look every 4, so neither of you ever holds a dead one
+if (window.DWDesktop) { refreshAuth(); setInterval(refreshAuth, 4 * 60 * 1000); }
 
 /* ---------- settings inside a room ---------- */
 function openRoomSettings() {
@@ -10115,24 +10151,50 @@ document.addEventListener('keydown', e => {
   };
 })();
 
-/* Android with the host's sign-in: if a video coming through the app's relay won't play, load it the plain way
-   (once per video; after two such videos the relay is left alone for this session). Runs before the usual error
-   handling, so no "format" message for something the relay caused. */
+/* Android with the host's sign-in: a video coming through the app's relay stopped.
+   - It was playing: the sign-in in its address probably ran out (they last an hour at most), or the line dropped. Get a
+     fresh one and carry on through the relay at the same spot. Never leave the signed-in way for good because of that:
+     the plain link is anonymous, and that's the one Drive limits.
+   - It never played here: load it the plain way (once per video; after two such videos the relay is left alone).
+   Runs before the usual error handling, so no "format" message for something the relay caused. */
 document.addEventListener('error', e => {
   if (e.target !== video || !video.error || !S.current) return;
   const src = video.getAttribute('src') || '';
   if (!/\/__dwdrive\?/.test(src)) return;
-  const file = S.current;
+  if (!navigator.onLine) return; // the usual "no internet" note, and it comes back by itself
+  const file = S.current, src0 = video.src;
   S.noRelay = S.noRelay || new Set();
   if (S.noRelay.has(file.id)) return;
-  S.noRelay.add(file.id);
+  if (video.error.code === 3 && S.hadPlayed) return; // a damaged bit of the file: handled further on
   e.stopPropagation();
-  dlog(`relay: player error ${video.error.code} ${(video.error.message || '').slice(0, 80)} → plain link`);
-  S.relayErr = `${video.error.code} ${(video.error.message || '').slice(0, 80)}`;
+  const why = `${video.error.code} ${(video.error.message || '').slice(0, 80)}`;
   const t = S.lastGood || 0, play = S.wantPlay;
-  quietly(() => { video.src = mediaUrl(file.id); video.load(); });
-  whenReady().then(() => { if (S.current !== file || video.error) return; quietly(() => { if (t) video.currentTime = t; if (play) video.play().catch(() => $('#tapToPlay').classList.add('show')); }); if (S.subText) { try { renderTrack(); } catch (x) {} } });
+  const load = url => {
+    quietly(() => { video.src = url; video.load(); }); const mine = video.src;
+    whenReady().then(() => { if (S.current !== file || video.error || video.src !== mine) return; $('#bufferNote').classList.remove('show'); quietly(() => { if (t) video.currentTime = t; if (play) video.play().catch(() => $('#tapToPlay').classList.add('show')); }); if (S.subText) { try { renderTrack(); } catch (x) {} } });
+  };
+  if (S.relayWorked && (S.relayTries || 0) < 4) {
+    const wait = [300, 2000, 6000, 15000][S.relayTries || 0]; S.relayTries = (S.relayTries || 0) + 1;
+    dlog(`relay: stopped at ${fmtTime(t)} (${why}) → fresh sign-in, try ${S.relayTries}`);
+    const n = $('#bufferNote'); n.textContent = 'Reconnecting to Google Drive…'; n.classList.add('show');
+    setTimeout(async () => {
+      await freshAuth();
+      if (S.current !== file || video.src !== src0) return;
+      load(mediaUrl(file.id) + '&r=' + Date.now().toString(36));
+    }, wait);
+    return;
+  }
+  S.noRelay.add(file.id);
+  if (S.relayWorked) setTimeout(() => { S.noRelay.delete(file.id); S.relayTries = 0; }, 3 * 60000); // only a pause, not for good
+  dlog(`relay: player error ${why} → plain link`);
+  S.relayErr = why;
+  load(mediaUrl(file.id));
 }, true);
+video.addEventListener('playing', () => {
+  if (!/\/__dwdrive\?/.test(video.getAttribute('src') || '')) return;
+  S.relayWorked = true; S.relayErr = null;
+  const at = video.src; setTimeout(() => { if (video.src === at && !video.paused && !video.error) S.relayTries = 0; }, 20000);
+});
 
 /* 📡 stream to your partner: your app plays the video and sends the picture and sound live to your partner's app
    (like a video call), so their device doesn't load anything from Drive: no Drive limits for them, no format
@@ -10488,6 +10550,9 @@ $('#slowRetry').onclick = async e => {
   sysMsg('↻ Reloading the video on this device');
 };
 window.__vr = { reload: vrReload, stuck: vrStuck, VR };
+
+// making a room while your Google sign-in has ended: say so before the film, not in the middle of it
+(() => { const o = enterRoom; enterRoom = (...a) => { const r = o(...a); if (S.authLost && S.isHost && !S.authToken) sysMsg('⚠️ Your Google sign-in has ended, so Drive now treats you both as anonymous and may limit the video. Sign in again in Settings.'); return r; }; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();

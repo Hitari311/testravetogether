@@ -8,14 +8,14 @@ self.addEventListener('message', e => {
   if (e.data && e.data.type === 'token') token = e.data.token || null;
 });
 
-async function askPageForToken() {
+async function askPageForToken(fresh) {
   const pages = await self.clients.matchAll({ type: 'window' });
   for (const page of pages) {
     const t = await new Promise(res => {
       const ch = new MessageChannel();
       ch.port1.onmessage = ev => res(ev.data || null);
-      page.postMessage({ type: 'need-token' }, [ch.port2]);
-      setTimeout(() => res(null), 1500);
+      page.postMessage({ type: 'need-token', fresh: !!fresh }, [ch.port2]);
+      setTimeout(() => res(null), fresh ? 14000 : 4000);
     });
     if (t) return t;
   }
@@ -29,10 +29,21 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     url.searchParams.delete('dwauth');
     if (!token) token = await askPageForToken();
-    const headers = new Headers();
     const range = e.request.headers.get('range');
-    if (range) headers.set('Range', range);
-    if (token) headers.set('Authorization', 'Bearer ' + token);
-    return fetch(url.toString(), { headers, mode: 'cors', credentials: 'omit' });
+    const ask = tok => {
+      const headers = new Headers();
+      if (range) headers.set('Range', range);
+      if (tok) headers.set('Authorization', 'Bearer ' + tok);
+      return fetch(url.toString(), { headers, mode: 'cors', credentials: 'omit' });
+    };
+    const used = token;
+    let r = await ask(used);
+    // the sign-in ran out in the middle of the video: get a new one and carry on, the player never notices
+    if (r.status === 401 && used) {
+      if (token === used) token = await askPageForToken(true);
+      if (token && token !== used) r = await ask(token);
+      else { token = null; r = await ask(null); } // no newer one: the shared link still works without it
+    }
+    return r;
   })());
 });
