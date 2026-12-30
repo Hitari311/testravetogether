@@ -168,6 +168,15 @@ library marks, next-season jump, sync status. See the git log for details.
   video back" note shows the status and signed in / not signed in. Not yet tried on real devices.
   Tests: `t_authlong`, `node dev/tests/t_sw.js`.
 
+- 2026-12-31: Android relay fixed. The WebView skips to the start of a range by itself in intercepted bodies (chromium
+  `input_stream_reader.cc`), so every jump / mid-film join through `/__dwdrive` failed; `RangeStream` hands it what it
+  expects. The page uses the relay only on builds with `DWNative.relayRanges()`; older ones use the plain link and are
+  told to update. Test: `dev/tests/java/RangeStreamTest.java`.
+  Stream: subtitles go along (`scue` messages with the lines on the host's screen, `streamSubs`), or the watcher's own
+  ones follow the film; full screen uses the whole player; volume works on the stream. When Drive refuses a video twice,
+  that side sends `needstream` and the other side's computer streams it by itself (`askStream` / `autoStream`, not again
+  after a manual stop: `SH.noAuto`). Test over real WebRTC: `t_streamreal` (needs /tmp/ps like `t_netreal`).
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

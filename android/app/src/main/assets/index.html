@@ -233,6 +233,7 @@ body #diagModal{z-index:130}
 .mom-c small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #shareView{position:absolute;inset:0;z-index:9;background:#000;display:flex;align-items:center;justify-content:center}
 #shareView[hidden]{display:none}
+#stage.streaming #subBox{z-index:10}
 #shareView video{width:100%;height:100%;object-fit:contain;background:#000}
 #shareBar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border-radius:14px;background:rgba(20,18,28,.82);font-size:13px;opacity:.35;transition:opacity .2s}
 #shareView:hover #shareBar,#shareBar:focus-within{opacity:1}
@@ -1591,7 +1592,7 @@ function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e
 const SW_VIDEO = !window.DWNative;
 function mediaUrl(id) {
   // Android app with the host's sign-in: through the app's own relay, which adds the token (newer app builds only)
-  if (!SW_VIDEO && S.authToken && window.DWNative && typeof DWNative.driveRelay === 'function' && location.protocol === 'https:' && !(S.noRelay && (S.noRelay.has(id) || S.noRelay.size >= 2))) {
+  if (!SW_VIDEO && S.authToken && window.DWNative && typeof DWNative.relayRanges === 'function' && location.protocol === 'https:' && !(S.noRelay && (S.noRelay.has(id) || S.noRelay.size >= 2))) {
     try { if (DWNative.driveRelay()) return `${location.origin}/__dwdrive?id=${encodeURIComponent(id)}&t=${encodeURIComponent(S.authToken)}`; } catch (e) {}
   }
   const viaSignIn = SW_VIDEO && S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
@@ -2534,6 +2535,7 @@ video.addEventListener('error', async () => {
     if (brief && (S.driveBusyTries || 0) < 4) {
       S.driveBusyTries = (S.driveBusyTries || 0) + 1;
       const wait = [3, 8, 15, 30][S.driveBusyTries - 1], t = S.lastGood, resume = S.wantPlay;
+      if (S.driveBusyTries >= 2) askStream(file); // refused twice: your partner's PC can send the picture instead
       dlog(`drive ${probe.status} ${probe.reason} (${driveVia(src0)}) after playing: retry ${S.driveBusyTries} in ${wait}s`);
       n.textContent = `Google Drive is holding this video back for a moment (${probe.status}, ${S.authToken ? 'signed in' : 'not signed in'}). Trying again in ${wait}s…`; n.classList.add('show');
       setTimeout(async () => {
@@ -2550,6 +2552,7 @@ video.addEventListener('error', async () => {
       return;
     }
     n.classList.remove('show');
+    if (probe.status) askStream(file);
     showErr(brief && S.hadPlayed ? `Google Drive stopped sending this video for now (it played fine, so the sharing is OK). This happens after a lot of plays or jumps: wait a few minutes and press ▶, or in Drive make a copy of the file and play the copy. ${S.authToken ? '' : 'No Google sign-in is active in this room: the one who made the room should sign in again (Settings, Windows app). '}Or let your partner send the video with 📡 Stream. (Drive: ${probe.status}${probe.reason && probe.reason !== 'noReason' ? ' ' + probe.reason : ''})` : driveErrorText(probe));
     return;
   }
@@ -8038,7 +8041,7 @@ window.__dwBack = () => {
 /* how far apart you are, shown next to the connection status (both of you see it) */
 function showDrift(v) {
   const s = $('#syncInfo'); S.driftAt = Date.now();
-  if (v == null) { s.textContent = ''; return; }
+  if (v == null || S.streamIn || SH.mode) { s.textContent = ''; return; } // (streaming: one player, nothing to compare)
   s.textContent = v < 0.6 ? ' · ✓ in sync' : ` · ${v.toFixed(1)}s apart`;
   s.classList.toggle('off', v >= 0.6);
 }
@@ -9928,7 +9931,7 @@ async function deviceReport() {
   add('Picture in picture', document.pictureInPictureEnabled ? 'yes' : 'no', null);
   add('Keep screen on', 'wakeLock' in navigator || window.DWNative ? 'yes' : 'no', null);
   add('Notifications', window.DWNative ? 'Android app' : 'Notification' in window ? Notification.permission : 'no', null);
-  if (window.DWNative) add('Drive with sign-in (relay)', typeof DWNative.driveRelay !== 'function' ? 'old app build' : !S.authToken ? 'not signed in (host)' : S.relayErr ? 'failed: ' + S.relayErr : (S.noRelay && S.noRelay.size >= 2) ? 'off' : 'on', S.relayErr ? false : null);
+  if (window.DWNative) add('Drive with sign-in (relay)', typeof DWNative.relayRanges !== 'function' ? 'old app build: update the app' : !S.authToken ? 'not signed in (host)' : S.relayErr ? 'failed: ' + S.relayErr : (S.noRelay && S.noRelay.size >= 2) ? 'off' : 'on', S.relayErr ? false : null);
   add('Connection to partner', S.conn && S.conn.open ? 'connected' : 'not connected', S.conn && S.conn.open ? true : null);
   return rows;
 }
@@ -10277,8 +10280,10 @@ function shareView() {
         el('button', { type: 'button', class: 'icon', title: 'Back 10 s', text: '⏪', onclick: () => send({ type: 'sctl', a: 'seek', d: -10 }) }),
         el('button', { type: 'button', class: 'icon', title: 'Play / pause', text: '⏯', onclick: () => send({ type: 'sctl', a: 'toggle' }) }),
         el('button', { type: 'button', class: 'icon', title: 'Forward 10 s', text: '⏩', onclick: () => send({ type: 'sctl', a: 'seek', d: 10 }) }),
-        el('button', { type: 'button', class: 'icon', title: 'Full screen', text: '⛶', onclick: () => { const t = $('#shareView'); (document.fullscreenElement ? document.exitFullscreen() : t.requestFullscreen ? t.requestFullscreen() : Promise.resolve()).catch(() => {}); } }),
-        el('button', { type: 'button', class: 'icon', title: 'Stop watching the stream', text: '✕', onclick: () => { send({ type: 'sctl', a: 'stop' }); shareInEnd(); } })));
+        el('button', { type: 'button', class: 'icon', title: 'Full screen', text: '⛶', onclick: () => $('#fsBtn').click() }), // (the whole player goes full screen, so subtitles and the chat stay on top)
+        el('button', { type: 'button', class: 'icon', id: 'shareCc', title: 'Subtitles on / off', text: '💬', onclick: () => { store.set('streamCcOff', store.get('streamCcOff', 0) ? 0 : 1); streamSubs(true); } }),
+        el('button', { type: 'button', class: 'icon', id: 'shareMute', title: 'Sound on / off', text: '🔊', onclick: () => $('#muteBtn').click() }),
+        el('button', { type: 'button', class: 'icon', title: 'Stop watching the stream', text: '✕', onclick: () => { SH.askedFor = S.current && S.current.id; send({ type: 'sctl', a: 'stop' }); shareInEnd(); } })));
     $('#stage').append(v);
   }
   return v;
@@ -10288,11 +10293,15 @@ function shareInStart(call) {
   call.on('stream', s => {
     SH.inStream = s;
     const v = shareView(), vid = $('#shareVid');
-    vid.srcObject = s; vid.muted = false;
+    vid.srcObject = s; vid.muted = false; SH.inMode = (call.metadata && call.metadata.mode) || 'video';
     const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.muted = true; vid.play().catch(() => {}); toast('Tap the stream for sound'); vid.onclick = () => { vid.muted = false; vid.onclick = null; }; });
     v.hidden = false; $('#stage').classList.add('streaming');
+    // whatever your own copy was complaining about no longer matters
+    ['#errNote', '#bufferNote', '#tapToPlay'].forEach(q => { const e = $(q); if (e) e.classList.remove('show'); }); $('#slowNote').hidden = true; S.slowShown = true;
     // your own player stops loading from Drive while the stream is on
     S.streamIn = true; try { video.pause(); video.muted = true; video.removeAttribute('src'); video.load(); } catch (e) {}
+    applyVolume(); streamSubs(true);
+    showDrift(null);
     $('#shareTitle').textContent = (call.metadata && call.metadata.mode) === 'screen' ? `📡 ${S.peerName || 'Partner'}'s screen` : `📡 Live from ${S.peerName || 'your partner'}`;
   });
   call.on('close', () => shareInEnd());
@@ -10300,11 +10309,11 @@ function shareInStart(call) {
 }
 function shareInEnd() {
   try { if (SH.inCall) SH.inCall.close(); } catch (e) {}
-  SH.inCall = null; SH.inStream = null;
+  SH.inCall = null; SH.inStream = null; SH.cues = null; SH.inMode = null;
   const v = $('#shareView'); if (v) { v.hidden = true; $('#shareVid').srcObject = null; }
   $('#stage').classList.remove('streaming');
   if (S.streamIn) {
-    S.streamIn = false; video.muted = !!store.get('vol', { muted: false }).muted;
+    S.streamIn = false; S.subKey = null; video.muted = !!store.get('vol', { muted: false }).muted;
     // back to your own copy, at your partner's spot
     if (S.current && (S.current.kind || 'drive') === 'drive') { const f = S.current; quietly(() => { video.src = mediaUrl(f.id); video.load(); });  }
   }
@@ -10335,9 +10344,15 @@ function shareInEnd() {
         if (!SH.mode) return;
         if (d.a === 'toggle') userPlayPause();
         else if (d.a === 'seek' && isFinite(d.d)) userSeek(Math.max(0, P.time() + Math.max(-60, Math.min(60, Number(d.d)))));
-        else if (d.a === 'stop') shareStop();
+        else if (d.a === 'stop') { SH.noAuto = S.current && S.current.id; shareStop(); }
         return;
       }
+      if (d.type === 'scue') { // the subtitles your partner has on screen right now
+        if (!S.streamIn) return;
+        SH.cues = { at: Date.now(), t: Number(d.t) || 0, run: !!d.run, rate: Number(d.rate) || 1, has: !!d.has, lines: arr(d.lines).slice(0, 8).map(x => str(x, 600)).filter(Boolean) };
+        streamSubs(); return;
+      }
+      if (d.type === 'needstream') { autoStream(str(d.id, 200)); return; }
     }
     return oh(d);
   };
@@ -10346,6 +10361,25 @@ function shareInEnd() {
   const SYNCY = ['play', 'pause', 'seek', 'sync', 'buffering', 'ready', 'rate'];
   const os2 = send; send = d => { if (S.streamIn && d && SYNCY.includes(d.type)) return; return os2(d); };
   const oh2 = handle; handle = async d => { if (SH.mode && d && SYNCY.includes(d.type) && !(d.type === 'rate' && d.key)) return; return oh2(d); };
+  // your subtitles go along with the picture: the lines on your screen, as they change (and every 2 s, so a missed one heals)
+  let last = '', lastAt = 0;
+  setInterval(() => {
+    if (SH.mode !== 'video' || !S.current || !shareCan()) { last = ''; return; }
+    const t = P.time(), off = S.subOffset || 0;
+    const lines = (S.subCues || []).filter(c => t >= c.s + off && t < c.e + off).map(c => c.text);
+    const run = !P.paused(), key = JSON.stringify([lines, run, !!S.subCues]);
+    if (key === last && Date.now() - lastAt < 2000) return;
+    last = key; lastAt = Date.now();
+    send({ type: 'scue', lines, has: !!(S.subCues && S.subCues.length), t, run, rate: S.rate || 1 });
+  }, 120);
+  setInterval(() => { if (S.streamIn) streamSubs(); }, 150);
+  // the volume buttons work on the stream too
+  const oa = applyVolume; applyVolume = () => {
+    oa(); if (!S.streamIn) return;
+    const s = store.get('vol', { v: 100, muted: false }), sv = $('#shareVid'), m = $('#shareMute');
+    video.muted = true; if (sv) { sv.volume = Math.max(0, Math.min(100, Number(s.v))) / 100; sv.muted = !!s.muted; }
+    if (m) m.textContent = s.muted ? '🔇' : '🔊';
+  };
   // the partner left: stop
   setInterval(() => { if (SH.mode && !shareCan()) shareStop(true); if (S.streamIn && !(S.conn && S.conn.open)) shareInEnd(); }, 2000);
   // the player menu
@@ -10359,9 +10393,38 @@ function shareInEnd() {
   };
   window.__sh = SH;
 })();
+// the watching side: your partner's lines, or your own subtitles if you picked some just for yourself. Your own player is
+// empty then (its clock stands still), so the normal drawing never finds a line: hand it the right ones.
+function streamSubs(force) {
+  const cc = $('#shareCc'), hide = !!store.get('streamCcOff', 0); if (cc) cc.style.opacity = hide ? '.4' : '';
+  if (!S.streamIn) return;
+  if (force) S.subKey = null;
+  const c = SH.cues, fresh = c && Date.now() - c.at < 10000;
+  const mine = S.subCues && S.subCues.length && (!S.subShared || !(c && c.has)), keep = [S.subCues, S.subOffset, S.sub2];
+  try {
+    if (hide || !fresh || SH.inMode === 'screen') { S.subCues = []; S.sub2 = null; }
+    else if (mine) S.subOffset = (S.subOffset || 0) + P.time() - (c.t + (c.run ? (Date.now() - c.at) / 1000 * c.rate : 0)); // from this player's stale time to where the film is
+    else { S.subCues = c.lines.map((text, i) => ({ s: -1 - i / 1000, e: 1e9, text })); S.subOffset = 0; S.sub2 = null; }
+    SH.drawing = true; drawSubs();
+  } finally { SH.drawing = false; [S.subCues, S.subOffset, S.sub2] = keep; }
+}
+(() => { const o = drawSubs; drawSubs = () => (S.streamIn && !SH.drawing ? undefined : o()); })();
+/* Drive refuses this video on one side: ask the other side to stream it (once per video, and not again after someone
+   stopped the stream). Only a computer does this by itself: a phone would struggle. */
+function askStream(file) {
+  if (!file || SH.askedFor === file.id || S.streamIn || SH.mode || !S.conn || !S.conn.open) return;
+  SH.askedFor = file.id; send({ type: 'needstream', id: file.id });
+}
+async function autoStream(id) {
+  const cur = S.current;
+  if (!cur || cur.id !== id || SH.mode || S.streamIn || SH.noAuto === id || COARSE || window.DWNative) return;
+  if (video.error || video.readyState < 2) return; // it doesn't play here either
+  sysMsg(`📡 Google Drive is refusing this video for ${S.peerName || 'your partner'}, so it's now sent from your computer instead`);
+  await shareStart('video');
+}
 function shareUi() {
   let b = $('#shareChip');
-  if (!b) { b = el('button', { id: 'shareChip', type: 'button', hidden: true, title: 'Stop streaming', onclick: e => { e.stopPropagation(); shareStop(); } }); $('#ccBtn').before(b); }
+  if (!b) { b = el('button', { id: 'shareChip', type: 'button', hidden: true, title: 'Stop streaming', onclick: e => { e.stopPropagation(); SH.noAuto = S.current && S.current.id; shareStop(); } }); $('#ccBtn').before(b); }
   b.hidden = !SH.mode; b.textContent = '📡 Live ✕';
 }
 
@@ -10407,7 +10470,7 @@ document.addEventListener('keydown', e => {
   $('#micBtn').after(b);
   b.onclick = e => {
     e.stopPropagation();
-    if (SH.mode) return shareStop();
+    if (SH.mode) { SH.noAuto = S.current && S.current.id; return shareStop(); }
     const r = b.getBoundingClientRect();
     const items = [{ i: '📡', t: 'Stream this video to your partner', fn: () => shareStart('video') }];
     if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && !COARSE) items.push({ i: '🖥️', t: 'Share my screen with my partner', fn: () => shareStart('screen') });
@@ -10553,6 +10616,11 @@ window.__vr = { reload: vrReload, stuck: vrStuck, VR };
 
 // making a room while your Google sign-in has ended: say so before the film, not in the middle of it
 (() => { const o = enterRoom; enterRoom = (...a) => { const r = o(...a); if (S.authLost && S.isHost && !S.authToken) sysMsg('⚠️ Your Google sign-in has ended, so Drive now treats you both as anonymous and may limit the video. Sign in again in Settings.'); return r; }; })();
+
+// an Android app too old for the signed-in way to Drive: say so (it then uses the link Drive limits)
+(() => { const o = enterRoom; let told = false; enterRoom = (...a) => { const r = o(...a);
+  if (!told && window.DWNative && typeof DWNative.relayRanges !== 'function') { told = true; sysMsg('⬆️ Please update DriveWatch on this phone (close and reopen the app, then tap Update). This version can\'t use the Google sign-in for videos, so Drive may stop them.'); }
+  return r; }; })();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();

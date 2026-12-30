@@ -457,6 +457,11 @@ public class MainActivity extends Activity {
             if (cr != null) out.put("Content-Range", cr);
             String cl = c.getHeaderField("Content-Length");
             if (cl != null) out.put("Content-Length", cl);
+            // the WebView skips to the range by itself; Drive already did (see RangeStream)
+            long start = 0, total = 0;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("bytes (\\d+)-\\d+/(\\d+)").matcher(cr == null ? "" : cr);
+            if (code == 206 && m.find()) { start = Long.parseLong(m.group(1)); total = Long.parseLong(m.group(2)); }
+            in = new RangeStream(in, start, total);
             String type = c.getContentType();
             String mime = type == null ? "application/octet-stream" : type.split(";")[0].trim();
             String msg = c.getResponseMessage();
@@ -469,6 +474,10 @@ public class MainActivity extends Activity {
     private class NativeBridge {
         @JavascriptInterface
         public boolean driveRelay() { return true; }
+
+        // this build's relay can jump inside a video (older ones couldn't: the page doesn't use theirs)
+        @JavascriptInterface
+        public boolean relayRanges() { return true; }
 
         // the page passes on every renewed sign-in, so a video that is already playing keeps working past the hour
         @JavascriptInterface
