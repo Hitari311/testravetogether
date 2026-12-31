@@ -7975,10 +7975,17 @@ setInterval(() => {
   }
   S.wasOpen = open;
 }, 700);
+// only you pressing play / pause since then keeps it from carrying on (late events of the player itself don't count)
+(() => { const o = userPlayPause; userPlayPause = (...a) => { S.handAt = Date.now(); return o(...a); }; })();
 function dropResume() {
   const dp = S.dropPaused; S.dropPaused = null;
-  if (!dp || !S.current || S.current.id !== dp.id || Date.now() - dp.at > 15 * 60e3 || (S.lastLocal || 0) > dp.at) return;
-  setTimeout(() => { try { if (S.current && S.current.id === dp.id && P.paused() && (S.lastLocal || 0) <= dp.at) { userPlayPause(); sysMsg('▶️ ' + (S.peerName || 'Your partner') + ' is back. Playing again'); } } catch (e) {} }, 2000);
+  if (!dp || !S.current || S.current.id !== dp.id || Date.now() - dp.at > 15 * 60e3 || (S.handAt || 0) > dp.at) return;
+  const go = say => { try {
+    if (!S.current || S.current.id !== dp.id || !P.paused() || (S.handAt || 0) > dp.at) return;
+    const h = S.handAt; userPlayPause(); S.handAt = h;
+    if (say) sysMsg('▶️ ' + (S.peerName || 'Your partner') + ' is back. Playing again');
+  } catch (e) {} };
+  setTimeout(() => go(true), 2000); setTimeout(() => go(false), 6000);
 }
 (() => { const o = send; send = d => { const r = o(d); if (d && d.type === 'welcome' && S.isHost) dropResume(); return r; }; })();
 (() => { const o = userPlayPause; userPlayPause = () => { if (S.dropPaused && !(S.conn && S.conn.open)) S.dropPaused = null; return o(); }; })();
@@ -10286,7 +10293,7 @@ function shareTune(call) {
 function shareSend(stream) {
   try { if (SH.out) SH.out.close(); } catch (e) {}
   SH.out = S.peer.call(S.conn.peer, stream, { metadata: { kind: 'screen', mode: SH.mode }, sdpTransform: sdpMovie });
-  SH.out.on('error', () => {});
+  SH.out.on('error', () => {}); SH.sentAt = Date.now();
   shareTune(SH.out);
 }
 async function shareStart(mode) {
@@ -10471,8 +10478,15 @@ function shareInEnd() {
   };
   // the partner left: stop
   // (a dropped line isn't the end of it: "stream this video" goes on when they're back)
-  let again = null;
+  // (and a partner who closed and reopened the app comes in on a new line while the old one still looks fine: send it again)
+  let again = null, resend = false;
+  const oac = attachConn; attachConn = (...a) => { if (SH.mode) resend = true; return oac(...a); };
   setInterval(() => {
+    if (resend && !SH.mode) resend = false;
+    if (resend && shareCan() && connReady() && Date.now() - (S.connAt || 0) > 1500) {
+      resend = false;
+      try { if (SH.mode === 'video') SH.stream = shareCaptureVideo(); shareSend(SH.stream); send({ type: 'share', on: true, mode: SH.mode }); } catch (e) { shareStop(true); }
+    }
     if (SH.mode === 'video' && !shareCan()) again = { id: S.current && S.current.id, at: Date.now() };
     if (SH.mode === 'video' && (!S.current || P.isYT())) shareStop(true); // nothing left to stream
     if (!again || SH.mode) return;
@@ -10514,6 +10528,8 @@ function askStream(file, why) {
 }
 async function autoStream(id, why) {
   const cur = S.current;
+  // already streaming, yet they ask: it never reached them, so send it again
+  if (cur && cur.id === id && SH.mode === 'video' && Date.now() - (SH.sentAt || 0) > 4000) { try { SH.stream = shareCaptureVideo(); shareSend(SH.stream); } catch (e) {} return; }
   if (!cur || cur.id !== id || SH.mode || S.streamIn || SH.noAuto === id || COARSE || window.DWNative) return;
   if (video.error || video.readyState < 2) return; // it doesn't play here either
   const who = S.peerName || 'your partner';

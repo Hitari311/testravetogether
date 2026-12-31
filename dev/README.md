@@ -177,6 +177,18 @@ library marks, next-season jump, sync status. See the git log for details.
   that side sends `needstream` and the other side's computer streams it by itself (`askStream` / `autoStream`, not again
   after a manual stop: `SH.noAuto`). Test over real WebRTC: `t_streamreal` (needs /tmp/ps like `t_netreal`).
 
+- 2026-12-31 (morning, one-hour bug hunt). Stream: sits under the normal controls and cards (`#shareView` right after
+  `#ytWrap`, `#stage.sv` = video mode; `P.time/paused/duration` follow the streamer's clock from `scue`; play, seek and speed
+  go out as `sctl`), stereo (`sdpMovie`), sent again after a drop or an app restart (`again` / `resend`), also for files
+  the other device can't decode (`askStream(file, 'format')`), Up next works when the room's owner is the one watching
+  (`vidEnded`). Sign-in: 401s renew or drop the token (`S.authDead`, the `fetch` wrapper), a host's token is forgotten on
+  leaving, "sign-in ended" only after 4 failed renewals. Sync: a failed / reloading player sends no `sync`; another
+  device taking the room tells the first one (`denied: replaced`) instead of a tug of war; resuming after a drop depends
+  on `S.handAt`. Subtitles refused by Drive come from the partner (`needsub` / `subgive`, `S.subTextId`). Android looks for
+  updates when it comes back to the front (every 3 h); Windows reloads the page if its process dies.
+  Tests over real WebRTC (need /tmp/ps): `t_streamreal`, `t_streamrev`, `t_streamlife`, `t_streamsound`, `t_voicestream`,
+  `t_netfix`, `t_fuzzstream [seed] [steps] [refuse]`; plus `t_needsub`. `t_autosync` needs about 4.5 minutes.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.
