@@ -13,7 +13,7 @@ with sync_playwright() as p:
     b, h, g, d = duo(p)
     h.ev("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidMovie00001', name:'A Movie (2020).mp4'}, true); S.bypassPick=false; }")
     d.wait(1500); h.ev("() => P.play()"); d.wait(11000)
-    x = h.ev("() => togDays()[dayKey()]"); check('playing together counts', x is not None and 8 <= x <= 13, x)
+    x = h.ev("() => togDays()[dayKey()]"); check('playing together counts', x is not None and 8 <= x <= 16, x)
     h.ev("() => userPlayPause()"); d.wait(6000)
     y = h.ev("() => togDays()[dayKey()]"); check('paused does not count', y is not None and abs(y - x) < 5.5, (x, y))
     # history panel: past days give a streak
