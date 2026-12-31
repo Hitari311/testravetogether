@@ -231,13 +231,15 @@ body #diagModal{z-index:130}
 .mom-c{flex:none;width:150px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
 .mom-c img{width:150px;height:84px;border-radius:8px;object-fit:cover;background:#000}
 .mom-c small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#shareView{position:absolute;inset:0;z-index:9;background:#000;display:flex;align-items:center;justify-content:center}
+#shareView{position:absolute;inset:0;pointer-events:none;background:#000;display:flex;align-items:center;justify-content:center}
 #shareView[hidden]{display:none}
-#stage.streaming #subBox{z-index:10}
+/* the stream sits right above the (empty) player, under everything else: subtitles, reactions, cards, drawings and the
+   normal controls work on it as usual. Only a shared screen has its own small bar instead */
+#stage.streaming.sv #shareBar,#stage.streaming:not(.sv) #ctl{display:none}
 @media (max-width:600px){#shareTitle{display:none}#shareBar{padding:3px 5px;gap:2px;max-width:calc(100% - 8px)}}
 @media (pointer:coarse){#shareBar{opacity:.3}#stage.ui #shareBar{opacity:1}}
 #shareView video{width:100%;height:100%;object-fit:contain;background:#000}
-#shareBar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border-radius:14px;background:rgba(20,18,28,.82);font-size:13px;opacity:.35;transition:opacity .2s}
+#shareBar{pointer-events:auto;z-index:9;position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border-radius:14px;background:rgba(20,18,28,.82);font-size:13px;opacity:.35;transition:opacity .2s}
 #shareView:hover #shareBar,#shareBar:focus-within{opacity:1}
 #shareTitle{margin-right:6px;white-space:nowrap}
 #shareChip{padding:2px 8px;margin-right:4px;border-radius:8px;font-size:11.5px;font-weight:700;background:rgba(255,80,80,.2);color:#ff8f8f;border:1px solid rgba(255,80,80,.4)}
@@ -2680,6 +2682,7 @@ video.addEventListener('ratechange', () => {
   S.rate = video.playbackRate; syncRateSel();
   if (quiet()) return;
   video.defaultPlaybackRate = video.playbackRate;
+  if (S.streamIn) return; // (the emptied player going back to 1× by itself)
   markLocal(); send({ type: 'rate', r: video.playbackRate });
 });
 $('#tapToPlay button').onclick = () => { $('#tapToPlay').classList.remove('show'); quietly(() => { const p = P.play(); if (p && p.catch) p.catch(() => {}); }); };
@@ -3696,6 +3699,7 @@ if (/[?&]ytsignedin=1/.test(location.search)) {
 /* ---------- subtitles picker ---------- */
 function updateCc() { $('#ccBtn').classList.toggle('on', !!S.subText); }
 $('#ccBtn').onclick = async () => {
+  if (S.streamIn && store.get('streamCcOff', 0)) { store.set('streamCcOff', 0); streamSubs(true); toast('Subtitles on'); return; }
   // stays in fullscreen: the subtitle window opens inside it
   S.subPath = S.path.length ? S.path.slice() : [{ id: parseFolderId(cfg.folder), name: 'Library' }];
   // this episode has its own subtitles folder (Subs/<episode>): open the picker right there
@@ -3711,7 +3715,7 @@ $('#ccBtn').onclick = async () => {
 function closeSubModal() { $('#subModal').hidden = true; $('#subModal').classList.remove('dock'); S.subPreview = false; drawSubs(); $$('.subtabs button')[0].click(); }
 $('#subClose').onclick = closeSubModal;
 $('#subModal').addEventListener('click', e => { if (e.target.id === 'subModal' && !$('#subModal').classList.contains('dock')) closeSubModal(); });
-$('#subOff').onclick = () => { $('#subModal').hidden = true; rememberSubChoice(null); chooseSub(null, null, true); };
+$('#subOff').onclick = () => { $('#subModal').hidden = true; if (S.streamIn) { store.set('streamCcOff', 1); clearSubs(); streamSubs(true); toast('Subtitles off (just for you). The same button turns them on again'); return; } rememberSubChoice(null); chooseSub(null, null, true); };
 $$('#subScope button').forEach(b => b.onclick = () => {
   S.subScope = b.dataset.s;
   $$('#subScope button').forEach(x => x.classList.toggle('on', x === b));
@@ -3764,6 +3768,7 @@ async function renderSubs() {
 function scopeNote(shared) { return shared ? '' : ' (just for you)'; }
 async function chooseSub(id, name, broadcast) {
   if (!S.current || P.embed()) return;
+  if (id && broadcast && S.streamIn) store.set('streamCcOff', 0);
   S.current.sub = id || null;
   const share = broadcast && S.subScope === 'both';
   if (share) send({ type: 'sub', id: id || null, name: name || '' });
@@ -4068,7 +4073,7 @@ $('#pipBtn').onclick = async () => {
   try {
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
     else if (P.embed()) toast('Picture-in-picture doesn\'t work with YouTube\'s own player');
-    else await video.requestPictureInPicture();
+    else await (S.streamIn ? $('#shareVid') : video).requestPictureInPicture();
   } catch (e) { toast('Picture-in-picture isn\'t available here'); }
 };
 // keyboard shortcuts
@@ -7426,7 +7431,7 @@ setInterval(() => {
 /* a video that never starts loading on this device: say so and offer a retry */
 (() => { const o = loadFile; loadFile = (f, b) => { S.loadedAt = Date.now(); S.slowShown = false; $('#slowNote').hidden = true; return o(f, b); }; })();
 setInterval(() => {
-  if (!S.current || !S.loadedAt || S.slowShown || document.hidden) return;
+  if (!S.current || !S.loadedAt || S.slowShown || document.hidden || S.streamIn) return;
   if (Date.now() - S.loadedAt < 20000) return;
   let ready = true;
   try { ready = P.embed() ? P.ok() : (video.readyState >= 2 || !!video.error); } catch (e) {}
@@ -10310,7 +10315,7 @@ function shareView() {
         el('button', { type: 'button', class: 'icon', id: 'shareCc', title: 'Subtitles on / off', text: '💬', onclick: () => { store.set('streamCcOff', store.get('streamCcOff', 0) ? 0 : 1); streamSubs(true); } }),
         el('button', { type: 'button', class: 'icon', id: 'shareMute', title: 'Sound on / off', text: '🔊', onclick: () => $('#muteBtn').click() }),
         el('button', { type: 'button', class: 'icon', title: 'Stop watching the stream', text: '✕', onclick: () => { SH.askedFor = S.current && S.current.id; SH.byHand = true; send({ type: 'sctl', a: 'stop' }); shareInEnd(); } })));
-    $('#stage').append(v);
+    $('#ytWrap').after(v);
   }
   return v;
 }
@@ -10327,14 +10332,14 @@ function shareInStart(call) {
     SH.inStream = s;
     const v = shareView(), vid = $('#shareVid');
     vid.srcObject = s; vid.muted = false; SH.inMode = (call.metadata && call.metadata.mode) || 'video';
-    const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.muted = true; vid.play().catch(() => {}); toast('Tap the stream for sound'); vid.onclick = () => { vid.muted = false; vid.onclick = null; }; });
-    v.hidden = false; $('#stage').classList.add('streaming');
+    const pr = vid.play(); if (pr && pr.catch) pr.catch(() => { vid.muted = true; vid.play().catch(() => {}); toast('Tap anywhere for the sound', 5000); addEventListener('pointerdown', () => { if (S.streamIn) applyVolume(); }, { once: true, capture: true }); });
+    v.hidden = false; $('#stage').classList.add('streaming'); $('#stage').classList.toggle('sv', SH.inMode === 'video');
     // whatever your own copy was complaining about no longer matters
     ['#errNote', '#bufferNote', '#tapToPlay'].forEach(q => { const e = $(q); if (e) e.classList.remove('show'); }); $('#slowNote').hidden = true; S.slowShown = true;
     // your own player stops loading from Drive while the stream is on
     S.streamIn = true; try { video.pause(); video.muted = true; video.removeAttribute('src'); video.load(); } catch (e) {}
     applyVolume(); streamSubs(true);
-    showDrift(null);
+    showDrift(null); shareUi(); updateCtl();
     $('#shareTitle').textContent = (call.metadata && call.metadata.mode) === 'screen' ? `📡 ${S.peerName || 'Partner'}'s screen` : `📡 Live from ${S.peerName || 'your partner'}`;
   });
   call.on('close', () => shareInEnd());
@@ -10347,9 +10352,9 @@ function shareInEnd() {
   SH.byHand = false;
   SH.inCall = null; SH.inStream = null; SH.cues = null; SH.inMode = null;
   const v = $('#shareView'); if (v) { v.hidden = true; $('#shareVid').srcObject = null; }
-  $('#stage').classList.remove('streaming');
+  $('#stage').classList.remove('streaming', 'sv');
   if (S.streamIn) {
-    S.streamIn = false; S.subKey = null; video.muted = !!store.get('vol', { muted: false }).muted;
+    S.streamIn = false; setTimeout(shareUi, 0); S.subKey = null; video.muted = !!store.get('vol', { muted: false }).muted;
     // back to your own copy, at your partner's spot
     if (S.current && (S.current.kind || 'drive') === 'drive') { const f = S.current; S.loadAt = Date.now();
       quietly(() => { video.src = mediaUrl(f.id); video.load(); }); const mine = video.src;
@@ -10382,6 +10387,7 @@ function shareInEnd() {
         if (!SH.mode) return;
         if (d.a === 'toggle') userPlayPause();
         else if (d.a === 'seek' && isFinite(d.d)) userSeek(Math.max(0, P.time() + Math.max(-60, Math.min(60, Number(d.d)))));
+        else if (d.a === 'rate' && isFinite(d.r)) { setRate(d.r); sysMsg(`${S.peerName || 'Partner'} set the speed to ${d.r}×`); }
         else if (d.a === 'to' && isFinite(d.t)) userSeek(Math.max(0, Number(d.t)));
         else if (d.a === 'stop') { SH.noAuto = S.current && S.current.id; shareStop(); }
         return;
@@ -10398,9 +10404,11 @@ function shareInEnd() {
   // while the stream is on, the watching side's own (empty) player must not steer the streaming one, and the
   // streaming side ignores the watcher's playback messages: only ⏯ / ±10 s (sctl) control it
   const SYNCY = ['play', 'pause', 'seek', 'sync', 'buffering', 'ready', 'rate'];
-  const os2 = send; send = d => { if (S.streamIn && d && SYNCY.includes(d.type)) return; return os2(d); };
+  const os2 = send; send = d => {
+    if (S.streamIn && d && d.type === 'rate' && !d.key) return os2({ type: 'sctl', a: 'rate', r: d.r }); // the speed button works on the film being streamed
+    if (S.streamIn && d && SYNCY.includes(d.type)) return; return os2(d); };
   const oh3 = handle; handle = async d => { // the watcher's empty player isn't moved around either; the notes still show
-    if (S.streamIn && d && SYNCY.includes(d.type) && (S.isHost || S.welcomed)) { if (d.type === 'play' || d.type === 'pause') announce(d.type === 'play' ? '▶️' : '⏸️', d.type === 'play' ? 'resumed' : 'paused'); return; }
+    if (S.streamIn && d && SYNCY.includes(d.type) && d.type !== 'rate' && (S.isHost || S.welcomed)) { if (d.type === 'play' || d.type === 'pause') announce(d.type === 'play' ? '▶️' : '⏸️', d.type === 'play' ? 'resumed' : 'paused'); return; }
     return oh3(d); };
   // on the stream the film's clock is your partner's, and your keys, taps and time links control it for both of you
   const on = () => S.streamIn && SH.inMode === 'video' && SH.cues && !P.isYT();
@@ -10427,7 +10435,7 @@ function shareInEnd() {
   const oa = applyVolume; applyVolume = () => {
     oa(); if (!S.streamIn) return;
     const s = store.get('vol', { v: 100, muted: false }), sv = $('#shareVid'), m = $('#shareMute');
-    video.muted = true; if (sv) { sv.volume = Math.max(0, Math.min(100, Number(s.v))) / 100; sv.muted = !!s.muted; }
+    video.muted = true; if (sv) { sv.volume = Math.max(0, Math.min(1, Number(s.v) / 100 * (DUCK.f || 1))); sv.muted = !!s.muted; }
     if (m) m.textContent = s.muted ? '🔇' : '🔊';
   };
   // the partner left: stop
@@ -10483,8 +10491,9 @@ async function autoStream(id, why) {
 }
 function shareUi() {
   let b = $('#shareChip');
-  if (!b) { b = el('button', { id: 'shareChip', type: 'button', hidden: true, title: 'Stop streaming', onclick: e => { e.stopPropagation(); SH.noAuto = S.current && S.current.id; shareStop(); } }); $('#ccBtn').before(b); }
-  b.hidden = !SH.mode; b.textContent = '📡 Live ✕';
+  if (!b) { b = el('button', { id: 'shareChip', type: 'button', hidden: true, onclick: e => { e.stopPropagation(); if (S.streamIn) { [...$('#shareBar').querySelectorAll('button')].pop().click(); return; } SH.noAuto = S.current && S.current.id; shareStop(); } }); $('#ccBtn').before(b); }
+  b.hidden = !SH.mode && !(S.streamIn && SH.inMode === 'video'); b.textContent = innerWidth <= 600 ? '📡 ✕' : '📡 Live ✕'; b.style.whiteSpace = 'nowrap';
+  b.title = S.streamIn ? `Live from ${S.peerName || 'your partner'}. Tap to stop and use your own copy from Drive` : 'Stop streaming';
 }
 
 /* full screen: pictures, GIFs and windows opened from the mini chat (or anywhere) show on top of the full-screen

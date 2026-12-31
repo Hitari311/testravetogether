@@ -47,6 +47,12 @@ VTT = "WEBVTT\n\n" + "\n\n".join(f"00:{i//60:02d}:{i%60:02d}.000 --> 00:{(i+2)//
 SUB = "() => [...document.querySelectorAll('#subBox .cue')].map(c => c.textContent).join('|')"
 VIS = "() => { const c = document.querySelector('#subBox .cue'); if (!c) return false; const r = c.getBoundingClientRect(), o = document.querySelector('#stage').getBoundingClientRect(); const pe = $('#subBox').style.pointerEvents; const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.top >= o.top && r.bottom <= o.bottom && !!e && !!e.closest('#subBox'); }"
 MSGS = "() => [...document.querySelectorAll('#msgs .sys, #msgs .sysmsg')].map(e => e.textContent)"
+def both(h, g):
+    for i in range(6):
+        a, c = h.evaluate(SUB), g.evaluate(SUB)
+        if a == c and c: break
+        h.wait_for_timeout(300)
+    return a, c
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
@@ -80,11 +86,11 @@ try:
         check('and really visible on top of it', g.evaluate(VIS))
         g.screenshot(path='/tmp/pt/stream_subs.png')
         h.evaluate("() => userSeek(100)"); h.wait_for_timeout(2500)
-        a, c = h.evaluate(SUB), g.evaluate(SUB); check('after a jump', a == c and 'Line 10' in c, (a, c))
+        a, c = both(h, g); check('after a jump', a == c and 'Line 10' in c, (a, c))
         h.evaluate("() => userPlayPause()"); h.wait_for_timeout(1500)
-        a, c = h.evaluate(SUB), g.evaluate(SUB); check('while paused', a == c and c, (a, c)); h.evaluate("() => userPlayPause()")
+        a, c = both(h, g); check('while paused', a == c and c, (a, c)); h.evaluate("() => userPlayPause()")
         h.evaluate("() => setSubOffset(-20, true)"); h.wait_for_timeout(1500)
-        a, c = h.evaluate(SUB), g.evaluate(SUB); check('host changes the timing', a == c and c, (a, c)); h.evaluate("() => setSubOffset(0, true)")
+        a, c = both(h, g); check('host changes the timing', a == c and c, (a, c)); h.evaluate("() => setSubOffset(0, true)")
         g.evaluate("() => $('#shareCc').click()"); g.wait_for_timeout(600); check('partner can hide them', g.evaluate(SUB) == '')
         g.evaluate("() => $('#shareCc').click()"); g.wait_for_timeout(600); check('and show them', g.evaluate(SUB) != '')
         # the partner's own subtitles (just for them) follow the film
@@ -105,10 +111,22 @@ try:
         t = wait_conn(h, g, 40, 'again'); t0 = time.time(); back = False
         while time.time() - t0 < 40 and not back: h.wait_for_timeout(500); back = g.evaluate("() => !!S.streamIn && $('#shareVid').videoWidth > 0")
         check(f'connection dropped: back together, stream back ({time.time() - t0:.0f} s)', t is not None and back); g.wait_for_timeout(3000)
+        # everything that shows over a video shows over the stream too, and the normal controls run it
+        TOP = "q => { const e = $(q); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); const x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x && (x === e || e.contains(x)); }"
+        g.mouse.move(300, 300); g.wait_for_timeout(300)
+        check('play button on top and shows the film time', g.evaluate(TOP, '#playBtn') and not g.evaluate("() => $('#timeTxt').textContent.startsWith('0:00')"), g.evaluate("() => $('#timeTxt').textContent"))
+        g.click('#playBtn'); g.wait_for_timeout(1200); check('it pauses the film', h.evaluate("() => P.paused()")); g.click('#playBtn'); g.wait_for_timeout(1000)
+        box = g.evaluate("() => { const r = $('#seek').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; }"); g.mouse.click(box[0] + box[2] * 0.6, box[1]); g.wait_for_timeout(2000)
+        check('seek bar moves the film', abs(h.evaluate("() => P.time()") - 92) < 5, h.evaluate("() => P.time()"))
+        g.mouse.click(300, 250); g.wait_for_timeout(1200); check('clicking the picture pauses it', h.evaluate("() => P.paused()")); g.mouse.click(300, 250); g.wait_for_timeout(1000)
+        h.evaluate("() => loadFile({kind:'drive', id:'vidS1E200001', name:'Show.S01E02.mp4'}, true)"); g.wait_for_timeout(900)
+        check("the partner's pick card can be tapped", g.evaluate(TOP, '#pickBar')); g.screenshot(path='/tmp/pt/stream_pick.png'); h.evaluate("() => cancelPick(true)"); g.wait_for_timeout(500)
+        g.evaluate("() => { setRate(1.5); send({ type: 'rate', r: 1.5 }); }"); g.wait_for_timeout(700); check('speed button works', h.evaluate("() => video.playbackRate") == 1.5); g.evaluate("() => { setRate(1); send({ type: 'rate', r: 1 }); }"); g.wait_for_timeout(500)
+        check('chip to stop watching', g.evaluate("() => !$('#shareChip').hidden"))
         # next video while streaming
         h.evaluate("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidS1E100001', name:'Show.S01E01.mp4'}, true); S.bypassPick=false; }"); h.wait_for_timeout(2000)
         h.evaluate("v => { applySubText(v, 'subs'); P.play(); }", VTT); h.wait_for_timeout(7000)
-        a, c = h.evaluate(SUB), g.evaluate(SUB)
+        a, c = both(h, g)
         check('next video: stream and subtitles go on', g.evaluate("async () => { const v = $('#shareVid'), a = v.currentTime; await new Promise(r => setTimeout(r, 1500)); return !!S.streamIn && v.currentTime - a > 0.8; }") and a == c and c, (a, c))
         # stopped by hand: Drive works again for the partner, and the stream isn't forced back
         refuse['on'] = False; h.evaluate("() => $('#shareTopBtn').click()"); h.wait_for_timeout(6000)
