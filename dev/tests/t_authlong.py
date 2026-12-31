@@ -36,6 +36,8 @@ with sync_playwright() as p:
     check('never used the anonymous link', g.ev("() => window.__plain") == 0 and not g.ev("() => !!(S.noRelay && S.noRelay.size)"))
     # Google ends the sign-in for good
     h.ev("() => { window.__tok = null; cfg.oauthId = 'x'; cfg.oauthSecret = 'y'; S.authExp = Date.now() - 1; return refreshAuth(); }"); d.wait(500)
+    check('a single failed renewal says nothing yet', not any('sign-in has ended' in m for m in h.st()['msgs']))
+    h.ev("async () => { for (let i = 0; i < 4; i++) await refreshAuth(); }"); d.wait(300)
     check('host is told the sign-in ended', any('sign-in has ended' in m for m in h.st()['msgs']), h.st()['msgs'][-1])
     h.ev("() => refreshAuth()"); d.wait(300)
     check('told once', h.ev("() => [...document.querySelectorAll('#msgs *')].filter(e => !e.children.length && /sign-in has ended/.test(e.textContent)).length") == 1)

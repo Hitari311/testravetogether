@@ -234,6 +234,8 @@ body #diagModal{z-index:130}
 #shareView{position:absolute;inset:0;z-index:9;background:#000;display:flex;align-items:center;justify-content:center}
 #shareView[hidden]{display:none}
 #stage.streaming #subBox{z-index:10}
+@media (max-width:600px){#shareTitle{display:none}#shareBar{padding:3px 5px;gap:2px;max-width:calc(100% - 8px)}}
+@media (pointer:coarse){#shareBar{opacity:.3}#stage.ui #shareBar{opacity:1}}
 #shareView video{width:100%;height:100%;object-fit:contain;background:#000}
 #shareBar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border-radius:14px;background:rgba(20,18,28,.82);font-size:13px;opacity:.35;transition:opacity .2s}
 #shareView:hover #shareBar,#shareBar:focus-within{opacity:1}
@@ -1592,13 +1594,23 @@ function fmtSize(b) { b = Number(b); if (!b) return ''; return b > 1e9 ? (b / 1e
 const SW_VIDEO = !window.DWNative;
 function mediaUrl(id) {
   // Android app with the host's sign-in: through the app's own relay, which adds the token (newer app builds only)
-  if (!SW_VIDEO && S.authToken && window.DWNative && typeof DWNative.relayRanges === 'function' && location.protocol === 'https:' && !(S.noRelay && (S.noRelay.has(id) || S.noRelay.size >= 2))) {
+  if (!SW_VIDEO && authOk() && window.DWNative && typeof DWNative.relayRanges === 'function' && location.protocol === 'https:' && !(S.noRelay && (S.noRelay.has(id) || S.noRelay.size >= 2))) {
     try { if (DWNative.driveRelay()) return `${location.origin}/__dwdrive?id=${encodeURIComponent(id)}&t=${encodeURIComponent(S.authToken)}`; } catch (e) {}
   }
   const viaSignIn = SW_VIDEO && S.authToken && navigator.serviceWorker && navigator.serviceWorker.controller;
   return `${API}/${id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}${viaSignIn ? '&dwauth=1' : ''}`;
 }
-function authHeaders() { return S.authToken ? { Authorization: 'Bearer ' + S.authToken } : {}; }
+function authOk() { return !!S.authToken && S.authToken !== S.authDead; }
+function authHeaders() { return authOk() ? { Authorization: 'Bearer ' + S.authToken } : {}; }
+// The sign-in ran out (it lasts an hour): library, search and subtitles get a new one and ask again. If there is none,
+// they go on without it, instead of every folder failing with "invalid credentials".
+(() => { const of = window.fetch.bind(window); window.fetch = async (u, o) => {
+  const r = await of(u, o), had = o && o.headers && o.headers.Authorization;
+  if (r.status !== 401 || !had || typeof u !== 'string' || !u.startsWith(API)) return r;
+  if (had === 'Bearer ' + S.authToken) { await freshAuth(); if (had === 'Bearer ' + S.authToken) S.authDead = S.authToken; }
+  const headers = Object.assign({}, o.headers); delete headers.Authorization;
+  return of(u, Object.assign({}, o, { headers: Object.assign(headers, authHeaders()) }));
+}; })();
 function quiet() { return Date.now() < S.ignoreUntil; }
 function quietly(fn) { S.ignoreUntil = Date.now() + 900; fn(); }
 function markLocal() { S.lastLocal = Date.now(); }
@@ -1785,6 +1797,7 @@ function createPeer(id, onOpen) {
     setStatus('Error: ' + err.type, 'bad');
   });
   p.on('call', call => {
+    if (call.metadata && call.metadata.kind === 'screen') { shareAnswer(call); return; } // 📡
     call.answer(); // receive-only: we send our own voice with a separate call when our mic is on
     call.on('stream', s => { const a = $('#voiceOut'); a.srcObject = s; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); });
     call.on('close', () => { $('#voiceOut').srcObject = null; });
@@ -1834,7 +1847,13 @@ function guardConnection(c) {
       if (device) { trusted[device] = { name: str(d.name, 24), at: Date.now() }; store.set('trustedDevices', trusted); }
     }
     clearTimeout(timer); finish();
-    if (S.conn && S.conn !== c) { try { S.conn.close(); } catch (e) {} }
+    if (S.conn && S.conn !== c) {
+      const old = S.conn;
+      // another device takes the partner's place: tell the first one, or both keep throwing each other out forever
+      if (S.connDevice && S.connDevice !== device && old.open) { try { old.send({ type: 'denied', reason: 'replaced' }); } catch (e) {} setTimeout(() => { try { old.close(); } catch (e) {} }, 600); }
+      else { try { old.close(); } catch (e) {} }
+    }
+    S.connDevice = device;
     attachConn(c);
     await welcomeGuest(d, viaInvite ? tok : null);
     sendIdent();
@@ -1846,7 +1865,7 @@ async function welcomeGuest(d, tok) {
   sysMsg(S.peerName + ' joined 🎉');
   send({ type: 'welcome', name: cfg.name, profile: myProfile(), hostProof: await hmac(tok || cfg.roomPass, 'h:' + str(d.gn, 64)),
          config: { apiKey: cfg.apiKey, folder: cfg.folder, subdl: cfg.subdl || '' }, auth: S.authToken,
-         current: S.current, t: P.time(), paused: P.paused(), rate: S.rate });
+         current: S.current, t: !P.isYT() && (video.error || video.readyState < 1) ? S.lastGood || 0 : P.time(), paused: P.paused(), rate: S.rate });
   if (S.subText && S.subShared && S.current && !S.current.sub) send({ type: 'subtext', name: S.subName, text: S.subText, o: S.subOffset });
   else if (S.subOffset && S.subShared && S.timeScope !== 'me' && S.current && S.current.sub) setTimeout(() => send({ type: 'suboffset', o: S.subOffset }), 2500); // after their subtitles have loaded
 }
@@ -1926,7 +1945,7 @@ async function handle(d) {
     case 'denied': {
       S.denied = true;
       const why = { password: S.inviteToken ? 'That invite has expired. Ask for a new one' : 'Wrong room password. Check it with your partner and join again', rejected: 'Your partner didn\'t let this device in',
-                    locked: 'Too many wrong passwords. Try again in 10 minutes', timeout: 'Timed out waiting for your partner to approve' }[d.reason] || 'Couldn\'t join this room';
+                    locked: 'Too many wrong passwords. Try again in 10 minutes', timeout: 'Timed out waiting for your partner to approve', replaced: 'This room was joined from another device, so this one was disconnected. Leave and join again to come back here' }[d.reason] || 'Couldn\'t join this room';
       setStatus(why, 'bad'); toast(why, 6000); sysMsg('🔒 ' + why);
       break;
     }
@@ -1975,7 +1994,7 @@ async function handle(d) {
       break;
     case 'sync':
       if (S.isHost || !S.current || d.fileId !== S.current.id) break;
-      if (!P.ok()) break;
+      if (!P.ok() || (!P.isYT() && video.error)) break; // (failed here: the retries bring it back to the right spot)
       if (d.rate && d.rate !== S.rate && Date.now() - S.lastLocal > 2500) setRate(d.rate);
       if (Date.now() - S.lastLocal < 2500 || S.remoteBuffering || S.localWaiting) break;
       const diff = d.t - P.time();
@@ -2092,7 +2111,8 @@ function enterRoom() {
   if (cfg.apiKey && cfg.folder) openRoot();
   clearInterval(S.heartbeat);
   if (S.isHost) S.heartbeat = setInterval(() => {
-    if (S.current && P.ok() && !S.localWaiting) send({ type: 'sync', fileId: S.current.id, t: P.time(), paused: P.paused(), rate: S.rate });
+    // (a player that failed or is being reloaded sits at 0:00: its time means nothing)
+    if (S.current && P.ok() && !S.localWaiting && (P.isYT() || (!video.error && video.readyState >= 1 && !VR.busy))) send({ type: 'sync', fileId: S.current.id, t: P.time(), paused: P.paused(), rate: S.rate });
   }, 4000);
 }
 $('#codeChip').onclick = async () => {
@@ -2104,6 +2124,7 @@ $('#leaveBtn').onclick = () => {
   try { if (S.conn) S.conn.close(); } catch (e) {}
   try { if (S.peer) S.peer.destroy(); } catch (e) {}
   micOff(true); S.peerMic = false;
+  if (!S.isHost && S.authToken && !S.authExp) { setAuthToken(null); setTimeout(refreshAuth, 0); } // (it was the host's: back to your own, if you have one)
   S.peer = null; S.conn = null; S.peerName = ''; S.peerProfile = null; S.current = null; S.path = [];
   S.ytMode = null; S.ytInfo = null; S.ytReady = false; S.ytSeq++;
   ytNativeStop(); ytHlsDestroy();
@@ -2610,6 +2631,7 @@ video.addEventListener('error', async () => {
   }
   n.classList.remove('show');
   const fmt = /DEMUXER|DECODE|codec|NO_SUPPORTED_STREAMS|FFmpeg/i.test(detail) || (code === 4 && !S.hadPlayed);
+  askStream(file, fmt ? 'format' : '');
   showErr((fmt
     ? 'This device can\'t play this file\'s format (usually H.265/HEVC video or AC3/DTS audio). MP4 with H.264 + AAC plays everywhere, so convert it with HandBrake.'
     : 'Lost the connection to the video. Pick the episode again; it resumes where you stopped.')
@@ -4581,10 +4603,12 @@ async function refreshAuth() {
   if (!window.DWDesktop) return;
   try {
     const r = await DWDesktop.getToken();
-    if (r && r.token) { S.authLost = false; if (r.token !== S.authToken) setAuthToken(r.token, r.exp); else S.authExp = r.exp || S.authExp; return; }
+    if (r && r.token) { S.authLost = false; S.authNulls = 0; if (r.token !== S.authToken) setAuthToken(r.token, r.exp); else S.authExp = r.exp || S.authExp; return; }
     if (S.authToken && !S.isHost && !S.authExp) return; // the host's sign-in, shared with you
     if (S.authToken && S.authExp > Date.now() + 60000) return; // couldn't renew just now, but this one still works
-    setAuthToken(null);
+    if (S.authToken) setAuthToken(null);
+    // no answer can also mean the internet isn't up yet (just after starting the PC): ask a few times before saying anything
+    if (cfg.oauthId && !store.get('gOut', 0) && (S.authNulls = (S.authNulls || 0) + 1) < 4) { clearTimeout(S.authNullT); S.authNullT = setTimeout(refreshAuth, 6000); return; }
     // you signed in on this PC before, and Google no longer accepts it (it can end by itself after 7 days)
     if (navigator.onLine && cfg.oauthId && cfg.oauthSecret && !store.get('gOut', 0)) authLost();
   } catch (e) {}
@@ -7914,7 +7938,7 @@ setInterval(() => {
     if (playing) {
       quietly(() => { try { P.pause(); } catch (e) {} });
       S.dropPaused = { at: Date.now(), id: S.current.id };
-      sysMsg(`⏸️ Paused: ${S.peerName || 'your partner'} lost the connection. It carries on when they're back`);
+      if (!S.denied) sysMsg(`⏸️ Paused: ${S.peerName || 'your partner'} lost the connection. It carries on when they're back`);
       toast('⏸️ Paused until your partner reconnects', 4000);
     }
   }
@@ -8244,11 +8268,13 @@ setInterval(() => {
       const t = 'No sound? This file\'s audio is probably AC3/DTS, which this device can\'t play. Convert the audio to AAC (HandBrake, or ffmpeg -c:v copy -c:a aac).';
       sysMsg('🔇 ' + t); toast('🔇 This video has no sound this device can play', 6000);
       send({ type: 'peerErr', id: cur.id, text: 'probably no sound (this file\'s audio format looks unsupported on that device)' });
+      askStream(cur, 'format');
     } else if (!S.music && video.webkitAudioDecodedByteCount > 0 && video.webkitVideoDecodedByteCount === 0 && !video.videoWidth) {
       // the same thing for the picture: sound plays, the screen stays black (H.265/HEVC on a PC without HEVC support)
       const t = 'Black screen? This file\'s video is probably H.265/HEVC, which this device can\'t show. Convert it to H.264 (HandBrake preset “Fast 1080p30”), or watch this one on a phone.';
       sysMsg('🖤 ' + t); toast('🖤 This device can\'t show this video\'s picture (H.265/HEVC?)', 6000);
       send({ type: 'peerErr', id: cur.id, text: 'probably no picture (this file\'s video format looks unsupported on that device)' });
+      askStream(cur, 'format');
     }
   }, 1000);
 })();
@@ -10221,14 +10247,14 @@ function shareTune(call) {
     if (s.track.kind === 'video') { try { s.track.contentHint = SH.mode === 'screen' ? 'detail' : 'motion'; } catch (e) {} }
     try { const p = s.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
       if (s.track.kind === 'video') { p.encodings[0].maxBitrate = 6000000; p.encodings[0].maxFramerate = 30; p.degradationPreference = 'maintain-framerate'; }
-      else p.encodings[0].maxBitrate = 160000;
+      else p.encodings[0].maxBitrate = 192000;
       s.setParameters(p).catch(() => {}); } catch (e) {}
   });
   go(); setTimeout(go, 1500);
 }
 function shareSend(stream) {
   try { if (SH.out) SH.out.close(); } catch (e) {}
-  SH.out = S.peer.call(S.conn.peer, stream, { metadata: { kind: 'screen', mode: SH.mode } });
+  SH.out = S.peer.call(S.conn.peer, stream, { metadata: { kind: 'screen', mode: SH.mode }, sdpTransform: sdpMovie });
   SH.out.on('error', () => {});
   shareTune(SH.out);
 }
@@ -10261,7 +10287,7 @@ function shareStop(quiet) {
   try { if (SH.out) SH.out.close(); } catch (e) {}
   if (SH.stream && SH.mode === 'screen') SH.stream.getTracks().forEach(t => t.stop());
   SH.out = null; SH.stream = null; SH.mode = null;
-  if (was) { send({ type: 'share', on: false }); if (!quiet) sysMsg('📡 Streaming stopped'); }
+  if (was) { send({ type: 'share', on: false, cut: quiet ? 1 : 0 }); if (!quiet) sysMsg('📡 Streaming stopped'); }
   shareUi();
 }
 // a new video in "stream this video" mode: send the new picture
@@ -10283,11 +10309,18 @@ function shareView() {
         el('button', { type: 'button', class: 'icon', title: 'Full screen', text: '⛶', onclick: () => $('#fsBtn').click() }), // (the whole player goes full screen, so subtitles and the chat stay on top)
         el('button', { type: 'button', class: 'icon', id: 'shareCc', title: 'Subtitles on / off', text: '💬', onclick: () => { store.set('streamCcOff', store.get('streamCcOff', 0) ? 0 : 1); streamSubs(true); } }),
         el('button', { type: 'button', class: 'icon', id: 'shareMute', title: 'Sound on / off', text: '🔊', onclick: () => $('#muteBtn').click() }),
-        el('button', { type: 'button', class: 'icon', title: 'Stop watching the stream', text: '✕', onclick: () => { SH.askedFor = S.current && S.current.id; send({ type: 'sctl', a: 'stop' }); shareInEnd(); } })));
+        el('button', { type: 'button', class: 'icon', title: 'Stop watching the stream', text: '✕', onclick: () => { SH.askedFor = S.current && S.current.id; SH.byHand = true; send({ type: 'sctl', a: 'stop' }); shareInEnd(); } })));
     $('#stage').append(v);
   }
   return v;
 }
+// movie sound in stereo and good quality (calls are mono, tuned for speech, unless the two sides say otherwise)
+function sdpMovie(sdp) {
+  const m = /a=rtpmap:(\d+) opus\/48000[^\r\n]*/i.exec(sdp); if (!m) return sdp;
+  const add = 'stereo=1;sprop-stereo=1;maxaveragebitrate=192000', rx = new RegExp('a=fmtp:' + m[1] + ' ([^\\r\\n]*)');
+  return rx.test(sdp) ? sdp.replace(rx, (x, v) => /stereo=1/.test(v) ? x : `${x};${add}`) : sdp.replace(m[0], `${m[0]}\r\na=fmtp:${m[1]} ${add}`);
+}
+function shareAnswer(call) { call.answer(undefined, { sdpTransform: sdpMovie }); shareInStart(call); }
 function shareInStart(call) {
   SH.inCall = call;
   call.on('stream', s => {
@@ -10309,13 +10342,18 @@ function shareInStart(call) {
 }
 function shareInEnd() {
   try { if (SH.inCall) SH.inCall.close(); } catch (e) {}
+  const at = S.streamIn && SH.inMode === 'video' && SH.cues ? P.time() : 0, run = at && !P.paused(); // where the film was
+  if (S.streamIn && !SH.byHand) SH.askedFor = null; // cut off, not stopped: it may be asked for again
+  SH.byHand = false;
   SH.inCall = null; SH.inStream = null; SH.cues = null; SH.inMode = null;
   const v = $('#shareView'); if (v) { v.hidden = true; $('#shareVid').srcObject = null; }
   $('#stage').classList.remove('streaming');
   if (S.streamIn) {
     S.streamIn = false; S.subKey = null; video.muted = !!store.get('vol', { muted: false }).muted;
     // back to your own copy, at your partner's spot
-    if (S.current && (S.current.kind || 'drive') === 'drive') { const f = S.current; quietly(() => { video.src = mediaUrl(f.id); video.load(); });  }
+    if (S.current && (S.current.kind || 'drive') === 'drive') { const f = S.current; S.loadAt = Date.now();
+      quietly(() => { video.src = mediaUrl(f.id); video.load(); }); const mine = video.src;
+      if (at) whenReady().then(() => { if (S.current === f && video.src === mine && !video.error && !video.currentTime) quietly(() => { video.currentTime = at; if (run) video.play().catch(() => $('#tapToPlay').classList.add('show')); }); }); }
   }
 }
 (() => {
@@ -10326,7 +10364,7 @@ function shareInEnd() {
     const lis = S.peer.listeners ? S.peer.listeners('call') : [];
     S.peer.removeAllListeners && S.peer.removeAllListeners('call');
     S.peer.on('call', call => {
-      if (call.metadata && call.metadata.kind === 'screen') { call.answer(); shareInStart(call); return; }
+      if (call.metadata && call.metadata.kind === 'screen') { shareAnswer(call); return; }
       lis.forEach(fn => fn(call));
     });
   };
@@ -10339,20 +10377,21 @@ function shareInEnd() {
   };
   const oh = handle; handle = async d => {
     if (d && (S.isHost || S.welcomed)) {
-      if (d.type === 'share') { if (!d.on) shareInEnd(); else sysMsg(d.mode === 'screen' ? `📡 ${S.peerName || 'Your partner'} is sharing their screen` : `📡 ${S.peerName || 'Your partner'} is streaming the video to you: your device doesn't need Drive for it`); return; }
+      if (d.type === 'share') { if (!d.on) { SH.byHand = !d.cut; shareInEnd(); } else sysMsg(d.mode === 'screen' ? `📡 ${S.peerName || 'Your partner'} is sharing their screen` : `📡 ${S.peerName || 'Your partner'} is streaming the video to you: your device doesn't need Drive for it`); return; }
       if (d.type === 'sctl') {
         if (!SH.mode) return;
         if (d.a === 'toggle') userPlayPause();
         else if (d.a === 'seek' && isFinite(d.d)) userSeek(Math.max(0, P.time() + Math.max(-60, Math.min(60, Number(d.d)))));
+        else if (d.a === 'to' && isFinite(d.t)) userSeek(Math.max(0, Number(d.t)));
         else if (d.a === 'stop') { SH.noAuto = S.current && S.current.id; shareStop(); }
         return;
       }
       if (d.type === 'scue') { // the subtitles your partner has on screen right now
         if (!S.streamIn) return;
-        SH.cues = { at: Date.now(), t: Number(d.t) || 0, run: !!d.run, rate: Number(d.rate) || 1, has: !!d.has, lines: arr(d.lines).slice(0, 8).map(x => str(x, 600)).filter(Boolean) };
+        SH.cues = { at: Date.now(), t: Number(d.t) || 0, run: !!d.run, rate: Number(d.rate) || 1, dur: Number(d.dur) || 0, has: !!d.has, lines: arr(d.lines).slice(0, 8).map(x => str(x, 600)).filter(Boolean) };
         streamSubs(); return;
       }
-      if (d.type === 'needstream') { autoStream(str(d.id, 200)); return; }
+      if (d.type === 'needstream') { autoStream(str(d.id, 200), str(d.why, 10)); return; }
     }
     return oh(d);
   };
@@ -10360,6 +10399,17 @@ function shareInEnd() {
   // streaming side ignores the watcher's playback messages: only ⏯ / ±10 s (sctl) control it
   const SYNCY = ['play', 'pause', 'seek', 'sync', 'buffering', 'ready', 'rate'];
   const os2 = send; send = d => { if (S.streamIn && d && SYNCY.includes(d.type)) return; return os2(d); };
+  const oh3 = handle; handle = async d => { // the watcher's empty player isn't moved around either; the notes still show
+    if (S.streamIn && d && SYNCY.includes(d.type) && (S.isHost || S.welcomed)) { if (d.type === 'play' || d.type === 'pause') announce(d.type === 'play' ? '▶️' : '⏸️', d.type === 'play' ? 'resumed' : 'paused'); return; }
+    return oh3(d); };
+  // on the stream the film's clock is your partner's, and your keys, taps and time links control it for both of you
+  const on = () => S.streamIn && SH.inMode === 'video' && SH.cues && !P.isYT();
+  const ot = P.time, op = P.paused;
+  P.time = function () { const c = SH.cues; return on() ? c.t + (c.run ? Math.min(6, (Date.now() - c.at) / 1000) * c.rate : 0) : ot.call(P); };
+  P.paused = function () { return on() ? !SH.cues.run : op.call(P); };
+  const od2 = duration; duration = () => on() ? SH.cues.dur || 0 : od2();
+  const oup = userPlayPause; userPlayPause = (...a) => { if (S.streamIn) { send({ type: 'sctl', a: 'toggle' }); return; } return oup(...a); };
+  const ous = userSeek; userSeek = t => { if (S.streamIn) { if (on()) send({ type: 'sctl', a: 'to', t: Math.max(0, Number(t) || 0) }); return; } return ous(t); };
   const oh2 = handle; handle = async d => { if (SH.mode && d && SYNCY.includes(d.type) && !(d.type === 'rate' && d.key)) return; return oh2(d); };
   // your subtitles go along with the picture: the lines on your screen, as they change (and every 2 s, so a missed one heals)
   let last = '', lastAt = 0;
@@ -10370,7 +10420,7 @@ function shareInEnd() {
     const run = !P.paused(), key = JSON.stringify([lines, run, !!S.subCues]);
     if (key === last && Date.now() - lastAt < 2000) return;
     last = key; lastAt = Date.now();
-    send({ type: 'scue', lines, has: !!(S.subCues && S.subCues.length), t, run, rate: S.rate || 1 });
+    send({ type: 'scue', lines, has: !!(S.subCues && S.subCues.length), t, run, rate: S.rate || 1, dur: duration() });
   }, 120);
   setInterval(() => { if (S.streamIn) streamSubs(); }, 150);
   // the volume buttons work on the stream too
@@ -10381,6 +10431,15 @@ function shareInEnd() {
     if (m) m.textContent = s.muted ? '🔇' : '🔊';
   };
   // the partner left: stop
+  // (a dropped line isn't the end of it: "stream this video" goes on when they're back)
+  let again = null;
+  setInterval(() => {
+    if (SH.mode === 'video' && !shareCan()) again = { id: S.current && S.current.id, at: Date.now() };
+    if (SH.mode === 'video' && (!S.current || P.isYT())) shareStop(true); // nothing left to stream
+    if (!again || SH.mode) return;
+    if (!S.current || S.current.id !== again.id || Date.now() - again.at > 10 * 60000 || !$('#room').classList.contains('active')) { again = null; return; }
+    if (shareCan() && (S.isHost || S.welcomed) && Date.now() - (S.connAt || 0) > 2500 && video.readyState >= 2 && !video.error) { again = null; shareStart('video'); }
+  }, 1000);
   setInterval(() => { if (SH.mode && !shareCan()) shareStop(true); if (S.streamIn && !(S.conn && S.conn.open)) shareInEnd(); }, 2000);
   // the player menu
   const ov = openVmenu; openVmenu = (x, y, title, items) => {
@@ -10403,23 +10462,23 @@ function streamSubs(force) {
   const mine = S.subCues && S.subCues.length && (!S.subShared || !(c && c.has)), keep = [S.subCues, S.subOffset, S.sub2];
   try {
     if (hide || !fresh || SH.inMode === 'screen') { S.subCues = []; S.sub2 = null; }
-    else if (mine) S.subOffset = (S.subOffset || 0) + P.time() - (c.t + (c.run ? (Date.now() - c.at) / 1000 * c.rate : 0)); // from this player's stale time to where the film is
-    else { S.subCues = c.lines.map((text, i) => ({ s: -1 - i / 1000, e: 1e9, text })); S.subOffset = 0; S.sub2 = null; }
+    else if (!mine) { S.subCues = c.lines.map((text, i) => ({ s: -1 - i / 1000, e: 1e9, text })); S.subOffset = 0; S.sub2 = null; }
     SH.drawing = true; drawSubs();
   } finally { SH.drawing = false; [S.subCues, S.subOffset, S.sub2] = keep; }
 }
 (() => { const o = drawSubs; drawSubs = () => (S.streamIn && !SH.drawing ? undefined : o()); })();
 /* Drive refuses this video on one side: ask the other side to stream it (once per video, and not again after someone
    stopped the stream). Only a computer does this by itself: a phone would struggle. */
-function askStream(file) {
+function askStream(file, why) {
   if (!file || SH.askedFor === file.id || S.streamIn || SH.mode || !S.conn || !S.conn.open) return;
-  SH.askedFor = file.id; send({ type: 'needstream', id: file.id });
+  SH.askedFor = file.id; send({ type: 'needstream', id: file.id, why: why || '' });
 }
-async function autoStream(id) {
+async function autoStream(id, why) {
   const cur = S.current;
   if (!cur || cur.id !== id || SH.mode || S.streamIn || SH.noAuto === id || COARSE || window.DWNative) return;
   if (video.error || video.readyState < 2) return; // it doesn't play here either
-  sysMsg(`📡 Google Drive is refusing this video for ${S.peerName || 'your partner'}, so it's now sent from your computer instead`);
+  const who = S.peerName || 'your partner';
+  sysMsg(why === 'format' ? `📡 ${who}'s device can't play this kind of file, so it's now sent from your computer instead` : `📡 Google Drive is refusing this video for ${who}, so it's now sent from your computer instead`);
   await shareStart('video');
 }
 function shareUi() {

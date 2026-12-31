@@ -69,6 +69,14 @@ function createWindow() {
   win.webContents.on('did-fail-load', (e, code, desc, url, isMainFrame) => { if (isMainFrame) fallback(); });
   win.webContents.on('did-navigate', (e, url, httpResponseCode) => { if (httpResponseCode >= 400) fallback(); });
 
+  // the page's process died (out of memory, graphics driver): load it again instead of leaving a black window
+  let goneAt = 0;
+  win.webContents.on('render-process-gone', (e, d) => {
+    if (d && d.reason === 'clean-exit') return;
+    const again = Date.now() - goneAt < 20000; goneAt = Date.now();
+    setTimeout(() => { if (!win.isDestroyed()) { if (again) { fellBack = false; fallback(); } else win.webContents.reload(); } }, 500);
+  });
+
   win.webContents.setWindowOpenHandler(({ url }) => {
     // YouTube sign-in opens inside the app so the login applies to the player.
     if (isGoogleLogin(url)) return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, title: 'Sign in to YouTube', parent: win } };
@@ -178,7 +186,7 @@ async function getToken() {
     cached = { token: t.access_token, exp: Date.now() + (t.expires_in || 3600) * 1000 };
     return cached;
   } catch (e) {
-    if (/invalid_grant/i.test(e.message)) { try { fs.unlinkSync(authFile()); } catch (x) {} }
+    if (/invalid_grant|expired or revoked/i.test(e.message)) { try { fs.unlinkSync(authFile()); } catch (x) {} }
     return null;
   }
 }

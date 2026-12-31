@@ -964,7 +964,10 @@ public class MainActivity extends Activity {
 
     // Ask GitHub whether a newer version of this app exists, and offer it.
     @SuppressWarnings("deprecation")
+    private long updateCheckedAt = 0; // 0 = look again next time the app comes to the front
+    private AlertDialog updateDialog;
     private void checkForUpdate() {
+        updateCheckedAt = System.currentTimeMillis();
         new Thread(() -> {
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_INFO).openConnection();
@@ -983,8 +986,8 @@ public class MainActivity extends Activity {
                 int current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
                 if (latest <= current) return;
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    new AlertDialog.Builder(MainActivity.this)
+                    if (isFinishing() || isDestroyed() || (updateDialog != null && updateDialog.isShowing())) return;
+                    updateDialog = new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Update available")
                             .setMessage("A new version of DriveWatch (1.0." + latest + ") is ready. Tap Update, then Install.")
                             .setPositiveButton("Update", (d, w) -> downloadAndInstall(apkUrl, latest))
@@ -998,7 +1001,8 @@ public class MainActivity extends Activity {
     // Download the update into the app's own folder (not your Downloads) and open the installer.
     private void downloadAndInstall(final String url, int version) {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(this, "Allow DriveWatch to install updates, then tap Update again", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Allow DriveWatch to install updates, then come back and tap Update", Toast.LENGTH_LONG).show();
+            updateCheckedAt = 0; // the question comes up again when you return from that screen
             try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
             return;
         }
@@ -1246,6 +1250,9 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         ui.removeCallbacks(bgCheck);
+        // phones keep the app open for days: look for a new version when it comes back too (not in the middle of a film)
+        if (web != null && System.currentTimeMillis() - updateCheckedAt > (updateCheckedAt == 0 ? 0 : 3 * 3600_000L))
+            web.evaluateJavascript("window.__dwBusy?window.__dwBusy():'idle'", v -> { if (web != null && (updateCheckedAt == 0 || !"\"busy\"".equals(v))) checkForUpdate(); });
         // running the built-in copy (the site couldn't be reached earlier): try the site
         // again when coming back, unless something is playing or you're in a room
         if (usingFallback && web != null) {

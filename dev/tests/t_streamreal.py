@@ -95,6 +95,16 @@ try:
         g.evaluate("() => $('#fsBtn').click()"); g.wait_for_timeout(1500)
         check('full screen: subtitles still there', g.evaluate("() => !!document.fullscreenElement && document.fullscreenElement.contains($('#subBox')) && document.fullscreenElement.contains($('#shareView'))") and g.evaluate(VIS))
         g.screenshot(path='/tmp/pt/stream_fs.png'); g.evaluate("() => document.exitFullscreen()")
+        # keys and time links on the watching side control the film for both
+        g.wait_for_timeout(800); g.evaluate("() => document.activeElement && document.activeElement.blur()"); g.keyboard.press('Space'); g.wait_for_timeout(1500)
+        check('Space on the watching side pauses the film', h.evaluate("() => P.paused()") and g.evaluate("() => P.paused()")); g.keyboard.press('Space'); g.wait_for_timeout(1000)
+        g.evaluate("() => userSeek(50)"); g.wait_for_timeout(2500); x, y = h.evaluate(ST), g.evaluate(ST)
+        check('a time link on the watching side jumps the film', 50 <= x['t'] < 56 and abs(x['t'] - y['t']) < 1 and not x['paused'], (x['t'], y['t']))
+        # the line drops for a while: the stream comes back by itself
+        n = h.evaluate("() => { S.conn.close(); return 1; }")
+        t = wait_conn(h, g, 40, 'again'); t0 = time.time(); back = False
+        while time.time() - t0 < 40 and not back: h.wait_for_timeout(500); back = g.evaluate("() => !!S.streamIn && $('#shareVid').videoWidth > 0")
+        check(f'connection dropped: back together, stream back ({time.time() - t0:.0f} s)', t is not None and back); g.wait_for_timeout(3000)
         # next video while streaming
         h.evaluate("() => { S.bypassPick = true; loadFile({kind:'drive', id:'vidS1E100001', name:'Show.S01E01.mp4'}, true); S.bypassPick=false; }"); h.wait_for_timeout(2000)
         h.evaluate("v => { applySubText(v, 'subs'); P.play(); }", VTT); h.wait_for_timeout(7000)
