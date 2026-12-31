@@ -2046,6 +2046,14 @@ async function handle(d) {
     case 'needauth': // their sign-in ran out: send one that works (or say there is none)
       if (S.isHost) refreshAuth().then(() => send({ type: 'auth', token: S.authToken }));
       break;
+    case 'needsub': // they couldn't get this subtitle file from Drive: here's its text
+      if (S.current && d.id && S.subTextId === d.id && S.subText) send({ type: 'subgive', id: d.id, name: S.subName, text: S.subText, o: S.timeScope !== 'me' ? S.subOffset : 0 });
+      break;
+    case 'subgive':
+      if (!S.current || !d.id || S.subMissing !== d.id || typeof d.text !== 'string' || d.text.length > 3000000) break;
+      applySubText(d.text, str(d.name, 200), d.id); if (d.o) setSubOffset(d.o, false);
+      updateCc();
+      break;
     case 'suboffset':
       setSubOffset(d.o, false);
       toast(`${S.peerName || 'Partner'} set subtitle timing to ${fmtOff(d.o)}`);
@@ -2362,7 +2370,8 @@ function drawSubs() {
 }
 // only redraw subtitles when there are any (or the style preview is open) and the app is on screen
 setInterval(() => { if (document.hidden || (!(S.subCues && S.subCues.length) && !S.subPreview && S.subKey === '')) return; drawSubs(); }, 150);
-function applySubText(vtt, name) { S.subText = vtt; S.subName = name; S.subOffset = 0; showOff(); renderTrack(); }
+function applySubText(vtt, name, id) { S.subText = vtt; S.subTextId = id || null; S.subMissing = null; // (which file this text is)
+  S.subName = name; S.subOffset = 0; showOff(); renderTrack(); }
 function clearSubs() { S.subText = null; S.subCues = null; S.subName = null; S.subOffset = 0; S.subShared = false; showOff(); clearTracks(); S.subKey = null; drawSubs(); }
 function fmtOff(o) { return (o > 0 ? '+' : '') + Number(o).toFixed(1) + 's'; }
 function showOff() { $('#subOffTxt').textContent = fmtOff(S.subOffset); }
@@ -2679,10 +2688,9 @@ $('#aSel').onchange = async () => {
 // speed changed from the video's own ⋮ menu
 video.addEventListener('ratechange', () => {
   if (P.embed()) return;
+  if (quiet() || S.streamIn) return; // (small sync corrections, or the emptied player going back to 1× by itself, aren't you choosing a speed)
   S.rate = video.playbackRate; syncRateSel();
-  if (quiet()) return;
   video.defaultPlaybackRate = video.playbackRate;
-  if (S.streamIn) return; // (the emptied player going back to 1× by itself)
   markLocal(); send({ type: 'rate', r: video.playbackRate });
 });
 $('#tapToPlay button').onclick = () => { $('#tapToPlay').classList.remove('show'); quietly(() => { const p = P.play(); if (p && p.catch) p.catch(() => {}); }); };
@@ -3779,9 +3787,22 @@ async function chooseSub(id, name, broadcast) {
   try {
     const txt = decodeSub(await fetchBinary(mediaUrl(id)));
     if (S.current !== cur || S.subSeq !== seq) return;
-    applySubText(txt, name);
+    applySubText(txt, name, id);
   }
-  catch (e) { if (S.current === cur && S.subSeq === seq) toast('Subtitles failed to load'); }
+  catch (e) {
+    if (S.current !== cur || S.subSeq !== seq) return;
+    // Drive won't hand over the subtitle file here: your partner's app usually has the text already, so ask for it
+    // (and try Drive again after a while)
+    S.subMissing = id;
+    const missing = () => S.current === cur && S.subSeq === seq && S.subMissing === id;
+    const ask = () => { if (missing()) send({ type: 'needsub', id }); };
+    ask(); setTimeout(ask, 2500);
+    setTimeout(async () => {
+      if (!missing()) return;
+      try { const txt = decodeSub(await fetchBinary(mediaUrl(id))); if (missing()) { applySubText(txt, name, id); updateCc(); } }
+      catch (x) { if (missing()) toast('Subtitles failed to load'); }
+    }, 6000);
+  }
   updateCc();
 }
 
@@ -5853,13 +5874,18 @@ function renderQueueBits() {
   const t = $('#skipTop'); t.textContent = n ? `Next: ${displayName(n)} ⏭` : 'Skip ⏭'; t.title = b.title;
   if (!$('#suggest').hidden) renderQueueSection();
 }
+// the video is at its end (watching a stream: the film on your partner's side is)
+function vidEnded() {
+  if (S.streamIn) { const d = duration(); return !!(SH.cues && d > 0 && P.paused() && P.time() >= d - 0.5); }
+  return video.ended || (video.duration > 0 && isFinite(video.duration) && video.paused && video.currentTime >= video.duration - 0.3);
+}
 // when a video finishes: the host (or whoever is alone) moves on to the next one in the queue
 setInterval(() => {
   if (!S.current) return;
   let ended = false;
   try {
     if (P.embed()) ended = P.ok() && P.yt.getPlayerState() === 0;
-    else ended = video.ended || (video.duration > 0 && isFinite(video.duration) && video.paused && video.currentTime >= video.duration - 0.3);
+    else ended = vidEnded();
   } catch (e) {}
   if (!ended) { S.endedFor = null; return; }
   if (S.endedFor === S.current.id) return;
@@ -7602,7 +7628,7 @@ async function offerUpNext(cur) {
   // (the end loop marks the video as ended just before calling this, so also check the video itself: the two timers race)
   let atEnd = S.endingNow;
   if (!atEnd && S.endStop && cur && S.endedFor === cur.id && !S.queue.length && !(S.sleep && S.sleep.end)) {
-    try { atEnd = !P.embed() && (video.ended || (video.duration > 0 && isFinite(video.duration) && video.currentTime >= video.duration - 0.3)); } catch (e) {}
+    try { atEnd = !P.embed() && (vidEnded() || (video.duration > 0 && isFinite(video.duration) && video.currentTime >= video.duration - 0.3)); } catch (e) {}
   }
   if (atEnd && broadcast && cur && cur.kind === 'drive' && cfg.upNext !== false && (S.isHost || !S.conn || !S.conn.open)) {
     S.endingNow = false;
@@ -7617,7 +7643,7 @@ async function offerUpNext(cur) {
 setInterval(() => {
   if (!S.current || S.upNext) return;
   let ended = false;
-  try { if (!P.embed()) ended = video.ended || (video.duration > 0 && isFinite(video.duration) && video.paused && video.currentTime >= video.duration - 0.3); } catch (e) {}
+  try { if (!P.embed()) ended = vidEnded() || (video.duration > 0 && isFinite(video.duration) && video.paused && video.currentTime >= video.duration - 0.3); } catch (e) {}
   S.endingNow = ended && S.endedFor !== S.current.id && !S.queue.length && !(S.sleep && S.sleep.end);
 }, 250);
 (() => { const o = handle; handle = async d => {
@@ -8246,8 +8272,8 @@ setInterval(() => {
   const st = $('#stage');
   const hide = () => { if (b) b.hidden = true; st.classList.remove('credits'); };
   if (document.hidden || st.classList.contains('locked') || !cur || cur.kind !== 'drive' || P.embed() || S.queue.length || S.upNext || S.nextEpDoneFor === cur.id) return hide();
-  const d = video.duration, t = video.currentTime;
-  if (!(d > 600) || !isFinite(d) || video.paused || d - t > 40 || d - t < 1.5) return hide();
+  const d = duration(), t = P.time();
+  if (!(d > 600) || !isFinite(d) || P.paused() || d - t > 40 || d - t < 1.5) return hide();
   const e = S.folderOf[cur.id];
   const nxt = (e && e.list[e.i + 1]) || (S.nextSeason && S.nextSeason[cur.id]) || null;
   if (!nxt) return hide();
@@ -10430,7 +10456,12 @@ function shareInEnd() {
     last = key; lastAt = Date.now();
     send({ type: 'scue', lines, has: !!(S.subCues && S.subCues.length), t, run, rate: S.rate || 1, dur: duration() });
   }, 120);
-  setInterval(() => { if (S.streamIn) streamSubs(); }, 150);
+  setInterval(() => {
+    if (!S.streamIn) return;
+    streamSubs();
+    // Up next is counting down but the film was moved back: stay on it
+    const u = S.upNext; if (u && S.current && S.current.id === u.from && SH.cues && SH.cues.run && duration() > 0 && P.time() < duration() - 2) upNextCancel(false);
+  }, 150);
   // the volume buttons work on the stream too
   const oa = applyVolume; applyVolume = () => {
     oa(); if (!S.streamIn) return;
