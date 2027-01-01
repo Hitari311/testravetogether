@@ -189,6 +189,11 @@ library marks, next-season jump, sync status. See the git log for details.
   Tests over real WebRTC (need /tmp/ps): `t_streamreal`, `t_streamrev`, `t_streamlife`, `t_streamsound`, `t_voicestream`,
   `t_netfix`, `t_fuzzstream [seed] [steps] [refuse]`; plus `t_needsub`. `t_autosync` needs about 4.5 minutes.
 
+- 2027-01-01: phones: a tap no longer plays/pauses. It shows `#midCtl` (−10 / ⏸ / +10, `#stage.mid`), which goes away with
+  the bar (`wake`, `midHide`) or by tapping beside it, stays while paused, and sits left of the chat in full screen. On
+  touch the bar also hides after one of its buttons was used (sticky `:hover`). YouTube's own player gets taps only while
+  the buttons are up or it is paused (`#stage.tch.run`). Mouse clicks are unchanged. Tests: `t_midctl`, `t_midyt`.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

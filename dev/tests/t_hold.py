@@ -25,9 +25,9 @@ with sync_playwright() as p:
     check('still playing (the hold was not a tap)', not s.ev("() => P.paused()"))
     s.pg.screenshot(path='/tmp/pt/hold.png')
     s.ev("() => closeVmenu()"); s.pg.wait_for_timeout(400)
-    # a quick tap still plays/pauses
+    # a quick tap shows the middle buttons and doesn't pause (more in t_midctl)
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': pt}); s.pg.wait_for_timeout(80)
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); s.pg.wait_for_timeout(900)
-    check('a quick tap pauses', s.ev("() => P.paused()"))
+    check('a quick tap shows the buttons, still playing', not s.ev("() => P.paused()") and s.ev("() => document.querySelector('#stage').classList.contains('mid')"))
     errs(s); b.close()
 print('ALL PASS' if ok else 'SOME FAILED')
