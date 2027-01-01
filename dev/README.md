@@ -194,6 +194,10 @@ library marks, next-season jump, sync status. See the git log for details.
   touch the bar also hides after one of its buttons was used (sticky `:hover`). YouTube's own player gets taps only while
   the buttons are up or it is paused (`#stage.tch.run`). Mouse clicks are unchanged. Tests: `t_midctl`, `t_midyt`.
 
+- 2027-01-01 (evening): ↻ refresh button (`.lib-ref`) next to the folder name in the library and the subtitles window. It
+  empties the 20 s folder memo and expires the whole-library list (`S.forgetFolders`), then loads the folder again and
+  says what changed. Test: `t_refresh`.
+
 ## Ideas not done yet
 - Real-device checks: Android back button, notifications, Windows window state, the new Next episode
   button and header on a real phone in landscape.

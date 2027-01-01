@@ -268,6 +268,11 @@ body #upNext .un-th{width:96px;height:54px;object-fit:cover;border-radius:8px;fl
 @media (max-width:480px){body #upNext .un-th{display:none}}
 body #crumbs{display:flex;align-items:center;flex-wrap:wrap;column-gap:4px}
 body .lib-sort{margin-left:auto;padding:2px 8px;font-size:12px}
+body .lib-ref{margin-left:auto;padding:2px 9px;font-size:15px;line-height:1.3}
+body .lib-ref ~ .lib-sort{margin-left:4px}
+.lib-ref span{display:inline-block}
+.lib-ref.busy span{animation:libspin .8s linear infinite}
+@keyframes libspin{to{transform:rotate(360deg)}}
 body .lib-all{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 body .lib-all-h{font-size:12.5px;color:var(--muted);padding:6px 4px 8px}
 .item .thumb{position:relative}.item .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.5)}.item .pbar i{display:block;height:100%;background:var(--accent)}
@@ -8511,6 +8516,7 @@ if ('mediaSession' in navigator) {
 /* folder listings are reused for 20 seconds: going back and forth in the library, Up next and subtitle lookups don't ask Drive again */
 (() => {
   const o = listFolder, memo = new Map();
+  S.forgetFolders = () => { memo.clear(); DRV.at = 0; }; // (DRV: the whole-library list that search and suggestions use)
   listFolder = id => {
     const k = id + '|' + (cfg.apiKey || '') + '|' + (S.authToken ? 1 : 0), m = memo.get(k);
     if (m && Date.now() - m.at < 20000) return m.p.then(a => a.slice());
@@ -10776,6 +10782,37 @@ window.__vr = { reload: vrReload, stuck: vrStuck, VR };
 (() => { const o = enterRoom; let told = false; enterRoom = (...a) => { const r = o(...a);
   if (!told && window.DWNative && typeof DWNative.relayRanges !== 'function') { told = true; sysMsg('⬆️ Please update DriveWatch on this phone (close and reopen the app, then tap Update). This version can\'t use the Google sign-in for videos, so Drive may stop them.'); }
   return r; }; })();
+
+/* ↻ next to the folder name: asks Drive again for what's in this folder (new uploads, renamed or deleted files).
+   In the library and in the subtitles window; there while loading, in an empty folder and after an error too. */
+(() => {
+  const button = (box, fn, busy) => {
+    const old = box.querySelector('.lib-ref'); if (old) old.remove();
+    box.append(el('button', { class: 'ghost sm lib-ref' + (busy ? ' busy' : ''), type: 'button', title: 'Refresh this folder', 'aria-label': 'Refresh this folder',
+      onclick: e => { e.stopPropagation(); if (!e.currentTarget.classList.contains('busy')) fn(); } }, el('span', { text: '↻' })));
+  };
+  const wrap = (box, render, again) => async (...a) => {
+    const p = render(...a), q = ++box._refN; // (the folder names are there at once, the list comes later)
+    button(box, again, true);
+    try { return await p; } finally { const b = box.querySelector('.lib-ref'); if (b && q === box._refN) b.classList.remove('busy'); }
+  };
+  const names = L => new Set([...L.querySelectorAll(':scope > .item .name')].map(n => n.title || n.textContent));
+  const refresh = async (L, path, render) => {
+    const here = path().map(f => f.id).join('/'), was = names(L), failed = !was.size && !!L.querySelector('small'), top = L.scrollTop;
+    S.forgetFolders();
+    await render();
+    if (path().map(f => f.id).join('/') !== here) return; // another folder was opened meanwhile
+    L.scrollTop = top;
+    const now = names(L), err = !now.size && /^Couldn't open/.test(L.textContent);
+    if (err) return toast('Couldn\'t reach the Drive folder. Try again in a moment');
+    const more = [...now].filter(n => !was.has(n)).length, less = [...was].filter(n => !now.has(n)).length;
+    toast(failed ? '✓ Folder loaded' : more ? `✓ ${more} new in this folder` : less ? `✓ Refreshed, ${less} removed` : '✓ Nothing new in this folder', 2500);
+  };
+  const lb = $('#crumbs'), sb = $('#subCrumbs'); lb._refN = sb._refN = 0;
+  renderLib = wrap(lb, renderLib, () => refresh($('#libList'), () => S.path, () => renderLib()));
+  renderSubs = wrap(sb, renderSubs, () => refresh($('#subList'), () => S.subPath, () => renderSubs()));
+  sb.style.cssText += 'display:flex;align-items:center;flex-wrap:wrap;column-gap:4px';
+})();
 
 /* ---------- boot ---------- */
 $('#verLobby').textContent = $('#verSetup').textContent = versionText();
